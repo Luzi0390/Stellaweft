@@ -162,7 +162,17 @@ func (f *fixture) second(token string) string {
 func TestInvitation(t *testing.T) {
 	f := setup(t)
 	sid := f.space()
-	join := data{"nickname": "Bob", "project_name": "B", "invite_code": f.invite(sid)}
+	invite := f.ok(f.owner, "create_invite", data{"space_id": sid})
+	msg := str(invite, "invite_message")
+	for _, field := range []string{"https://example.org", str(invite, "invite_code"), "github.com/Luzi0390/Stellaweft", "get_workspace_info", invitePath, fmt.Sprintf("空间 %d", sid)} {
+		if !strings.Contains(msg, field) {
+			t.Error("missing invite field")
+		}
+	}
+	if strings.Contains(msg, f.owner) || strings.Contains(msg, f.admin) || !strings.Contains(inviteMessage("", sid, "sample", 0), "替换") {
+		t.Fatal("unsafe invitation")
+	}
+	join := data{"nickname": "Bob", "project_name": "B", "invite_code": invite["invite_code"]}
 	results := make(chan int, 2)
 	for range 2 {
 		go func() { status, _ := f.post("", invitePath, join); results <- status }()
@@ -468,5 +478,82 @@ func TestCLI(t *testing.T) {
 	var count int
 	if err = db.QueryRow("SELECT count(*) FROM credentials WHERE revoked=0").Scan(&count); err != nil || count != 2 {
 		t.Fatal("unexpected credentials after restore", err, count)
+	}
+}
+
+func TestQuickStart(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{
+		{"--public-url", "http://example.org:38193"},
+		{"--public-url", "https://example.org/mcp"},
+		{"--allow-http"},
+		{"--public-url", "https://example.org", "--allow-http"},
+		{"--public-url", "https://user@example.org"},
+	} {
+		if setupOwner(args, false) == nil {
+			t.Fatal("unsafe setup accepted")
+		}
+	}
+	if err := setupOwner(nil, false); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := loadConfig()
+	if err != nil || cfg.Server.Host != "127.0.0.1" || cfg.Server.Port != 38193 || cfg.Server.TLS.Enabled {
+		t.Fatal("wrong defaults", err)
+	}
+	if err := setupOwner(nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if setupOwner([]string{"--project", "duplicate"}, false) == nil {
+		t.Fatal("ignored existing instance")
+	}
+	db, err := openStore(cfg.Storage.Path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var n int
+	if err = db.QueryRow("SELECT count(*) FROM credentials").Scan(&n); err != nil || n != 2 {
+		t.Fatal("credentials recreated", err)
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for _, role := range []string{"admin", "owner"} {
+		raw, err := os.ReadFile("data/" + role + ".token")
+		if err != nil {
+			t.Fatal(err)
+		}
+		user, err := authenticate(tx, strings.TrimSpace(string(raw)))
+		if err != nil || user.owner != (role == "owner") || (user.project == 0) != (role == "admin") {
+			t.Fatal("wrong identity", role, err)
+		}
+	}
+}
+
+func TestPublicSetup(t *testing.T) {
+	for _, scheme := range []string{"https", "http"} {
+		t.Run(scheme, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			origin := scheme + "://research.example.org:38193"
+			args := []string{"--public-url", origin + "/", "--project", "星纬"}
+			host := "127.0.0.1"
+			if scheme == "http" {
+				args = append(args, "--allow-http")
+				host = "0.0.0.0"
+			}
+			if err := setupOwner(args, false); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := loadConfig()
+			if err != nil || cfg.Server.Host != host || cfg.Server.PublicURL != origin || cfg.Server.TLS.Enabled {
+				t.Fatal("wrong exposure", err)
+			}
+			if scheme == "http" && cfg.Server.AllowedHosts[len(cfg.Server.AllowedHosts)-1] != "research.example.org" {
+				t.Fatal("missing hostname")
+			}
+		})
 	}
 }

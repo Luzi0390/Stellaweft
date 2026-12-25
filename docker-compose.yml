@@ -7,7 +7,7 @@ services:
     volumes:
       - ./data:/app/data
       - type: bind
-        source: ./stellaweft.docker.yaml
+        source: ${STELLAWEFT_CONFIG:-./stellaweft.docker.yaml}
         target: /app/stellaweft.yaml
         read_only: true
         bind:

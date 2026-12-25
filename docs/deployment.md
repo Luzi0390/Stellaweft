@@ -5,9 +5,13 @@
 <a id="permissions"></a>
 ## Compose 目录与权限 · Files and permissions
 
-所有路径相对 [docker-compose.yml](../docker-compose.yml)。首次启动使用首页命令复制[配置模板](../stellaweft.docker.example.yaml)。更新源码时保留本地配置，逐项合并模板变更。请勿让两个实例共用数据库。
+全新目录中运行 `sh deploy.sh`，脚本使用 Docker Compose 构建镜像，按当前用户生成 `.env`，初始化 `./data/` 和 `stellaweft.docker.yaml` 后启动后台服务。使用 [Compose 文件](../docker-compose.yml) 所在目录作为数据根目录。配置参数只用于首次部署，后续用 `docker compose up -d` 启动。不要让多个实例共享同一个数据库。
 
-Paths are relative to the Compose file. The quick start copies the configuration template on first use. Keep your local configuration across upgrades and merge template changes manually. Only one instance should use a database.
+In a fresh directory run `sh deploy.sh`. The script builds the image, generates `.env` for the local user, initializes `./data/` and `stellaweft.docker.yaml` beside the Compose file and starts the service in the background. Setup flags apply to the first run only. Use `docker compose up -d` for subsequent starts. Only one instance should use a database.
+
+快速启动将令牌保存在 `data/owner.token` 与 `data/admin.token`。Linux 上文件仅供所有者读写，Windows 请使用受限目录。轮换凭证后手动更新相应的凭证存储，旧令牌文件不会自动更新。不要直接分享整个部署目录。
+
+Quick start stores tokens in `data/owner.token` and `data/admin.token`. Files are owner-only on Linux. Use a restricted directory on Windows. Rotation does not rewrite the original token files. Update your credential store after rotating. Never share the entire deployment directory.
 
 | 宿主机 / Host | 容器 / Container | 用途 / Purpose |
 | --- | --- | --- |
@@ -15,9 +19,9 @@ Paths are relative to the Compose file. The quick start copies the configuration
 | `./data/` | `/app/data/` | 数据库、SQLite 辅助文件与快照 / Database, SQLite sidecars and snapshots |
 | `.env` | — | Compose 变量，勿存令牌 / Compose variables only, no tokens |
 
-Linux 普通用户执行 `id -u` 和 `id -g`。如果结果不同于默认的 `1000:1000`，在首次启动前将实际数字填入 `.env`。若以 root 部署并保留默认容器身份，请提前执行 `install -d -o 1000 -g 1000 -m 700 ./data` 创建空目录。确保容器用户可读配置且能写入数据目录。
+手动部署时先复制[配置模板](../stellaweft.docker.example.yaml)为 `stellaweft.docker.yaml`。Linux 普通用户执行 `id -u` 和 `id -g`，将实际数字填入 `.env`。若以 root 部署并保留默认容器身份，请提前执行 `install -d -o 1000 -g 1000 -m 700 ./data` 创建空目录。确保容器用户可读配置且能写入数据目录。
 
-On Linux, run `id -u` and `id -g` as your regular user. If they differ from the defaults below, put the actual numbers in `.env` before setup. When deploying as root with the default container identity, prepare an empty directory with `install -d -o 1000 -g 1000 -m 700 ./data`. The container needs read access to the config and write access to the data directory.
+For manual setup, copy the [template](../stellaweft.docker.example.yaml) to `stellaweft.docker.yaml`. On Linux set the IDs in `.env` using `id -u` and `id -g`. When deploying as root with the default container identity, prepare an empty directory with `install -d -o 1000 -g 1000 -m 700 ./data`. The container needs read access to the config and write access to the data directory.
 
 ```dotenv
 STELLAWEFT_UID=1000
@@ -105,6 +109,14 @@ Run `docker compose down` and preserve the original database and sidecars. Copy 
 <a id="native"></a>
 ## 原生部署 · Native executable
 
+快速启动用 `./stellaweft start`（Windows 用 `.\stellaweft.exe start`），默认本机 HTTP 端口为 `38193`，前台运行。要改为长期运行，请用进程管理器在同一工作目录运行 `stellaweft serve`。
+
+Run `./stellaweft start` (Windows `.\stellaweft.exe start`) for a foreground server on loopback HTTP port `38193`. For persistent operation run `stellaweft serve` under a process manager in the same directory.
+
+### 手动初始化 · Manual setup
+
+以下是需要自行配置原生 HTTPS 时的备选流程，快速启动后请跳过。 / Skip these manual HTTPS setup steps after quick start.
+
 使用独立工作目录。Windows 发行包内有 `stellaweft.exe`，可跳过构建。源码用户在仓库根目录用 Go 1.26+ 执行 `go build -o stellaweft .`，Windows 用 `go build -o stellaweft.exe .`。以下命令只用于新实例。
 
 Use a separate working directory. The Windows package includes `stellaweft.exe`. To build from source, run `go build -o stellaweft .` or `go build -o stellaweft.exe .` at the repository root with Go 1.26+. Use these commands once per fresh instance.
@@ -148,7 +160,7 @@ Compose 用户在下列命令前加 `docker compose exec -T stellaweft`。先核
 
 | 现象 / Symptom | 检查 / Check |
 | --- | --- |
-| 复制配置后中断 / Setup interrupted | 已有配置会阻止整段重跑。若确定是新实例且数据库尚未创建，从创建数据目录继续 / If only the config exists on a fresh install, resume at directory creation |
+| 检测到已有配置或部分数据 / Existing or partial installation | 先核对已有配置、数据库和凭证。不要删除或覆盖现有数据。在独立空目录首次部署，或按原配置恢复 / Inspect the configuration, database and credentials. Preserve existing state and use a fresh directory or resume the original deployment |
 | 已初始化 / Already initialized | `docker compose up -d` 后执行 `docker compose exec -T stellaweft stellaweft devices`。仅在确认缺少目标项目时创建 / Start and list devices first. Create the project only if missing |
 | 挂载或权限异常 / Mount or permission error | 用 `docker compose config` 核对路径、UID/GID 与配置文件类型 / Check paths, UID/GID and that the config is a regular file |
 | 容器反复重启 / Restart loop | `docker compose logs --tail=60 stellaweft`，核对 `storage.path` / Inspect logs and database path |

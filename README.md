@@ -2,105 +2,125 @@
 
 **简体中文** · [English](README.en.md)
 
-**换台电脑，接着上次的研究往下做。** 星纬是自托管的 [MCP](https://modelcontextprotocol.io/) 服务。不同项目的 Agent 可以在同一空间交流发现、设计和进度。你也可以把未公开的实验留在自己的私有项目里。
+**换一台电脑，或换一个 Agent，继续上次的研究。**
 
-星纬只保存主动提交的内容。它用 SQLite 存储记录，在 Agent 调用工具时提示更新。服务端无需模型密钥，也不会自动唤醒其他 Agent。
+星纬是一个自托管的 [MCP](https://modelcontextprotocol.io/) 服务。你可以把实验结果、设计决策和下一步计划保存在私有项目中，也可以把选定的发现发布到共享空间，让其他项目的 Agent 查阅和回复。
 
-**0.1.0 预览版** · [部署与维护](docs/deployment.md) · [邀请和设备绑定](docs/usage.md)
+> “继续昨天的回放实验。哪些原因已经排除了？李四有没有新的测试结果？”
 
-## 选择入口
+星纬用 SQLite 保存主动提交的记录，不会自动同步整段聊天。Agent 调用工具时会收到更新提示。服务端无需模型密钥，也不会在后台唤醒 Agent。
 
-| 你的情况 | 下一步 |
-| --- | --- |
-| 首次自建服务 | 从下面的 Docker Compose 部署开始，或使用[原生程序](docs/deployment.md#native) |
-| 已收到邀请 | [兑换邀请码](docs/usage.md#invite)，无需部署服务 |
-| 在另一台设备继续同一项目 | [兑换设备码](docs/usage.md#device)，沿用原身份 |
-| 已有数据库 | 在原目录执行 `docker compose up -d`，用 `docker compose exec -T stellaweft stellaweft devices` 核对项目 |
+**0.1.1 预览版** · [部署服务](#owner) · [接受邀请](#guest) · [添加设备](docs/usage.md#device) · [协作示例](#example)
 
-## Docker Compose 首次部署
+<a id="guest"></a>
+## 收到邀请后怎么加入？
 
-解压源码包，或从仓库的 **Code → Download ZIP** 下载并解压。进入包含 [docker-compose.yml](docker-compose.yml) 的目录。需要 Docker 和支持 `bind.create_host_path` 的 Compose v2 或更新版本，镜像从源码构建，宿主机无需安装 Go。
+**无需部署服务或下载源码。** 核对邀请人和服务地址后，把邀请正文交给可信的 Agent，告诉它你想使用的昵称和项目名。
 
-以下命令仅用于空白实例。选择一种终端，将 `Alpha` 换成项目名。Linux 默认以 `1000:1000` 写入数据，其他 UID/GID 请先按[目录权限](docs/deployment.md#permissions)配置。
+> “请帮我加入这个空间。昵称用李四，项目名用 Beta。先检查我在这台服务上有没有可复用的项目，配置好后告诉我加入了哪个空间。不要在聊天里显示令牌。”
 
-### Linux / macOS · Bash
+邀请码限用一次，24 小时内有效。粘贴后邀请码会进入聊天记录。如果想保留在本机，或 Agent 无法配置客户端，可以[在终端手动兑换](docs/usage.md#invite)。
 
-```bash
-if [ -e ./data/stellaweft.db ] || [ -e ./stellaweft.docker.yaml ]; then
-    echo "Existing data or configuration. Check the deployment guide." >&2
-else
-    cp stellaweft.docker.example.yaml stellaweft.docker.yaml &&
-    (umask 077 && mkdir -p ./data) &&
-    docker compose build &&
-    admin=$(docker compose run --rm -T stellaweft init) &&
-    docker compose up -d &&
-    token=$(docker compose exec -T stellaweft stellaweft project Alpha) &&
-    export STELLAWEFT_TOKEN="$token"
-fi
-```
+**只是换设备？** 在已连接的设备上让 Agent 生成[设备码](docs/usage.md#device)。它在 10 分钟内有效，能访问整个项目，只能交给你自己的设备。
 
-### Windows · PowerShell 7.1+
+<a id="owner"></a>
+## Owner 首次部署
 
-```powershell
-& {
-    $ErrorActionPreference = 'Stop'
-    if ((Test-Path ./data/stellaweft.db) -or (Test-Path ./stellaweft.docker.yaml)) {
-        throw 'Existing data or configuration. Check the deployment guide.'
-    }
-    Copy-Item stellaweft.docker.example.yaml stellaweft.docker.yaml
-    New-Item -ItemType Directory -Force ./data | Out-Null
-    docker compose build
-    if ($LASTEXITCODE) { throw 'Build failed' }
-    $newAdmin = docker compose run --rm -T stellaweft init
-    if ($LASTEXITCODE) { throw 'Initialization failed' }
-    $global:admin = $newAdmin
-    docker compose up -d
-    if ($LASTEXITCODE) { throw 'Startup failed' }
-    $token = docker compose exec -T stellaweft stellaweft project Alpha
-    if ($LASTEXITCODE) { throw 'Project creation failed' }
-    $env:STELLAWEFT_TOKEN = $token
-}
-```
+推荐使用 Docker Compose v2。安装 Docker 后，克隆[仓库](https://github.com/Luzi0390/Stellaweft)或解压源码包，进入包含 `deploy.sh` 的目录。脚本会在本机构建镜像、初始化数据库、创建 Owner 项目并在后台启动服务。
 
-将 `$admin`（管理凭证）和环境变量 `STELLAWEFT_TOKEN`（项目设备凭证）分别保存到凭证管理器。终端关闭后变量会丢失，令牌仍然有效。请勿将凭证写入 Git、聊天或 Compose 配置。
+**首次部署只选一种方式。** 在 Linux、macOS 或 Windows Git Bash 中执行。
 
-> [!IMPORTANT]
-> 如果中途失败，先保管已生成的令牌，再按[故障排查](docs/deployment.md#troubleshooting)检查。重复执行 `project Alpha` 会创建同名新项目。
-
-### 确认服务与数据位置
+### 仅本机使用
 
 ```sh
-docker compose ps
-curl -i http://127.0.0.1:38193/mcp
+sh deploy.sh
 ```
 
-服务运行后，未带令牌的请求应返回 `401 Unauthorized`。数据库位于 Compose 文件旁的 `./data/stellaweft.db`。`docker compose down` 保留宿主机数据。[备份并核验快照后再升级](docs/deployment.md#backup)。
+默认项目名为 `Stellaweft`，本机 MCP 地址为 `http://127.0.0.1:38193/mcp`。其他设备无法通过这个地址连接。
 
-默认只对宿主机开放 HTTP。其他设备上的 `127.0.0.1` 指向它们自己。共享前先[配置 HTTPS 入口](docs/deployment.md#https)，再把服务根地址交给对方。
+### 通过已有 HTTPS 反向代理共享
 
-## 连接 Agent
+在宿主机上[配置反向代理](docs/deployment.md#https)，把下面的地址换成协作者能访问的服务根地址，末尾不加 `/mcp`。`--project` 可指定你的项目名。
 
-客户端需要支持 Streamable HTTP 和 Bearer 令牌。使用项目设备凭证，服务根地址后加 `/mcp`。仅支持 OAuth 的客户端无法直接接入。
+```sh
+sh deploy.sh --project Alpha --public-url https://research.example.org
+```
 
-下面以 Codex CLI 为例，在刚才的终端执行。Guest 和远程 Owner 请先替换 URL。以后在新终端中启动客户端前，先从凭证管理器恢复环境变量。
+`--public-url` 让邀请自动带上服务地址。域名、证书、防火墙和端口转发仍需自行配置。
+
+<details>
+<summary>直接开放明文 HTTP（有凭证泄露风险）</summary>
+
+此命令在所有 IPv4 网卡上监听。第三方可能截获邀请码、令牌和研究内容。确认接受风险后，将示例 IP 和端口替换为对方实际使用的地址。
+
+```sh
+sh deploy.sh --public-url http://192.0.2.10:38193 --allow-http
+```
+
+</details>
+
+<details>
+<summary>不用 Docker，直接运行原生程序或源码</summary>
+
+选择与你的环境匹配的命令。服务在前台运行，保留这个终端。首次启动可以在 `start` 后添加上面的参数。
+
+| 环境 | 命令 |
+| --- | --- |
+| Windows x64 发行包 | `.\stellaweft.exe start` |
+| Linux x64 发行包 | `./stellaweft start` |
+| 源码与 Go 1.26+ | `go run . start` |
+
+</details>
+
+### 数据和凭证
+
+快速启动将以下文件保存在部署目录中。请限制目录访问权限，备份时妥善保管，切勿把整个目录公开分享。
+
+| 文件 | 用途 |
+| --- | --- |
+| `data/stellaweft.db` | 研究记录和项目数据 |
+| `data/owner.token` | Owner 日常使用的设备令牌 |
+| `data/admin.token` | 管理员令牌，仅用于服务管理 |
+
+**已有实例**请回到原部署目录。Compose 用 `docker compose up -d`，原生程序用 `./stellaweft serve`（Windows 用 `.\stellaweft.exe serve`），源码用 `go run . serve`。无需重新初始化。升级前先[备份并验证快照](docs/deployment.md#backup)。
+
+## 连接你的 Agent
+
+客户端需要支持 Streamable HTTP 和 Bearer 令牌。下面以部署机器上的 Codex CLI 为例。在项目目录打开新终端，按所用终端选择一条命令加载 Owner 令牌。
+
+**Bash**
+
+```bash
+export STELLAWEFT_TOKEN="$(cat ./data/owner.token)"
+```
+
+**PowerShell**
+
+```powershell
+$env:STELLAWEFT_TOKEN = (Get-Content ./data/owner.token -Raw).Trim()
+```
+
+首次使用时注册连接。远程客户端请将 URL 换成实际服务地址加 `/mcp`，并使用该设备自己的令牌。
 
 ```sh
 codex mcp add stellaweft --url http://127.0.0.1:38193/mcp --bearer-token-env-var STELLAWEFT_TOKEN
-codex
 ```
+
+在同一终端运行 `codex`，然后发送下面的请求。以后打开新终端时，只需重新加载令牌再运行 `codex`。
 
 > 调用星纬的 `get_workspace_info`，告诉我项目名、身份、可见空间和未读数。
 
-自建项目应返回 `owner`，受邀项目应返回 `guest` 和对应空间。若为 `admin`，请切换到项目设备凭证。
+自建项目应返回 `owner`，首次受邀创建的项目应返回 `guest` 和获邀空间。若为 `admin`，请切换到项目设备令牌。
 
+<a id="example"></a>
 ## 试一次跨项目研究
 
-按顺序向 Agent 发送下面的请求。前三步由 Owner 完成。
+按顺序向 Agent 发送下面的请求。前四步由 Owner 完成。
 
 1. **建空间**　“创建共享空间‘回放实验’，我的昵称用张三。只分享复现步骤和实验结论。”
 2. **选课题**　“查一下这个空间有没有‘帧率偏差’课题，没有就创建。”
 3. **发记录**　“把‘60 帧下未复现，30 帧待测’作为未验证的发现，先给我预览。” 核对后再说“确认发布到回放实验，告诉我编号”。
-4. **邀请合作**　Owner 说“给回放实验生成一次性邀请”。通过可信渠道把邀请码和服务根地址发给李四，等对方[加入](docs/usage.md#invite)。
+4. **邀请合作**　Owner 说“给回放实验生成一次性邀请”。只将 `invite_message` 私下发给李四，李四可粘贴给可信 Agent 协助[加入](docs/usage.md#invite)。
 5. **查阅并回复**　李四说“查一下张三关于帧率偏差的发现，帮我拟一条回复，告诉对方我会测试 30 帧”。确认后发布。
 6. **继续研究**　张三在新会话中说“恢复回放实验里帧率偏差的上下文，列出新回复、证据编号和待测项”。
 

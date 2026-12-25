@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) / [产品需求](PRD.md) / 技术设计
 
-0.1.0 预览版。工具参数以服务端 `tools/list` 返回的 Schema 为准，已执行的检查列于第 8 节。
+0.1.1 预览版。工具参数以服务端 `tools/list` 返回的 Schema 为准，已执行的检查列于第 8 节。
 
 ## 1. 运行边界
 
@@ -21,7 +21,9 @@ CLI 初始化和紧急恢复在本机进行。共享研究只走授权的 MCP �
 
 ## 2. 部署与配置
 
-Compose 部署请参阅[部署指南](deployment.md)。下例是原生模式的默认配置。原生模式的启动命令为 `stellaweft init` 与 `stellaweft serve`。初始化生成配置、数据库和独立管理凭证。管理凭证仅向本机操作者安全交付，不写入仓库、示例或常规日志。
+快速启动使用 `sh deploy.sh`（Compose）或 `stellaweft start`（原生）。首次运行在同一事务中创建管理员和 Owner 项目，分别写入 `data/admin.token` 和 `data/owner.token`。令牌须由部署者保管，不写入常规日志。默认宿主机仅监听 `127.0.0.1:38193`，详见[部署指南](deployment.md)。
+
+下例是手动执行 `stellaweft init` 后的配置，此方式只初始化管理员。再执行 `stellaweft project NAME` 和 `stellaweft serve`。
 
 ```yaml
 server:
@@ -57,7 +59,7 @@ storage:
 
 ### 3.2 首次加入
 
-为避免配置 MCP 前必须先调用受保护的 MCP 工具，同一进程提供独立的邀请兑换 HTTP 入口。无需网页或专用 Guest 服务。设置 public_url 后邀请与设备码会附带该服务地址。
+同一进程提供独立的邀请兑换 HTTP 入口。无需网页或专用 Guest 服务。设置 public_url 后邀请与设备码会附带该服务地址。`create_invite` 保留原字段，额外返回可转发的 `invite_message`。缺少公开地址时保留明确的占位提示，不根据请求头推断外部地址。
 
 ```mermaid
 sequenceDiagram

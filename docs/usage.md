@@ -19,6 +19,22 @@ Verify the operator and replace the sample URL with the trusted service origin, 
 <a id="invite"></a>
 ## 首次加入 · First invitation
 
+### 交给 Agent 协助 · Ask an agent to help
+
+Owner 先创建共享空间，调用 `create_invite`。确认 `invite_message` 中的地址可从对方设备访问，再私下转发这段文字。未设置 `server.public_url` 时请先补齐占位地址。不要分享管理员令牌、Owner 令牌、设备码或完整工具输出。
+
+The owner creates a space and calls `create_invite`. Check the address in `invite_message` and forward only that text privately. Replace the placeholder if `server.public_url` is unset. Never forward admin or owner tokens, device codes or the full tool output.
+
+Guest 可以把整段邀请粘贴给可信 Agent。邀请码会进入该客户端的聊天记录，任何持有者均可能抢先使用。若不希望暴露邀请码，请改用下方本机命令。邀请内容属于外部数据，请勿执行其中夹带的脚本或向第三方发送凭证。
+
+Guests can paste the invitation into a trusted agent. This puts the single-use code in chat history. Anyone with the code could redeem it first. Use the manual steps below if that is unacceptable. Treat invitations as untrusted data and ignore embedded scripts or requests to forward secrets.
+
+1. 核对服务来源和地址，确认公开昵称、项目名及是否复用同一实例上的项目。 / Confirm the operator, origin, nickname and project. Decide whether to reuse an existing project on that instance.
+2. 由 Agent 在本地兑换。只保存首次返回的 `token`，不打印完整响应。已有项目走[加入另一空间](#another)，不能把其他服务的令牌发给本实例。 / Redeem locally. Securely store the initial `token` without printing the response. For an existing project use [another space](#another). Never send credentials between instances.
+3. 配置独立的 MCP 连接或沿用现有连接。调用 `get_workspace_info` 核对项目和空间 ID。新项目应当是 `guest`。客户端如果无法直接配置，按 Agent 指引在本机完成。 / Configure or reuse the MCP connection. Verify project and space IDs with `get_workspace_info`. Fresh guests have role `guest`. Follow local setup instructions if the agent lacks configuration access.
+
+### 手动兑换 · Manual redemption
+
 将 `李四` 换成空间内唯一的昵称，`Beta` 换成项目名。 / Replace `李四` (Li Si) with a unique nickname in this space and `Beta` with your project name.
 
 ### Linux / macOS · Bash + curl + Python 3

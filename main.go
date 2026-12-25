@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"log"
 	"net"
@@ -62,13 +63,139 @@ func loadConfig() (config, error) {
 		return c, errors.New("invalid server or storage configuration")
 	}
 	if c.Server.PublicURL != "" {
-		u, err := url.Parse(c.Server.PublicURL)
-		if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (u.Scheme != "http" && u.Scheme != "https") {
-			return c, errors.New("public_url must be an HTTP(S) origin without credentials")
+		if _, err := parseOrigin(c.Server.PublicURL); err != nil {
+			return c, err
 		}
 		c.Server.PublicURL = strings.TrimSuffix(c.Server.PublicURL, "/")
 	}
 	return c, nil
+}
+
+func parseOrigin(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "?#") || strings.HasSuffix(u.Host, ":") || (u.Path != "" && u.Path != "/") || (u.Scheme != "http" && u.Scheme != "https") {
+		return nil, errors.New("public_url must be an HTTP(S) origin without credentials, path, query or fragment")
+	}
+	if port := u.Port(); port != "" {
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return nil, errors.New("invalid public port")
+		}
+	}
+	return u, nil
+}
+
+func writeNew(path, content string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(content)
+	return errors.Join(err, f.Close())
+}
+
+// Quick setup never modifies an existing instance or reissues its credentials.
+func setupOwner(args []string, compose bool) error {
+	opts := flag.NewFlagSet("start", flag.ContinueOnError)
+	project := opts.String("project", "Stellaweft", "initial Owner project")
+	public := opts.String("public-url", "", "external origin for invitations")
+	allowHTTP := opts.Bool("allow-http", false, "expose HTTP on all interfaces with an explicit http:// origin")
+	if err := opts.Parse(args); err != nil {
+		return err
+	}
+	*project = strings.TrimSpace(*project)
+	if opts.NArg() != 0 || !validName(*project) {
+		return errors.New("expected --project NAME, --public-url URL or --allow-http")
+	}
+	var cfg config
+	s := &cfg.Server
+	s.Host, s.Port = "127.0.0.1", 38193
+	s.AllowedHosts = []string{"localhost", "127.0.0.1"}
+	cfg.Storage.Path = "./data/stellaweft.db"
+	if *public != "" {
+		u, err := parseOrigin(*public)
+		if err != nil {
+			return err
+		}
+		s.PublicURL = strings.TrimSuffix(*public, "/")
+		if u.Scheme == "http" {
+			if !*allowHTTP {
+				return errors.New("direct HTTP exposes credentials and requires --allow-http")
+			}
+			s.Host = "0.0.0.0"
+			s.AllowedHosts = append(s.AllowedHosts, strings.ToLower(u.Hostname()))
+		}
+	}
+	if *allowHTTP && s.Host != "0.0.0.0" {
+		return errors.New("--allow-http requires --public-url http://HOST:PORT")
+	}
+	bind := s.Host
+	path := configFile
+	if compose {
+		s.Host = "0.0.0.0" // Compose controls host publication
+		path = "data/stellaweft.docker.yaml"
+	}
+	if _, err := os.Stat(path); err == nil {
+		if len(args) != 0 || compose {
+			return fmt.Errorf("existing configuration %s: start without setup flags or edit the file", path)
+		}
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	for _, name := range []string{cfg.Storage.Path, "data/admin.token", "data/owner.token"} {
+		if _, err := os.Lstat(name); !os.IsNotExist(err) {
+			return fmt.Errorf("refusing to initialize over %s; check existing configuration", name)
+		}
+	}
+	raw, err := yaml.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll("data", 0700); err != nil {
+		return err
+	}
+	if err := writeNew(path, string(raw)); err != nil {
+		return err
+	}
+	db, err := openStore(cfg.Storage.Path, true)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec(schema); err != nil {
+		return err
+	}
+	admin, err := issue(tx, nil)
+	if err != nil {
+		return err
+	}
+	pid, err := createProject(tx, *project, true)
+	if err != nil {
+		return err
+	}
+	owner, err := issue(tx, pid)
+	if err != nil {
+		return err
+	}
+	if err := writeNew("data/admin.token", admin+"\n"); err != nil {
+		return err
+	}
+	if err := writeNew("data/owner.token", owner+"\n"); err != nil {
+		return err
+	}
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	log.Printf("Owner project %q ready. Use data/owner.token for MCP; keep data/admin.token private.", *project)
+	if compose {
+		fmt.Println(bind)
+	}
+	return nil
 }
 
 func main() {
@@ -78,26 +205,26 @@ func main() {
 }
 
 func run(args []string) error {
-	usage := errors.New("usage: stellaweft init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup FILE")
+	usage := errors.New("usage: stellaweft start [--project NAME] [--public-url URL] [--allow-http] | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup FILE")
 	if len(args) == 0 {
 		return usage
+	}
+	switch args[0] {
+	case "start":
+		if err := setupOwner(args[1:], false); err != nil {
+			return err
+		}
+		args = []string{"serve"}
+	case "setup-compose":
+		return setupOwner(args[1:], true)
 	}
 	initDB := args[0] == "init"
 	if initDB {
 		if _, err := os.Stat("data/stellaweft.db"); !os.IsNotExist(err) {
 			return errors.New("data/stellaweft.db already exists")
 		}
-		f, err := os.OpenFile(configFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
+		if err := writeNew(configFile, defaultConfig); err != nil {
 			return err
-		}
-		_, err = f.WriteString(defaultConfig)
-		closeErr := f.Close()
-		if err != nil {
-			return err
-		}
-		if closeErr != nil {
-			return closeErr
 		}
 	}
 	cfg, err := loadConfig()
@@ -127,7 +254,7 @@ func run(args []string) error {
 		if s.TLS.Enabled {
 			return srv.ListenAndServeTLS(s.TLS.Cert, s.TLS.Key)
 		}
-		log.Printf("WARNING: HTTP enabled on %s. Tokens and content travel in plaintext.", srv.Addr)
+		log.Printf("HTTP MCP: http://%s/mcp. WARNING: tokens and content travel in plaintext.", srv.Addr)
 		return srv.ListenAndServe()
 	}
 	if args[0] == "backup" && len(args) == 2 {
