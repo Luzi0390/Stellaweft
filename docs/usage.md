@@ -117,16 +117,47 @@ try {
 } finally { Remove-Variable body, headers }
 ```
 
-## 验证身份 · Verify identity
+<a id="binding"></a>
+## 项目级连接 · Project binding
 
-首次接入时，在同一终端配置客户端。已连接的项目直接调用 `get_workspace_info` 核对项目 ID、身份和空间列表。多个实例请使用独立连接名和令牌变量。
+在可信的项目根目录运行 `stellaweft bind`。使用本机程序的实际路径。默认服务根地址为 `http://127.0.0.1:38193`，默认读取当前目录的 `credentials/owner.token`，兼容旧版 `data/owner.token`。远程地址必须明确指定令牌来源。非回环 HTTP 还需显式添加 `--allow-http`。
 
-For a first connection, configure the client in the same shell. Already connected? Call `get_workspace_info` to check the project ID, role and spaces. Use distinct connection names and token variables for different instances.
+Run `stellaweft bind` in a trusted project directory using the actual executable path. Local defaults are `http://127.0.0.1:38193` and `credentials/owner.token`, with a fallback to legacy `data/owner.token`. For remote connections specify the token source explicitly. Non-loopback HTTP also requires `--allow-http`.
+
+**首次绑定 / First binding** · 已在上面兑换设备令牌时，在同一终端选择一个示例。 / If you just redeemed a device token, choose one example in the same terminal.
+
+```bash
+printf '%s' "$STELLAWEFT_TOKEN" | stellaweft bind --url "$base" --token-file - && unset STELLAWEFT_TOKEN
+```
+
+```powershell
+$env:STELLAWEFT_TOKEN | stellaweft.exe bind --url $base --token-file -
+if ($LASTEXITCODE -eq 0) { Remove-Item Env:STELLAWEFT_TOKEN }
+```
+
+**后续使用 / Later sessions**
 
 ```sh
-codex mcp add stellaweft --url https://research.example.org/mcp --bearer-token-env-var STELLAWEFT_TOKEN
-codex
+stellaweft codex
 ```
+
+每个目录保存一份连接。只在项目根目录使用，程序不会向上搜索。`.stellaweft/` 内的令牌是明文，请限制目录访问权限，不要公开、同步或提交。多个项目各自执行绑定。设备遗失时及时撤销凭证。
+
+Each directory has one binding. Launch from that exact directory. No parent directories are searched. Token files under `.stellaweft/` contain plaintext. Protect them from other users, sync tools and commits. Bind each project separately and revoke credentials on lost devices.
+
+**只有 Docker 或不安装 CLI / Docker-only or no local Stellaweft executable**
+
+可以使用上面兑换得到的临时环境变量，或从本机部署目录加载 Owner 令牌。下面以 Bash 和 Codex CLI 为例。切勿把 Owner 令牌发给受邀者。远程登录请换成可信服务地址并使用该设备的令牌。
+
+Use the temporary variable from redemption or load the local owner credential in the deployment directory. This example uses Bash and Codex CLI. Never share an owner token with guests. For remote access use the trusted endpoint and the device’s own token.
+
+```bash
+STELLAWEFT_TOKEN="$(cat credentials/owner.token)" codex -c 'mcp_servers.stellaweft_project={url="http://127.0.0.1:38193/mcp",bearer_token_env_var="STELLAWEFT_TOKEN"}'
+```
+
+其他支持 Streamable HTTP 的客户端可使用项目级配置，将服务根地址加 `/mcp`，通过客户端的秘密存储提供 Bearer 令牌。客户端自己的登录、历史和缓存由客户端管理。调用 `get_workspace_info` 核对项目和可见空间。
+
+Other Streamable HTTP clients can use project settings with `/mcp` appended to the origin and Bearer authentication from a local secret store. Clients manage their own login, history and caches. Call `get_workspace_info` to check the project and spaces.
 
 ## 日常协作 · Everyday research
 

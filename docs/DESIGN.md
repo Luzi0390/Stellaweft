@@ -21,7 +21,7 @@ CLI 初始化和紧急恢复在本机进行。共享研究只走授权的 MCP �
 
 ## 2. 部署与配置
 
-快速启动使用 `sh deploy.sh`（Compose）或 `stellaweft start`（原生）。首次运行在同一事务中创建管理员和 Owner 项目，分别写入 `data/admin.token` 和 `data/owner.token`。令牌须由部署者保管，不写入常规日志。默认宿主机仅监听 `127.0.0.1:38193`，详见[部署指南](deployment.md)。
+快速启动使用 `sh deploy.sh`（Compose）或 `stellaweft start`（原生）。首次运行在同一事务中创建管理员和 Owner 项目，分别写入 `credentials/admin.token` 和 `credentials/owner.token`。令牌须由部署者保管，不写入常规日志。默认宿主机仅监听 `127.0.0.1:38193`，详见[部署指南](deployment.md)。
 
 下例是手动执行 `stellaweft init` 后的配置，此方式只初始化管理员。再执行 `stellaweft project NAME` 和 `stellaweft serve`。
 
@@ -183,10 +183,6 @@ sequenceDiagram
 | 中文检索 | Go 驱动实测「浮点」走短词匹配，「浮点精度」走 FTS5，两者均命中。长正文分段重组一致 |
 | 待验证 | 真实公网、其他操作系统及 Agent 产品、仅支持 OAuth 的环境、大数据量性能与模型主动遵循发布规则的效果 |
 
-先通过本地安全渠道设置环境变量，示例中不包含真实凭证。
-
-```sh
-codex mcp add stellaweft --url https://research.example.org/mcp --bearer-token-env-var STELLAWEFT_TOKEN
-```
+项目接入使用 `stellaweft bind` 核验设备身份并保存到当前项目的 `.stellaweft/`。`stellaweft codex` 通过进程级参数和子进程环境传入 MCP 配置，不注册全局连接。详见[接入指南](usage.md#binding)。
 
 参考资料：[MCP 传输规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) · [MCP 授权规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) · [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) · [SQLite FTS5](https://www.sqlite.org/fts5.html#the_trigram_tokenizer)

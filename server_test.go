@@ -470,7 +470,7 @@ func TestCLI(t *testing.T) {
 	if run([]string{"init"}) == nil || run([]string{"backup", "snapshot.db"}) == nil {
 		t.Fatal("overwrote existing state")
 	}
-	db, err := openStore("snapshot.db", false)
+	db, err := openStore(filepath.Join("backups", "snapshot.db"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -497,6 +497,20 @@ func TestQuickStart(t *testing.T) {
 	if err := setupOwner(nil, false); err != nil {
 		t.Fatal(err)
 	}
+	for _, dir := range []string{"credentials", "data", "backups", "logs"} {
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			t.Fatal(dir, err)
+		}
+	}
+	if err := run([]string{"backup"}); err != nil {
+		t.Fatal(err)
+	}
+	if snapshots, _ := filepath.Glob("backups/*.db"); len(snapshots) != 1 {
+		t.Fatal("missing portable backup")
+	}
+	if run([]string{"backup", "../outside.db"}) == nil {
+		t.Fatal("backup escaped deployment")
+	}
 	cfg, err := loadConfig()
 	if err != nil || cfg.Server.Host != "127.0.0.1" || cfg.Server.Port != 38193 || cfg.Server.TLS.Enabled {
 		t.Fatal("wrong defaults", err)
@@ -522,7 +536,7 @@ func TestQuickStart(t *testing.T) {
 	}
 	defer tx.Rollback()
 	for _, role := range []string{"admin", "owner"} {
-		raw, err := os.ReadFile("data/" + role + ".token")
+		raw, err := os.ReadFile("credentials/" + role + ".token")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -530,6 +544,58 @@ func TestQuickStart(t *testing.T) {
 		if err != nil || user.owner != (role == "owner") || (user.project == 0) != (role == "admin") {
 			t.Fatal("wrong identity", role, err)
 		}
+	}
+}
+
+func TestLocalProjectBinding(t *testing.T) {
+	f := setup(t)
+	guest := f.guest(f.space())
+	for _, item := range []struct{ role, token string }{{"owner", f.owner}, {"guest", guest}} {
+		t.Run(item.role, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if err := writeNew(".gitignore", "custom-rule"); err != nil {
+				t.Fatal(err)
+			}
+			if err := writeNew("input.token", item.token); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"bind", "--url", f.url, "--token-file", "input.token"}
+			if err := run(args); err != nil {
+				t.Fatal(err)
+			}
+			if run(args) == nil {
+				t.Fatal("overwrote binding")
+			}
+			token, err := os.ReadFile(".stellaweft/" + item.role + ".token")
+			if err != nil || strings.TrimSpace(string(token)) != item.token {
+				t.Fatal("incorrect local token")
+			}
+			cfg, err := os.ReadFile(".stellaweft/config.yaml")
+			if err != nil || !bytes.Contains(cfg, []byte(f.url)) || bytes.Contains(cfg, []byte(item.token)) {
+				t.Fatal("incorrect local config")
+			}
+			rules, _ := os.ReadFile(".gitignore")
+			if string(rules) != "custom-rule\n/.stellaweft/\n" {
+				t.Fatal("lost ignore rules")
+			}
+		})
+	}
+	t.Chdir(t.TempDir())
+	redirect := httptest.NewServer(http.RedirectHandler(f.url+"/mcp", http.StatusTemporaryRedirect))
+	defer redirect.Close()
+	if err := writeNew("device.token", f.owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeNew("untrusted.token", f.admin); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"--url", f.url, "--token-file", "untrusted.token"}, {"--url", redirect.URL, "--token-file", "device.token"}, {"--url", "http://example.org", "--token-file", "device.token"}} {
+		if bindProject(args) == nil {
+			t.Fatal("unsafe binding accepted")
+		}
+	}
+	if _, err := os.Stat(".stellaweft"); !os.IsNotExist(err) {
+		t.Fatal("persisted rejected token")
 	}
 }
 

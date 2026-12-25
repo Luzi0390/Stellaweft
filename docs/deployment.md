@@ -9,19 +9,26 @@
 
 In a fresh directory run `sh deploy.sh`. The script builds the image, generates `.env` for the local user, initializes `./data/` and `stellaweft.docker.yaml` beside the Compose file and starts the service in the background. Setup flags apply to the first run only. Use `docker compose up -d` for subsequent starts. Only one instance should use a database.
 
-快速启动将令牌保存在 `data/owner.token` 与 `data/admin.token`。Linux 上文件仅供所有者读写，Windows 请使用受限目录。轮换凭证后手动更新相应的凭证存储，旧令牌文件不会自动更新。不要直接分享整个部署目录。
+快速启动将运行文件保存在部署目录内。Linux 使用仅限所有者访问的凭证文件，Windows 请限制目录权限。轮换凭证不会更新已保存的令牌文件。不要分享整个部署目录。
 
-Quick start stores tokens in `data/owner.token` and `data/admin.token`. Files are owner-only on Linux. Use a restricted directory on Windows. Rotation does not rewrite the original token files. Update your credential store after rotating. Never share the entire deployment directory.
+Quick start keeps runtime files under the deployment directory. Linux credential files are owner-only. Restrict directory access on Windows. Rotating credentials does not update token files. Never publish the whole deployment folder.
 
 | 宿主机 / Host | 容器 / Container | 用途 / Purpose |
 | --- | --- | --- |
 | `./stellaweft.docker.yaml` | `/app/stellaweft.yaml` | 只读配置 / Read-only configuration |
-| `./data/` | `/app/data/` | 数据库、SQLite 辅助文件与快照 / Database, SQLite sidecars and snapshots |
+| `./data/` | `/app/data/` | SQLite 数据库及辅助文件 / Database and sidecars |
+| `./credentials/` | `/app/credentials/` | 只在初始化时挂载，保存 `owner.token` 与 `admin.token` / Mounted only for setup |
+| `./backups/` | `/app/backups/` | 数据库快照 / Database snapshots |
+| `./logs/` | `/app/logs/` | `stellaweft.log` |
 | `.env` | — | Compose 变量，勿存令牌 / Compose variables only, no tokens |
 
-手动部署时先复制[配置模板](../stellaweft.docker.example.yaml)为 `stellaweft.docker.yaml`。Linux 普通用户执行 `id -u` 和 `id -g`，将实际数字填入 `.env`。若以 root 部署并保留默认容器身份，请提前执行 `install -d -o 1000 -g 1000 -m 700 ./data` 创建空目录。确保容器用户可读配置且能写入数据目录。
+**升级与迁移**　旧版令牌仍保留在 `data/`，不会被自动移动或重新签发。旧版 Compose 升级时先备份，执行 `sh deploy.sh` 创建所需的挂载目录。迁移前运行 `docker compose down` 或停止原生进程，连同隐藏文件复制整个目录，再在目标目录按原方式启动。默认不注册系统服务或开机启动。Docker 自身的镜像、缓存及容器日志由 Docker 管理。
 
-For manual setup, copy the [template](../stellaweft.docker.example.yaml) to `stellaweft.docker.yaml`. On Linux set the IDs in `.env` using `id -u` and `id -g`. When deploying as root with the default container identity, prepare an empty directory with `install -d -o 1000 -g 1000 -m 700 ./data`. The container needs read access to the config and write access to the data directory.
+**Upgrade and relocation**　Legacy tokens remain under `data/`. They are never moved or reissued automatically. Back up an older Compose installation and run `sh deploy.sh` to prepare bind mounts. To relocate, run `docker compose down` or stop the native process. Copy the entire folder including hidden files and start in the new directory. No system service or automatic boot entry is installed. Docker manages its own images, cache and container logs.
+
+手动部署时先复制[配置模板](../stellaweft.docker.example.yaml)为 `stellaweft.docker.yaml`。Linux 普通用户执行 `id -u` 和 `id -g`，将实际数字填入 `.env`。若以 root 部署并保留默认容器身份，请提前执行 `install -d -o 1000 -g 1000 -m 700 ./data ./logs ./backups` 创建空目录。确保容器用户可读配置且能写入数据目录。
+
+For manual setup, copy the [template](../stellaweft.docker.example.yaml) to `stellaweft.docker.yaml`. On Linux set the IDs in `.env` using `id -u` and `id -g`. When deploying as root with the default container identity, prepare an empty directory with `install -d -o 1000 -g 1000 -m 700 ./data ./logs ./backups`. The container needs read access to the config and write access to the data directory.
 
 ```dotenv
 STELLAWEFT_UID=1000
@@ -84,19 +91,19 @@ curl -i -H "Origin: https://other.example.org" https://research.example.org/mcp
 使用未占用的文件名。不要仅复制运行中的主数据库文件。 / Use a new filename. Copying just the live database file can miss pending writes.
 
 ```sh
-docker compose exec -T stellaweft stellaweft backup /app/data/backup-01.db
+docker compose exec -T stellaweft stellaweft backup backup-01.db
 ```
 
 **2. 核验并异地保存 / Verify and store separately**
 
-确认命令成功，把 `./data/backup-01.db` 和本地配置复制到受保护的独立位置。在快照副本上用 SQLite 执行 `PRAGMA integrity_check;`，预期结果为 `ok`。确认备份可读后再更新源码，保留 `.env`、本地配置和 `data/`。
+确认命令成功，把 `./backups/backup-01.db` 和本地配置复制到受保护的独立位置。在快照副本上用 SQLite 执行 `PRAGMA integrity_check;`，预期结果为 `ok`。确认备份可读后再更新源码，保留 `.env`、本地配置、`credentials/`、`backups/`、`logs/` 和 `data/`。
 
-Check the exit status. Copy the snapshot and local configuration to a separate protected location. Run `PRAGMA integrity_check;` with SQLite on the copied snapshot and expect `ok`. Only then update the source, preserving `.env`, your local configuration and `data/`.
+Check the exit status. Copy the snapshot and local configuration to a separate protected location. Run `PRAGMA integrity_check;` with SQLite on the copied snapshot and expect `ok`. Only then update the source, preserving `.env`, local configuration, `credentials/`, `backups/`, `logs/` and `data/`.
 
 **3. 重建 / Rebuild**
 
 ```sh
-docker compose up -d --build --force-recreate
+sh deploy.sh
 docker compose ps
 ```
 
@@ -153,7 +160,7 @@ Compose 用户在下列命令前加 `docker compose exec -T stellaweft`。先核
 | `stellaweft revoke DEVICE_ID` | 撤销一台设备 / Revoke one credential |
 | `stellaweft recover PROJECT_ID` | 撤销该项目全部设备并输出新令牌 / Replace all project credentials with one new token |
 | `stellaweft recover admin` | 轮换管理令牌 / Rotate the admin token |
-| `stellaweft backup FILE` | 创建快照 / Write a new snapshot |
+| `stellaweft backup [FILE]` | 默认在 `backups/` 生成带时间戳的快照，指定路径须位于部署目录内 / Defaults to a timestamped snapshot in `backups/`. Explicit paths must stay inside the deployment directory |
 
 <a id="troubleshooting"></a>
 ## 故障排查 · Troubleshooting

@@ -78,35 +78,25 @@ Quick start stores these files in the deployment directory. Restrict access, sec
 
 | File | Purpose |
 | --- | --- |
+| `backups/` · `logs/` | Local snapshots and server logs |
 | `data/stellaweft.db` | Research records and project data |
-| `data/owner.token` | Owner device token for research |
-| `data/admin.token` | Admin token for server management only |
+| `credentials/owner.token` | Owner device token for research |
+| `credentials/admin.token` | Admin token for server management only |
 
 **Restart an existing instance** from its original directory. Run `docker compose up -d` for Compose, `./stellaweft serve` for Linux, `.\stellaweft.exe serve` for Windows or `go run . serve` from source. Skip initialization. [Verify a backup](docs/deployment.md#backup) before upgrading.
 
-## Connect your agent
+## Connect Codex in the current project
 
-Use a client that supports Streamable HTTP and Bearer tokens. For Codex CLI on the host, open a new terminal in the project directory and load the owner token using the command for your shell.
-
-**Bash**
-
-```bash
-export STELLAWEFT_TOKEN="$(cat ./data/owner.token)"
-```
-
-**PowerShell**
-
-```powershell
-$env:STELLAWEFT_TOKEN = (Get-Content ./data/owner.token -Raw).Trim()
-```
-
-Register the connection once. On a remote client, use the actual service URL followed by `/mcp` and that device’s own token.
+Run these commands in the project you want to connect. Use the actual path to the Stellaweft executable (`stellaweft.exe` on Windows). The example assumes a local server in a sibling `Stellaweft` folder using the default endpoint.
 
 ```sh
-codex mcp add stellaweft --url http://127.0.0.1:38193/mcp --bearer-token-env-var STELLAWEFT_TOKEN
+../Stellaweft/stellaweft bind --token-file ../Stellaweft/credentials/owner.token
+../Stellaweft/stellaweft codex
 ```
 
-Run `codex` in the same terminal and try the prompt below. In a new shell, reload the token before running `codex`.
+Run `bind` once. It verifies project access, saves the server address in `.stellaweft/config.yaml` and the device token in `.stellaweft/owner.token` or `guest.token`, and adds an ignore rule to the local `.gitignore`. It rejects admin credentials and existing bindings.
+
+For later sessions run `stellaweft codex` from the same directory. The connection is scoped to this Codex CLI process. No global MCP registration or system environment variable is required. For remote servers, Docker-only installs or other clients, see [project setup](docs/usage.md#binding).
 
 > Call Stellaweft’s `get_workspace_info` and show my project, role, visible spaces and unread counts.
 

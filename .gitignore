@@ -9,6 +9,9 @@
 .env.*
 !.env.example
 /certs/
+/.stellaweft/
+/credentials/
+/logs/
 /.mcp.json
 /.codex/
 *.crt

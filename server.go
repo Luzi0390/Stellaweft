@@ -117,7 +117,7 @@ func inviteMessage(origin string, sid int64, code string, expires int64) string 
 
 请先让我确认邀请来源、服务地址、公开昵称和项目。若地址缺失或不可达，请联系邀请人。明文 HTTP 可能暴露凭证，使用前需明确确认风险。
 在本机向该服务 POST /v1/invitations/redeem。首次加入提交 JSON 字段 invite_code、nickname、project_name；复用同一服务的已有项目时仅提交 invite_code 和 nickname，并携带该项目的 Bearer 令牌。
-首次兑换请在本机安全保存响应的 token，复用项目时沿用原令牌。禁止跟随重定向、显示令牌或向其他地址发送凭证。配置当前客户端的 Streamable HTTP 连接 /mcp，使用 Bearer 认证，调用 get_workspace_info 核对项目、身份和空间 %d。无法直接配置时请引导我完成。`,
+首次兑换请在本机安全保存响应的 token，复用项目时沿用原令牌。禁止跟随重定向、显示令牌或向其他地址发送凭证。优先使用当前项目的独立配置，不修改全局设置。配置 Streamable HTTP 连接 /mcp，使用 Bearer 认证，调用 get_workspace_info 核对项目、身份和空间 %d。无法直接配置时请引导我完成。`,
 		sid, origin, code, time.Unix(expires, 0).UTC().Format(time.RFC3339), sid)
 }
 

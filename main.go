@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -93,6 +94,20 @@ func writeNew(path, content string) error {
 	return errors.Join(err, f.Close())
 }
 
+func localDir(name string) error {
+	info, err := os.Lstat(name)
+	if os.IsNotExist(err) {
+		return os.Mkdir(name, 0700)
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s must be a local directory", name)
+	}
+	return nil
+}
+
 // Quick setup never modifies an existing instance or reissues its credentials.
 func setupOwner(args []string, compose bool) error {
 	opts := flag.NewFlagSet("start", flag.ContinueOnError)
@@ -142,7 +157,7 @@ func setupOwner(args []string, compose bool) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	for _, name := range []string{cfg.Storage.Path, "data/admin.token", "data/owner.token"} {
+	for _, name := range []string{cfg.Storage.Path, "data/admin.token", "data/owner.token", "credentials/admin.token", "credentials/owner.token"} {
 		if _, err := os.Lstat(name); !os.IsNotExist(err) {
 			return fmt.Errorf("refusing to initialize over %s; check existing configuration", name)
 		}
@@ -151,8 +166,10 @@ func setupOwner(args []string, compose bool) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll("data", 0700); err != nil {
-		return err
+	for _, dir := range []string{"data", "credentials", "backups", "logs"} {
+		if err := localDir(dir); err != nil {
+			return err
+		}
 	}
 	if err := writeNew(path, string(raw)); err != nil {
 		return err
@@ -182,16 +199,16 @@ func setupOwner(args []string, compose bool) error {
 	if err != nil {
 		return err
 	}
-	if err := writeNew("data/admin.token", admin+"\n"); err != nil {
+	if err := writeNew("credentials/admin.token", admin+"\n"); err != nil {
 		return err
 	}
-	if err := writeNew("data/owner.token", owner+"\n"); err != nil {
+	if err := writeNew("credentials/owner.token", owner+"\n"); err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	log.Printf("Owner project %q ready. Use data/owner.token for MCP; keep data/admin.token private.", *project)
+	log.Printf("Owner project %q ready. Use credentials/owner.token for MCP. Keep credentials/admin.token private.", *project)
 	if compose {
 		fmt.Println(bind)
 	}
@@ -205,11 +222,18 @@ func main() {
 }
 
 func run(args []string) error {
-	usage := errors.New("usage: stellaweft start [--project NAME] [--public-url URL] [--allow-http] | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup FILE")
+	usage := errors.New("usage: stellaweft start [--project NAME] [--public-url URL] [--allow-http] | bind [--url ORIGIN] [--token-file FILE|-] [--allow-http] | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
 	if len(args) == 0 {
 		return usage
 	}
 	switch args[0] {
+	case "bind":
+		return bindProject(args[1:])
+	case "codex":
+		if len(args) != 1 {
+			return usage
+		}
+		return launchCodex()
 	case "start":
 		if err := setupOwner(args[1:], false); err != nil {
 			return err
@@ -244,6 +268,25 @@ func run(args []string) error {
 	}
 	defer db.Close()
 	if args[0] == "serve" {
+		// Older instances may have a read-only working directory and log to stderr.
+		if _, err := os.Lstat("logs"); err == nil {
+			if err := localDir("logs"); err != nil {
+				return err
+			}
+			root, err := os.OpenRoot("logs")
+			if err != nil {
+				return err
+			}
+			defer root.Close()
+			file, err := root.OpenFile("stellaweft.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+			if err != nil {
+				return err
+			}
+			defer file.Close()
+			previous := log.Writer()
+			log.SetOutput(io.MultiWriter(previous, file))
+			defer log.SetOutput(previous)
+		}
 		s := cfg.Server
 		srv := http.Server{
 			Addr:              net.JoinHostPort(s.Host, strconv.Itoa(s.Port)),
@@ -252,16 +295,50 @@ func run(args []string) error {
 			WriteTimeout: 60 * time.Second, IdleTimeout: 90 * time.Second,
 		}
 		if s.TLS.Enabled {
+			log.Printf("HTTPS MCP: https://%s/mcp", srv.Addr)
 			return srv.ListenAndServeTLS(s.TLS.Cert, s.TLS.Key)
 		}
 		log.Printf("HTTP MCP: http://%s/mcp. WARNING: tokens and content travel in plaintext.", srv.Addr)
 		return srv.ListenAndServe()
 	}
-	if args[0] == "backup" && len(args) == 2 {
-		if _, err = os.Stat(args[1]); !os.IsNotExist(err) {
+	if args[0] == "backup" && len(args) <= 2 {
+		name := time.Now().UTC().Format("20060102-150405.000000000") + ".db"
+		if len(args) == 2 {
+			name = args[1]
+		}
+		if name == "" || strings.ContainsAny(name, "?#") || strings.HasPrefix(name, "file:") {
+			return errors.New("invalid backup name")
+		}
+		if filepath.Base(name) == name {
+			if err := localDir("backups"); err != nil {
+				return err
+			}
+			name = filepath.Join("backups", name)
+		}
+		// Preserve explicit paths inside the deployment, including /app/data in Compose.
+		cwd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		parent, err := filepath.EvalSymlinks(filepath.Dir(name))
+		if err != nil {
+			return err
+		}
+		target, err := filepath.Abs(filepath.Join(parent, filepath.Base(name)))
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(cwd, target)
+		if err != nil || !filepath.IsLocal(rel) {
+			return errors.New("backup must stay in the deployment directory")
+		}
+		if _, err = os.Lstat(target); !os.IsNotExist(err) {
 			return errors.New("backup path must be new")
 		}
-		_, err = db.Exec("VACUUM INTO ?", args[1])
+		_, err = db.Exec("VACUUM INTO ?", target)
+		if err == nil {
+			fmt.Println(rel)
+		}
 		return err
 	}
 	tx, err := db.Begin()

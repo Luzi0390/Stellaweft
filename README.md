@@ -78,35 +78,25 @@ sh deploy.sh --public-url http://192.0.2.10:38193 --allow-http
 
 | 文件 | 用途 |
 | --- | --- |
+| `backups/` · `logs/` | 本地快照和服务日志 |
 | `data/stellaweft.db` | 研究记录和项目数据 |
-| `data/owner.token` | Owner 日常使用的设备令牌 |
-| `data/admin.token` | 管理员令牌，仅用于服务管理 |
+| `credentials/owner.token` | Owner 日常使用的设备令牌 |
+| `credentials/admin.token` | 管理员令牌，仅用于服务管理 |
 
 **已有实例**请回到原部署目录。Compose 用 `docker compose up -d`，原生程序用 `./stellaweft serve`（Windows 用 `.\stellaweft.exe serve`），源码用 `go run . serve`。无需重新初始化。升级前先[备份并验证快照](docs/deployment.md#backup)。
 
-## 连接你的 Agent
+## 在当前项目中连接 Codex
 
-客户端需要支持 Streamable HTTP 和 Bearer 令牌。下面以部署机器上的 Codex CLI 为例。在项目目录打开新终端，按所用终端选择一条命令加载 Owner 令牌。
-
-**Bash**
-
-```bash
-export STELLAWEFT_TOKEN="$(cat ./data/owner.token)"
-```
-
-**PowerShell**
-
-```powershell
-$env:STELLAWEFT_TOKEN = (Get-Content ./data/owner.token -Raw).Trim()
-```
-
-首次使用时注册连接。远程客户端请将 URL 换成实际服务地址加 `/mcp`，并使用该设备自己的令牌。
+在需要接入的项目根目录运行以下命令。使用本机 Stellaweft 可执行文件的实际路径，Windows 请使用 `stellaweft.exe`。示例假设服务部署在相邻的 `Stellaweft` 目录，使用默认本机地址。
 
 ```sh
-codex mcp add stellaweft --url http://127.0.0.1:38193/mcp --bearer-token-env-var STELLAWEFT_TOKEN
+../Stellaweft/stellaweft bind --token-file ../Stellaweft/credentials/owner.token
+../Stellaweft/stellaweft codex
 ```
 
-在同一终端运行 `codex`，然后发送下面的请求。以后打开新终端时，只需重新加载令牌再运行 `codex`。
+`bind` 只需执行一次。它会核验项目身份，把服务地址和设备令牌分别写入 `.stellaweft/config.yaml` 和 `.stellaweft/owner.token`（Guest 为 `guest.token`），并在当前目录的 `.gitignore` 中加入忽略规则。它会拒绝管理员身份和已有绑定。
+
+以后从该目录运行 `stellaweft codex` 即可。连接仅对本次 Codex CLI 进程生效，无需注册全局 MCP 或设置系统环境变量。远程项目、仅使用 Docker 或其他客户端时，请看[项目接入指南](docs/usage.md#binding)。
 
 > 调用星纬的 `get_workspace_info`，告诉我项目名、身份、可见空间和未读数。
 

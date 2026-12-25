@@ -6,13 +6,15 @@ services:
       - "${STELLAWEFT_BIND:-127.0.0.1}:${STELLAWEFT_PORT:-38193}:38193"
     volumes:
       - ./data:/app/data
+      - ./backups:/app/backups
+      - ./logs:/app/logs
       - type: bind
         source: ${STELLAWEFT_CONFIG:-./stellaweft.docker.yaml}
         target: /app/stellaweft.yaml
         read_only: true
         bind:
           create_host_path: false
-    restart: unless-stopped
+    restart: on-failure
     security_opt:
       - no-new-privileges:true
     cap_drop:
