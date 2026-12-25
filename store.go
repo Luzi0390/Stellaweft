@@ -1,0 +1,250 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	_ "embed"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+//go:embed schema.sql
+var schema string
+
+type data = map[string]any
+type problem string
+
+func (p problem) Error() string { return string(p) }
+func message(err error) string {
+	var p problem
+	if errors.As(err, &p) {
+		return string(p)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return "unavailable"
+	}
+	if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		return "already_exists"
+	}
+	return "storage_error"
+}
+
+func openStore(path string, initDB bool) (*sql.DB, error) {
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	var version int
+	err = db.QueryRow("PRAGMA user_version").Scan(&version)
+	if err == nil && ((!initDB && version != 1) || (initDB && version != 0)) {
+		err = fmt.Errorf("unexpected database version %d", version)
+	}
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+func query(tx *sql.Tx, q string, args ...any) ([]data, error) {
+	rows, err := tx.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+	out := []data{}
+	for rows.Next() {
+		values := make([]any, len(names))
+		ptr := make([]any, len(names))
+		for i := range values {
+			ptr[i] = &values[i]
+		}
+		if err := rows.Scan(ptr...); err != nil {
+			return nil, err
+		}
+		row := data{}
+		for i, k := range names {
+			row[k] = values[i]
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+func change(tx *sql.Tx, q string, args ...any) error {
+	res, err := tx.Exec(q, args...)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return problem("unavailable")
+	}
+	return err
+}
+
+func secret(prefix string) string {
+	b := make([]byte, 32)
+	rand.Read(b)
+	return prefix + "_" + base64.RawURLEncoding.EncodeToString(b)
+}
+
+func digest(value string) []byte {
+	sum := sha256.Sum256([]byte(value))
+	return sum[:]
+}
+
+type identity struct {
+	id, project int64
+	owner       bool
+}
+
+func authenticate(tx *sql.Tx, token string) (identity, error) {
+	var u identity
+	err := tx.QueryRow(`SELECT c.id,coalesce(c.project,0),coalesce(p.owner,0) FROM credentials c
+ LEFT JOIN projects p ON p.id=c.project WHERE c.digest=? AND c.revoked=0`, digest(token)).Scan(&u.id, &u.project, &u.owner)
+	if err != nil {
+		return u, problem("unauthorized")
+	}
+	return u, nil
+}
+
+func issue(tx *sql.Tx, project any) (string, error) {
+	token := secret("sw")
+	var id int64
+	err := tx.QueryRow("INSERT INTO credentials(project,digest) VALUES (?,?) RETURNING id", project, digest(token)).Scan(&id)
+	if err != nil {
+		return "", err
+	}
+	_, err = tx.Exec(`INSERT INTO positions(credential,space,ack)
+ SELECT ?,m.space,coalesce((SELECT max(id) FROM events WHERE space=m.space),0)
+ FROM members m WHERE m.project=? AND m.active=1`, id, project)
+	return token, err
+}
+
+func createProject(tx *sql.Tx, name string, owner bool) (int64, error) {
+	if !validName(name) {
+		return 0, problem("invalid_project")
+	}
+	var id int64
+	if err := tx.QueryRow("INSERT INTO projects(name,owner) VALUES(?,?) RETURNING id", name, owner).Scan(&id); err != nil {
+		return 0, err
+	}
+	if owner {
+		if _, err := newSpace(tx, id, name, "", name, true); err != nil {
+			return 0, err
+		}
+	}
+	return id, nil
+}
+
+func newSpace(tx *sql.Tx, project int64, name, desc, nick string, private bool) (int64, error) {
+	if !validName(name) || len(desc) > 2048 {
+		return 0, problem("invalid_space")
+	}
+	var pid any
+	if private {
+		pid = project
+	}
+	var sid int64
+	err := tx.QueryRow("INSERT INTO spaces(name,description,private_project) VALUES (?,?,?) RETURNING id", name, desc, pid).Scan(&sid)
+	if err != nil {
+		return 0, err
+	}
+	return sid, join(tx, sid, project, nick)
+}
+
+func validName(s string) bool {
+	return strings.TrimSpace(s) != "" && len(s) <= 128 && !sensitive.MatchString(s) && !strings.ContainsAny(s, "\x00\r\n")
+}
+
+func join(tx *sql.Tx, sid, pid int64, nick string) error {
+	nick = strings.TrimSpace(nick)
+	if !validName(nick) {
+		return problem("invalid_nickname")
+	}
+	err := change(tx, "INSERT INTO members(space,project,nickname,nickname_key) VALUES(?,?,?,?)", sid, pid, nick, strings.ToLower(nick))
+	if err != nil {
+		if strings.Contains(err.Error(), "members.nickname_key") {
+			return problem("nickname_taken")
+		}
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO positions(credential,space,ack)
+ SELECT id,?,coalesce((SELECT max(id) FROM events WHERE space=?),0) FROM credentials WHERE project=? AND revoked=0`, sid, sid, pid)
+	return err
+}
+
+func makeCode(tx *sql.Tx, u identity, sid int64) (data, error) {
+	key, prefix, duration := "device_code", "dev", 10*time.Minute
+	var space, project any
+	project = u.project
+	if sid > 0 {
+		key, prefix, duration = "invite_code", "inv", 24*time.Hour
+		space, project = sid, nil
+	}
+	code := secret(prefix)
+	expires := time.Now().Add(duration).Unix()
+	_, err := tx.Exec("INSERT INTO codes(digest,space,project,issuer,expires) VALUES(?,?,?,?,?)", digest(code), space, project, u.id, expires)
+	return data{key: code, "expires_unix": expires}, err
+}
+
+func redeem(tx *sql.Tx, device bool, a map[string]string, bearer string) (data, error) {
+	code := a["invite_code"]
+	if device {
+		code = a["device_code"]
+	}
+	var sid, pid, expires int64
+	err := tx.QueryRow(`DELETE FROM codes WHERE digest=? AND (space IS NULL)=?
+ AND issuer IN (SELECT id FROM credentials WHERE revoked=0)
+ RETURNING coalesce(space,0),coalesce(project,0),expires`, digest(code), device).Scan(&sid, &pid, &expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, problem("invalid_code")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if expires <= time.Now().Unix() {
+		return nil, problem("code_expired")
+	}
+	if !device {
+		if bearer != "" {
+			user, err := authenticate(tx, bearer)
+			if err != nil || user.project == 0 {
+				return nil, problem("unauthorized")
+			}
+			pid = user.project
+		} else {
+			pid, err = createProject(tx, strings.TrimSpace(a["project_name"]), false)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if err = join(tx, sid, pid, a["nickname"]); err != nil {
+			return nil, err
+		}
+	}
+	out := data{"project_id": pid}
+	if !device {
+		out["space_id"] = sid
+	}
+	if device || bearer == "" {
+		token, err := issue(tx, pid)
+		if err != nil {
+			return nil, err
+		}
+		out["token"] = token
+	}
+	return out, nil
+}

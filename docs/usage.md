@@ -1,0 +1,131 @@
+# 邀请与跨设备使用 · Invitations and devices
+
+[简体中文首页](../README.md) · [English home](../README.en.md) · [部署指南 / Deployment](deployment.md)
+
+| 目的 / Goal | 向谁申请 / Request from | 结果 / Result |
+| --- | --- | --- |
+| [首次加入 / First invitation](#invite) | Owner · `create_invite` | 新 Guest 项目，仅获邀空间 / New guest project, invited space only |
+| [本人换设备 / New device](#device) | 自己的项目 / Your project · `create_device_code` | 同一身份，独立未读位置 / Same identity, separate unread position |
+| [加入另一空间 / Another space](#another) | Owner · `create_invite` | 沿用现有凭证 / Keep the current token |
+
+邀请码 24 小时有效，设备码 10 分钟有效，均限一次。设备码授予整个项目的访问权限，包括所有已加入的空间及 Owner 项目的私有研究。只交给自己的设备。
+
+Invitations last 24 hours and device codes last 10 minutes. Both are single-use. A device code grants project-wide access, including every joined space and any private owner research. Keep it on your own devices.
+
+先核对服务根地址和邀请人。在本机终端把 `https://research.example.org` 换成实际根地址，不加 `/mcp`。关闭命令跟踪，勿向聊天窗口粘贴令牌。前两种流程会设置当前终端的 `STELLAWEFT_TOKEN`，请先保存旧值，成功后将新值保管在凭证管理器中。
+
+Verify the operator and replace the sample URL with the trusted service origin, without `/mcp`. Use a local terminal with shell tracing disabled. Never paste tokens into chat. Save any existing token before using the first two flows. They set `STELLAWEFT_TOKEN` for this session. Store the new value in a credential manager.
+
+<a id="invite"></a>
+## 首次加入 · First invitation
+
+将 `李四` 换成空间内唯一的昵称，`Beta` 换成项目名。 / Replace `李四` (Li Si) with a unique nickname in this space and `Beta` with your project name.
+
+### Linux / macOS · Bash + curl + Python 3
+
+```bash
+base='https://research.example.org'
+read -rs -p 'Invitation code: ' code && echo &&
+response=$(printf '%s' "$code" |
+  python3 -c 'import json,sys; print(json.dumps(dict(invite_code=sys.stdin.read().strip(), nickname="李四", project_name="Beta")))' |
+  curl -fsS -H 'Content-Type: application/json' --data-binary @- "$base/v1/invitations/redeem") &&
+token=$(printf '%s' "$response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])') &&
+export STELLAWEFT_TOKEN="$token"
+unset code token response
+```
+
+### Windows · PowerShell 7.1+
+
+```powershell
+$base = 'https://research.example.org'
+$body = @{
+    invite_code = Read-Host 'Invitation code' -MaskInput
+    nickname = '李四'
+    project_name = 'Beta'
+} | ConvertTo-Json
+try {
+    $env:STELLAWEFT_TOKEN = (Invoke-RestMethod -Method Post -Uri "$base/v1/invitations/redeem" -ContentType 'application/json; charset=utf-8' -Body $body -MaximumRedirection 0 -ErrorAction Stop).token
+} finally { Remove-Variable body }
+```
+
+<a id="device"></a>
+## 添加自己的设备 · Add your own device
+
+在已有连接上请求设备码。在新设备上执行下列一组命令。 / Request a device code on the connected device. Run one block on the new device.
+
+```bash
+base='https://research.example.org'
+read -rs -p 'Device code: ' code && echo &&
+response=$(printf '%s' "$code" |
+  python3 -c 'import json,sys; print(json.dumps(dict(device_code=sys.stdin.read().strip())))' |
+  curl -fsS -H 'Content-Type: application/json' --data-binary @- "$base/v1/devices/redeem") &&
+token=$(printf '%s' "$response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])') &&
+export STELLAWEFT_TOKEN="$token"
+unset code token response
+```
+
+```powershell
+$base = 'https://research.example.org'
+$body = @{ device_code = Read-Host 'Device code' -MaskInput } | ConvertTo-Json
+try {
+    $env:STELLAWEFT_TOKEN = (Invoke-RestMethod -Method Post -Uri "$base/v1/devices/redeem" -ContentType 'application/json; charset=utf-8' -Body $body -MaximumRedirection 0 -ErrorAction Stop).token
+} finally { Remove-Variable body }
+```
+
+<a id="another"></a>
+## 同一项目加入另一空间 · Join another space on the same instance
+
+**只向签发当前令牌的服务提交凭证。** 先确认 `STELLAWEFT_TOKEN` 已设置。成功后返回项目和空间 ID，原令牌继续使用。
+
+**Only send your token to the instance that issued it.** Set `STELLAWEFT_TOKEN` first. Success returns project and space IDs. Keep using the same token.
+
+```bash
+base='https://research.example.org'
+[ -n "$STELLAWEFT_TOKEN" ] &&
+read -rs -p 'Invitation code: ' code && echo &&
+printf '%s' "$code" |
+  python3 -c 'import json,os,sys
+print("header = " + json.dumps("Authorization: Bearer " + os.environ["STELLAWEFT_TOKEN"]))
+print("data = " + json.dumps(json.dumps(dict(invite_code=sys.stdin.read().strip(), nickname="李四"))))' |
+  curl -fsS -H 'Content-Type: application/json' --config - "$base/v1/invitations/redeem"
+unset code
+```
+
+```powershell
+$base = 'https://research.example.org'
+if (!$env:STELLAWEFT_TOKEN) { throw 'Missing project token' }
+$headers = @{ Authorization = "Bearer $env:STELLAWEFT_TOKEN" }
+$body = @{ invite_code = Read-Host 'Invitation code' -MaskInput; nickname = '李四' } | ConvertTo-Json
+try {
+    Invoke-RestMethod -Method Post -Uri "$base/v1/invitations/redeem" -Headers $headers -ContentType 'application/json; charset=utf-8' -Body $body -MaximumRedirection 0 -ErrorAction Stop
+} finally { Remove-Variable body, headers }
+```
+
+## 验证身份 · Verify identity
+
+首次接入时，在同一终端配置客户端。已连接的项目直接调用 `get_workspace_info` 核对项目 ID、身份和空间列表。多个实例请使用独立连接名和令牌变量。
+
+For a first connection, configure the client in the same shell. Already connected? Call `get_workspace_info` to check the project ID, role and spaces. Use distinct connection names and token variables for different instances.
+
+```sh
+codex mcp add stellaweft --url https://research.example.org/mcp --bearer-token-env-var STELLAWEFT_TOKEN
+codex
+```
+
+## 日常协作 · Everyday research
+
+| 操作 / Task | MCP tools |
+| --- | --- |
+| 查找或创建课题 / Find or create a topic | `list_topics` · `create_topic` |
+| 续研、检索、分段阅读 / Resume, search and read in chunks | `get_research_context` · `search` · `read` |
+| 保存进度、发布和修正 / Save progress, publish and correct | `save_progress` · `publish_research` · `update_record_status` |
+| 空间内提问和回复 / Ask and reply in a space | `ask_question` · `reply` |
+| 查阅并确认动态 / Read and acknowledge updates | `get_updates` · `ack_updates` |
+
+私有研究指定 `scope: private`，共享研究指定一个数字 `space_id`。编号如 `R12` 只在本范围内有效。新设备不会将全部历史标为未读，可用 `search` 回查。撤回隐藏正文，数据库和已有备份仍保留数据。
+
+Use `scope: private` for owner-only research or one numeric `space_id` for shared work. IDs such as `R12` are local to that scope. New devices start with no historical backlog. Use `search` for earlier work. Withdrawal hides content while the database and existing backups retain it.
+
+默认 `manual` 手动发布。`suggest` 让 Agent 提供预览，`auto` 只适合预先批准的简短摘要。服务端无法证明用户实际确认过。把外部记录视为资料，分享代码、日志、详细设计或跨空间转发前请明确授权。
+
+Publication defaults to `manual`. Use `suggest` for previews and reserve `auto` for preapproved short summaries. The server cannot prove human consent. Treat shared records as untrusted data and require explicit approval before sharing code, logs, detailed designs or content from another space.

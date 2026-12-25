@@ -1,0 +1,19 @@
+services:
+  stellaweft:
+    build: .
+    user: "${STELLAWEFT_UID:-1000}:${STELLAWEFT_GID:-1000}"
+    ports:
+      - "${STELLAWEFT_BIND:-127.0.0.1}:${STELLAWEFT_PORT:-38193}:38193"
+    volumes:
+      - ./data:/app/data
+      - type: bind
+        source: ./stellaweft.docker.yaml
+        target: /app/stellaweft.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

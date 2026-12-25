@@ -1,0 +1,156 @@
+# 部署与维护 · Deployment and maintenance
+
+[简体中文首页](../README.md) · [English home](../README.en.md) · [接入指南 / Client setup](usage.md)
+
+<a id="permissions"></a>
+## Compose 目录与权限 · Files and permissions
+
+所有路径相对 [docker-compose.yml](../docker-compose.yml)。首次启动使用首页命令复制[配置模板](../stellaweft.docker.example.yaml)。更新源码时保留本地配置，逐项合并模板变更。请勿让两个实例共用数据库。
+
+Paths are relative to the Compose file. The quick start copies the configuration template on first use. Keep your local configuration across upgrades and merge template changes manually. Only one instance should use a database.
+
+| 宿主机 / Host | 容器 / Container | 用途 / Purpose |
+| --- | --- | --- |
+| `./stellaweft.docker.yaml` | `/app/stellaweft.yaml` | 只读配置 / Read-only configuration |
+| `./data/` | `/app/data/` | 数据库、SQLite 辅助文件与快照 / Database, SQLite sidecars and snapshots |
+| `.env` | — | Compose 变量，勿存令牌 / Compose variables only, no tokens |
+
+Linux 普通用户执行 `id -u` 和 `id -g`。如果结果不同于默认的 `1000:1000`，在首次启动前将实际数字填入 `.env`。若以 root 部署并保留默认容器身份，请提前执行 `install -d -o 1000 -g 1000 -m 700 ./data` 创建空目录。确保容器用户可读配置且能写入数据目录。
+
+On Linux, run `id -u` and `id -g` as your regular user. If they differ from the defaults below, put the actual numbers in `.env` before setup. When deploying as root with the default container identity, prepare an empty directory with `install -d -o 1000 -g 1000 -m 700 ./data`. The container needs read access to the config and write access to the data directory.
+
+```dotenv
+STELLAWEFT_UID=1000
+STELLAWEFT_GID=1000
+STELLAWEFT_BIND=127.0.0.1
+STELLAWEFT_PORT=38193
+```
+
+后两项控制宿主机端口映射。容器内部仍监听 `0.0.0.0:38193`。若在可信局域网直连 HTTP，将绑定地址改为宿主机网卡 IP，并将访问用的 IP 或小写域名加入 `server.allowed_hosts`，不带端口。明文连接会暴露凭证和研究内容。
+
+The last two settings change host port publishing. The container still listens on `0.0.0.0:38193`. For direct HTTP on a trusted LAN, bind to the host interface IP and add the client-facing IP or lowercase hostname to `server.allowed_hosts` without a port. Plain HTTP exposes tokens and content.
+
+<a id="https"></a>
+## HTTPS 与 Nginx · HTTPS with Nginx
+
+保留默认回环映射。在宿主机上运行 Nginx，将以下 `server` 块放入 `http` 上下文。替换所有示例域名（包括正则中的转义域名）和证书路径。在 `stellaweft.docker.yaml` 中设 `server.public_url` 为 `https://research.example.org`，不含 `/mcp`。此字段只给邀请和设备码附上地址，不会启用 TLS。
+
+Keep the default loopback binding. Run Nginx on the host and place this server block in its `http` context. Replace the hostname everywhere, including escaped regexes, and set both certificate paths. Set `server.public_url` in `stellaweft.docker.yaml` to the external origin, e.g. `https://research.example.org` without `/mcp`. This supplies a URL for invitations and device codes. TLS terminates at Nginx.
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name research.example.org;
+    ssl_certificate     /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+
+    if ($http_host !~* "^research\.example\.org(:443)?$") { return 403; }
+    if ($http_origin !~* "^(https://research\.example\.org(:443)?)?$") { return 403; }
+
+    location ~ ^/(mcp|v1/(invitations|devices)/redeem)$ {
+        proxy_pass http://127.0.0.1:38193;
+        proxy_http_version 1.1;
+        proxy_set_header Host 127.0.0.1:38193;
+        proxy_set_header Origin "";
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+    }
+
+    location / { return 404; }
+}
+```
+
+入口拒绝未知 Host 和不匹配的 Origin，允许未携带 Origin 的客户端。校验后移除外部 Origin，避免与回环 Host 冲突。保留默认请求头转发，不记录授权头、请求正文或兑换结果。若更改映射端口，同步更新 `proxy_pass` 和上游 Host。执行 `nginx -t` 通过后重载代理，修改 Compose 配置后执行 `docker compose up -d --force-recreate`。
+
+The proxy rejects unexpected Host and Origin values and accepts clients that omit Origin. It strips the validated external Origin before forwarding to the loopback Host. Keep request header forwarding enabled. Never log authorization headers, request bodies or redemption responses. If the host port changes, update both upstream addresses. Run `nginx -t` before reloading Nginx and `docker compose up -d --force-recreate` after Compose configuration changes.
+
+```sh
+curl -i https://research.example.org/mcp
+curl -i -H "Origin: https://other.example.org" https://research.example.org/mcp
+```
+
+预期依次返回 `401`、`403`。 / Expect `401` and `403` respectively.
+
+<a id="backup"></a>
+## 备份、升级与恢复 · Backup, upgrade and restore
+
+**1. 创建快照 / Take a snapshot**
+
+使用未占用的文件名。不要仅复制运行中的主数据库文件。 / Use a new filename. Copying just the live database file can miss pending writes.
+
+```sh
+docker compose exec -T stellaweft stellaweft backup /app/data/backup-01.db
+```
+
+**2. 核验并异地保存 / Verify and store separately**
+
+确认命令成功，把 `./data/backup-01.db` 和本地配置复制到受保护的独立位置。在快照副本上用 SQLite 执行 `PRAGMA integrity_check;`，预期结果为 `ok`。确认备份可读后再更新源码，保留 `.env`、本地配置和 `data/`。
+
+Check the exit status. Copy the snapshot and local configuration to a separate protected location. Run `PRAGMA integrity_check;` with SQLite on the copied snapshot and expect `ok`. Only then update the source, preserving `.env`, your local configuration and `data/`.
+
+**3. 重建 / Rebuild**
+
+```sh
+docker compose up -d --build --force-recreate
+docker compose ps
+```
+
+**恢复 / Restore**
+
+执行 `docker compose down`，保留原库及其辅助文件。将已验证的快照复制为新的 `./data/restored.db`，确保容器可写，修改本地配置的 `storage.path` 为 `/app/data/restored.db`。先限制外部访问，再执行 `docker compose up -d`。核对项目、记录、成员和凭证。旧快照可能恢复之后已撤销的权限。
+
+Run `docker compose down` and preserve the original database and sidecars. Copy the verified snapshot to a new writable `./data/restored.db`. Set `storage.path` to `/app/data/restored.db`. Restrict external access, start with `docker compose up -d` and verify projects, records, members and credentials. Restoring an older snapshot can revive revoked access.
+
+<a id="native"></a>
+## 原生部署 · Native executable
+
+使用独立工作目录。Windows 发行包内有 `stellaweft.exe`，可跳过构建。源码用户在仓库根目录用 Go 1.26+ 执行 `go build -o stellaweft .`，Windows 用 `go build -o stellaweft.exe .`。以下命令只用于新实例。
+
+Use a separate working directory. The Windows package includes `stellaweft.exe`. To build from source, run `go build -o stellaweft .` or `go build -o stellaweft.exe .` at the repository root with Go 1.26+. Use these commands once per fresh instance.
+
+```bash
+umask 077
+admin=$(./stellaweft init) &&
+token=$(./stellaweft project Alpha) &&
+export STELLAWEFT_TOKEN="$token"
+```
+
+```powershell
+& {
+    $newAdmin = .\stellaweft.exe init
+    if ($LASTEXITCODE) { throw 'Initialization failed' }
+    $global:admin = $newAdmin
+    $token = .\stellaweft.exe project Alpha
+    if ($LASTEXITCODE) { throw 'Project creation failed' }
+    $env:STELLAWEFT_TOKEN = $token
+}
+```
+
+分别保存两个令牌。原生配置 `stellaweft.yaml` 默认在 `127.0.0.1:8080` 启用 HTTPS。准备匹配访问地址的可信证书 `certs/server.crt` 和私钥 `certs/server.key`，或仅在本机试用时将 `server.tls.enabled` 设为 `false`。在另一终端进入同一目录执行 `./stellaweft serve` 或 `.\stellaweft.exe serve`。回到原终端，按首页连接客户端，使用实际协议和端口。
+
+Store both tokens separately. Native `stellaweft.yaml` defaults to HTTPS on `127.0.0.1:8080`. Provide a trusted certificate matching the address at `certs/server.crt` and a key at `certs/server.key`, or set `server.tls.enabled` to `false` for loopback testing. In another terminal in the same directory, run `./stellaweft serve` or `.\stellaweft.exe serve`. Connect from the original terminal with the correct scheme and port.
+
+## 管理命令 · Administration
+
+Compose 用户在下列命令前加 `docker compose exec -T stellaweft`。先核对 ID，轮换会立即撤销原凭证。 / With Compose, prefix each command with `docker compose exec -T stellaweft`. Check IDs first. Rotation revokes existing credentials immediately.
+
+| 命令 / Command | 作用 / Effect |
+| --- | --- |
+| `stellaweft devices` | 查看设备、项目 ID 和撤销状态 / List device and project IDs and revocation status |
+| `stellaweft revoke DEVICE_ID` | 撤销一台设备 / Revoke one credential |
+| `stellaweft recover PROJECT_ID` | 撤销该项目全部设备并输出新令牌 / Replace all project credentials with one new token |
+| `stellaweft recover admin` | 轮换管理令牌 / Rotate the admin token |
+| `stellaweft backup FILE` | 创建快照 / Write a new snapshot |
+
+<a id="troubleshooting"></a>
+## 故障排查 · Troubleshooting
+
+| 现象 / Symptom | 检查 / Check |
+| --- | --- |
+| 复制配置后中断 / Setup interrupted | 已有配置会阻止整段重跑。若确定是新实例且数据库尚未创建，从创建数据目录继续 / If only the config exists on a fresh install, resume at directory creation |
+| 已初始化 / Already initialized | `docker compose up -d` 后执行 `docker compose exec -T stellaweft stellaweft devices`。仅在确认缺少目标项目时创建 / Start and list devices first. Create the project only if missing |
+| 挂载或权限异常 / Mount or permission error | 用 `docker compose config` 核对路径、UID/GID 与配置文件类型 / Check paths, UID/GID and that the config is a regular file |
+| 容器反复重启 / Restart loop | `docker compose logs --tail=60 stellaweft`，核对 `storage.path` / Inspect logs and database path |
+| 401 | 确认客户端继承了有效的令牌变量 / Verify that the client inherited a valid token |
+| 403 | 核对代理的 Host、Origin 和服务端 `allowed_hosts` / Check proxy headers and allowed hosts |

@@ -1,0 +1,472 @@
+package main
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+type fixture struct {
+	*testing.T
+	db                *sql.DB
+	url, admin, owner string
+}
+
+func setup(t *testing.T) *fixture {
+	t.Helper()
+	db, err := openStore(filepath.Join(t.TempDir(), "test.db"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(schema); err != nil {
+		t.Fatal(err)
+	}
+	admin, err := issue(tx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := createProject(tx, "Alpha", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := issue(tx, pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(handler(db, []string{"127.0.0.1"}, "https://example.org"))
+	t.Cleanup(srv.Close)
+	return &fixture{t, db, srv.URL, admin, token}
+}
+
+func (f *fixture) post(token, path string, a data) (int, string) {
+	f.Helper()
+	b, err := json.Marshal(a)
+	if err != nil {
+		f.Fatal(err)
+	}
+	req, err := http.NewRequest("POST", f.url+path, bytes.NewReader(b))
+	if err != nil {
+		f.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		f.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		f.Fatal(err)
+	}
+	return resp.StatusCode, string(raw)
+}
+
+func (f *fixture) call(token, tool string, args data) data {
+	f.Helper()
+	status, body := f.post(token, "/mcp", data{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": data{"name": tool, "arguments": args}})
+	if status == 401 {
+		return data{"error": "unauthorized"}
+	}
+	var r struct {
+		Result struct {
+			Content []struct{ Text string }
+			IsError bool
+		}
+		Error any
+	}
+	if status == 200 && json.Unmarshal([]byte(body), &r) == nil && r.Error != nil && strings.Contains(body, "-32602") {
+		return data{"error": "tool_unavailable"}
+	}
+	if status != 200 || len(r.Result.Content) == 0 {
+		f.Fatalf("%s: %d %s", tool, status, body)
+	}
+	s := r.Result.Content[0].Text
+	if r.Result.IsError {
+		return data{"error": s}
+	}
+	var out data
+	if err := json.Unmarshal([]byte(s), &out); err != nil {
+		f.Fatal(tool, err)
+	}
+	return out
+}
+
+func (f *fixture) ok(token, tool string, args data) data {
+	f.Helper()
+	o := f.call(token, tool, args)
+	if o["error"] != nil {
+		f.Fatal(tool, o["error"])
+	}
+	return o
+}
+
+func (f *fixture) denied(token, tool string, args data) {
+	f.Helper()
+	if f.call(token, tool, args)["error"] == nil {
+		f.Fatal("unexpected success", tool)
+	}
+}
+
+func (f *fixture) invite(sid int64) string {
+	return str(f.ok(f.owner, "create_invite", data{"space_id": sid}), "invite_code")
+}
+
+func (f *fixture) space() int64 {
+	return number(f.ok(f.owner, "create_space", data{"name": "联合研究", "nickname": "Alice"}), "space_id")
+}
+
+func (f *fixture) exchange(token, path string, a data) data {
+	f.Helper()
+	status, s := f.post(token, path, a)
+	var out data
+	if status != 200 || json.Unmarshal([]byte(s), &out) != nil {
+		f.Fatal("exchange", status, s)
+	}
+	return out
+}
+
+const invitePath = "/v1/invitations/redeem"
+const devicePath = "/v1/devices/redeem"
+
+func (f *fixture) guest(sid int64) string {
+	return str(f.exchange("", invitePath, data{"invite_code": f.invite(sid), "nickname": "Bob", "project_name": "Beta"}), "token")
+}
+
+func (f *fixture) second(token string) string {
+	a := f.ok(token, "create_device_code", data{})
+	return str(f.exchange("", devicePath, data{"device_code": a["device_code"]}), "token")
+}
+
+func TestInvitation(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	join := data{"nickname": "Bob", "project_name": "B", "invite_code": f.invite(sid)}
+	results := make(chan int, 2)
+	for range 2 {
+		go func() { status, _ := f.post("", invitePath, join); results <- status }()
+	}
+	if a, b := <-results, <-results; !((a == 200 && b == 400) || (a == 400 && b == 200)) {
+		t.Fatal(a, b)
+	}
+	join["invite_code"] = f.invite(sid)
+	if status, _ := f.post("", invitePath, join); status != 400 {
+		t.Fatal("duplicate nickname")
+	}
+	join["nickname"] = "Other"
+	if status, _ := f.post("invalid", invitePath, join); status == 200 {
+		t.Fatal("invalid token fallback")
+	}
+	f.exchange("", invitePath, join)
+	join["invite_code"] = f.invite(sid)
+	if _, err := f.db.Exec("UPDATE codes SET expires=1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := f.post("", invitePath, join); !strings.Contains(body, "code_expired") {
+		t.Fatal("expired invitation")
+	}
+}
+
+func TestIsolation(t *testing.T) {
+	f := setup(t)
+	s1, s2 := f.space(), f.space()
+	g := f.guest(s1)
+	other := f.second(g)
+	f.denied(g, "create_space", data{"name": "bad", "nickname": "bad"})
+	f.denied(g, "create_invite", data{"space_id": s1})
+	f.denied(g, "list_topics", data{"scope": "private"})
+	f.denied(g, "list_topics", data{"space_id": s2})
+	f.denied(g, "create_topic", data{"name": "unknown"})
+	f.denied(f.owner, "list_topics", data{"scope": "private", "space_id": s1})
+	f.ok(f.owner, "create_topic", data{"scope": "private", "name": "内部"})
+	f.denied(f.owner, "list_topics", data{"space_id": 1})
+	f.exchange(g, invitePath, data{"nickname": "B2", "invite_code": f.invite(s2)})
+	f.ok(other, "list_topics", data{"space_id": s2})
+	f.ok(g, "leave_space", data{"space_id": s1})
+	for _, token := range []string{g, other} {
+		f.denied(token, "list_topics", data{"space_id": s1})
+		f.ok(token, "list_topics", data{"space_id": s2})
+	}
+	id := number(f.ok(g, "get_workspace_info", data{}), "credential_id")
+	f.ok(f.admin, "revoke_device", data{"credential_id": id})
+	f.denied(g, "get_workspace_info", data{})
+	f.ok(other, "get_workspace_info", data{})
+}
+
+func TestPersonalResearch(t *testing.T) {
+	f := setup(t)
+	topic := f.ok(f.owner, "create_topic", data{"scope": "private", "name": "战斗"})["topic_id"]
+	device := f.second(f.owner)
+	for _, v := range []string{"第一版", "第二版" + strings.Repeat("结论", 300)} {
+		f.ok(f.owner, "save_progress", data{"scope": "private", "topic_id": topic, "completed": v, "current": "测试", "next": "修正"})
+	}
+	context := f.ok(device, "get_research_context", data{"scope": "private", "topic_id": topic})
+	if len(context["progress"].([]any)) != 1 || !strings.Contains(fmt.Sprint(context), "第二版") || !strings.Contains(fmt.Sprint(context), "下一步：修正") {
+		t.Fatal(context)
+	}
+	history := f.ok(device, "search", data{"scope": "private", "type": "progress"})
+	if len(history["items"].([]any)) != 2 {
+		t.Fatal(history)
+	}
+}
+
+func TestResearchFlow(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	g := f.guest(sid)
+	topic := f.ok(g, "create_topic", data{"space_id": sid, "name": "战斗"})["topic_id"]
+	body := "浮点精度" + strings.Repeat("星纬", 4500)
+	a := data{"space_id": sid, "topic_id": topic, "type": "finding", "title": "ARM", "content": body, "verification": "verified"}
+	f.denied(f.owner, "publish_research", a)
+	a["confirmed"] = true
+	f.ok(f.owner, "publish_research", a)
+	for _, q := range []string{"浮点", "浮点精度"} {
+		out := f.ok(g, "search", data{"space_id": sid, "author": "Alice", "query": q})
+		if len(out["items"].([]any)) != 1 {
+			t.Fatal(q)
+		}
+	}
+	read := data{"space_id": sid, "record_id": "R1"}
+	var parts strings.Builder
+	for {
+		page := f.ok(g, "read", read)
+		parts.WriteString(str(page, "content"))
+		if page["next_cursor"] == nil {
+			break
+		}
+		read["cursor"] = page["next_cursor"]
+	}
+	if parts.String() != body {
+		t.Fatal("UTF-8 pagination")
+	}
+	delete(read, "cursor")
+	f.ok(g, "ask_question", data{"space_id": sid, "topic_id": topic, "title": "ARM", "content": "是否复现？", "references": []string{"R1"}, "target": "Alice", "confirmed": true})
+	if number(f.ok(f.owner, "get_workspace_info", data{}), "mentions") != 1 {
+		t.Fatal("mention not delivered")
+	}
+	f.ok(f.owner, "reply", data{"space_id": sid, "record_id": "R2", "content": "已复现", "target": "Bob", "confirmed": true})
+	if !strings.Contains(fmt.Sprint(f.ok(g, "read", data{"space_id": sid, "record_id": "R2"})), "已复现") {
+		t.Fatal("missing reply")
+	}
+	a["supersedes"] = "R1"
+	a["content"] = "修正结论"
+	f.denied(g, "publish_research", a)
+	f.ok(f.owner, "publish_research", a)
+	if f.ok(g, "read", read)["superseded_by"] != "R3" {
+		t.Fatal("correction missing")
+	}
+	f.ok(f.owner, "update_record_status", data{"space_id": sid, "record_id": "R1", "reason": "撤回", "status": "deleted"})
+	if r := f.ok(g, "read", read); r["content"] != nil || r["status"] != "deleted" {
+		t.Fatal("withdrawal")
+	}
+	if strings.Contains(fmt.Sprint(f.ok(g, "search", data{"space_id": sid, "history": true})), "浮点") {
+		t.Fatal("withdrawn record leaked")
+	}
+}
+
+func TestIndependentUpdates(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	topic := f.ok(f.owner, "create_topic", data{"space_id": sid, "name": "Topic"})["topic_id"]
+	g := f.guest(sid)
+	d := f.second(g)
+	a := data{"space_id": sid, "topic_id": topic, "type": "note", "title": "动态", "content": "更新", "confirmed": true}
+	for range 11 {
+		f.ok(f.owner, "publish_research", a)
+	}
+	page := f.ok(g, "get_updates", data{"space_id": sid})
+	pos := number(page, "position")
+	if len(page["events"].([]any)) != 10 {
+		t.Fatal("page size")
+	}
+	f.ok(f.owner, "publish_research", a)
+	f.denied(g, "ack_updates", data{"space_id": sid, "position": pos + 1})
+	f.denied(d, "ack_updates", data{"space_id": sid, "position": pos})
+	for range 2 {
+		f.ok(g, "ack_updates", data{"space_id": sid, "position": pos})
+	}
+	if number(f.ok(g, "get_workspace_info", data{}), "updates") != 2 || number(f.ok(d, "get_workspace_info", data{}), "updates") != 12 {
+		t.Fatal("lost events")
+	}
+}
+
+func TestPublicationPolicy(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	g := f.guest(sid)
+	topic := f.ok(f.owner, "create_topic", data{"space_id": sid, "name": "A"})["topic_id"]
+	item := data{"space_id": sid, "topic_id": topic, "title": "Note", "content": "短摘要", "type": "note"}
+	f.ok(g, "set_publish_mode", data{"space_id": sid, "mode": "suggest"})
+	f.denied(g, "publish_research", item)
+	f.ok(g, "set_publish_mode", data{"space_id": sid, "mode": "auto"})
+	f.ok(g, "publish_research", item)
+	f.denied(f.owner, "publish_research", item)
+	item["type"] = "design"
+	f.denied(g, "publish_research", item)
+	item["confirmed"] = true
+	item["content"] = "password=example-test-value"
+	if f.call(g, "publish_research", item)["error"] != "sensitive_content" {
+		t.Fatal("credential not blocked")
+	}
+	f.ok(f.owner, "manage_topic", data{"space_id": sid, "topic_id": topic, "archive": true, "name": "Old"})
+	if len(f.ok(g, "list_topics", data{"space_id": sid})["items"].([]any)) != 0 {
+		t.Fatal("archive visible")
+	}
+	if len(f.ok(g, "search", data{"space_id": sid, "history": true})["items"].([]any)) != 1 {
+		t.Fatal("archive lost")
+	}
+}
+
+func TestBoundaries(t *testing.T) {
+	f := setup(t)
+	for _, bad := range []string{"host", "origin"} {
+		r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/mcp", nil)
+		if bad == "host" {
+			r.Host = "other.example"
+		} else {
+			r.Header.Set("Origin", "https://other.example")
+		}
+		w := httptest.NewRecorder()
+		handler(f.db, []string{"127.0.0.1"}, "").ServeHTTP(w, r)
+		if w.Code != 403 {
+			t.Fatal(bad, w.Code)
+		}
+	}
+	created := f.ok(f.admin, "create_project", data{"name": "new"})
+	token := str(f.exchange("", devicePath, data{"device_code": created["device_code"]}), "token")
+	if status, _ := f.post("", devicePath, data{"device_code": created["device_code"]}); status != 400 {
+		t.Fatal("device code reused")
+	}
+	f.ok(f.owner, "create_topic", data{"scope": "private", "name": "private subject"})
+	if len(f.ok(token, "list_topics", data{"scope": "private"})["items"].([]any)) != 0 {
+		t.Fatal("other private topics")
+	}
+	sid := f.space()
+	g := f.guest(sid)
+	f.ok(f.owner, "remove_member", data{"space_id": sid, "nickname": "Bob"})
+	f.denied(g, "get_workspace_info", data{"space_id": sid})
+	if status, _ := f.post("", invitePath, data{"invite_code": f.invite(sid), "project_name": "other", "nickname": "bob"}); status != 400 {
+		t.Fatal("historical nickname reused")
+	}
+}
+
+func TestPageAndWithdrawal(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	topic := f.ok(f.owner, "create_topic", data{"name": "T", "space_id": sid})["topic_id"]
+	for i := 1; i <= 12; i++ {
+		f.ok(f.owner, "publish_research", data{"space_id": sid, "topic_id": topic, "confirmed": true, "title": fmt.Sprintf("t%02d", i), "content": "summary", "type": "note"})
+	}
+	g := f.guest(sid)
+	if number(f.ok(g, "get_workspace_info", data{}), "updates") != 0 {
+		t.Fatal("history counted unread")
+	}
+	first := f.ok(g, "search", data{"space_id": sid})
+	next := data{"space_id": sid, "cursor": first["next_cursor"]}
+	if len(f.ok(g, "search", next)["items"].([]any)) != 2 {
+		t.Fatal("pagination")
+	}
+	next["author"] = "Bob"
+	f.denied(g, "search", next)
+	f.ok(g, "reply", data{"space_id": sid, "record_id": "R1", "target": "Alice", "content": "reply-secret", "confirmed": true})
+	withdraw := data{"space_id": sid, "record_id": "R1", "status": "deleted", "reason": "withdraw"}
+	f.denied(g, "update_record_status", withdraw)
+	f.ok(f.owner, "update_record_status", withdraw)
+	if out := fmt.Sprint(f.ok(g, "read", data{"space_id": sid, "record_id": "R1"})); strings.Contains(out, "reply-secret") {
+		t.Fatal("reply leak")
+	}
+	if strings.Contains(fmt.Sprint(f.ok(g, "get_updates", data{"space_id": sid})), "t01") {
+		t.Fatal("old event leaked title")
+	}
+}
+
+type authTransport string
+
+func (t authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	r := req.Clone(req.Context())
+	r.Header.Set("Authorization", "Bearer "+string(t))
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestGoMCPClient(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	topic := f.ok(f.owner, "create_topic", data{"space_id": sid, "name": "跨客户端"})["topic_id"]
+	token := f.guest(sid)
+	ctx := t.Context()
+	client := mcp.NewClient(&mcp.Implementation{Name: "agent", Version: "0.1"}, nil)
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: f.url + "/mcp", HTTPClient: &http.Client{Transport: authTransport(token)}, DisableStandaloneSSE: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	tools, err := session.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Name == "create_invite" || tool.Name == "create_project" {
+			t.Fatal("guest discovered admin tool")
+		}
+	}
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "publish_research", Arguments: data{"space_id": sid, "topic_id": topic, "confirmed": true, "title": "测试", "content": "跨端发现", "type": "finding"}})
+	if err != nil || result.IsError {
+		t.Fatal(err, result)
+	}
+	owner := f.ok(f.owner, "search", data{"space_id": sid, "query": "跨端发现"})
+	if len(owner["items"].([]any)) != 1 {
+		t.Fatal("owner lookup failed")
+	}
+	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "read", Arguments: data{"space_id": sid, "record_id": "R1"}})
+	if err != nil || result.IsError {
+		t.Fatal(err, result)
+	}
+}
+func TestCLI(t *testing.T) {
+	t.Chdir(t.TempDir())
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := os.Stdout
+	os.Stdout = writer
+	defer func() { os.Stdout = previous; writer.Close(); reader.Close() }()
+	for _, args := range [][]string{{"init"}, {"project", "Test"}, {"devices"}, {"revoke", "2"}, {"recover", "1"}, {"recover", "admin"}, {"backup", "snapshot.db"}} {
+		if err = run(args); err != nil {
+			t.Fatal(args[0], err)
+		}
+	}
+	if run([]string{"init"}) == nil || run([]string{"backup", "snapshot.db"}) == nil {
+		t.Fatal("overwrote existing state")
+	}
+	db, err := openStore("snapshot.db", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var count int
+	if err = db.QueryRow("SELECT count(*) FROM credentials WHERE revoked=0").Scan(&count); err != nil || count != 2 {
+		t.Fatal("unexpected credentials after restore", err, count)
+	}
+}

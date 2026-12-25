@@ -1,0 +1,9 @@
+**
+!go.mod
+!go.sum
+!*.go
+*_test.go
+!schema.sql
+!LICENSE
+!docker-entrypoint.sh
+!THIRD_PARTY_NOTICES
