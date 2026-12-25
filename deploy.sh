@@ -31,11 +31,14 @@ for dir in data credentials backups logs; do
         if [ "$(id -u)" = 0 ]; then chown "$uid:$gid" "$dir"; fi
     fi
 done
-if [ "$existing" = true ]; then exec docker compose up -d --build; fi
+if [ "$existing" = true ]; then
+    docker compose pull stellaweft
+    exec docker compose up -d --pull never
+fi
 export STELLAWEFT_UID="$uid" STELLAWEFT_GID="$gid"
 unset STELLAWEFT_CONFIG
-docker compose build
-STELLAWEFT_BIND=$(MSYS_NO_PATHCONV=1 STELLAWEFT_CONFIG=./stellaweft.docker.example.yaml docker compose run --rm -T --no-deps -v ./credentials:/app/credentials stellaweft setup-compose "$@")
+STELLAWEFT_CONFIG=./stellaweft.docker.example.yaml docker compose pull stellaweft
+STELLAWEFT_BIND=$(MSYS_NO_PATHCONV=1 STELLAWEFT_CONFIG=./stellaweft.docker.example.yaml docker compose run --pull never --rm -T --no-deps -v ./credentials:/app/credentials stellaweft setup-compose "$@")
 case "$STELLAWEFT_BIND" in
     127.0.0.1) ;;
     0.0.0.0) echo "WARNING: HTTP on all interfaces exposes credentials and content." >&2 ;;
@@ -43,8 +46,8 @@ case "$STELLAWEFT_BIND" in
 esac
 export STELLAWEFT_BIND
 set -C
-printf 'STELLAWEFT_UID=%s\nSTELLAWEFT_GID=%s\nSTELLAWEFT_BIND=%s\n' "$uid" "$gid" "$STELLAWEFT_BIND" > .env
+printf 'STELLAWEFT_UID=%s\nSTELLAWEFT_GID=%s\nSTELLAWEFT_BIND=%s\nSTELLAWEFT_TAG=%s\n' "$uid" "$gid" "$STELLAWEFT_BIND" "${STELLAWEFT_TAG:-latest}" > .env
 if [ ! -e stellaweft.docker.yaml ]; then
     mv data/stellaweft.docker.yaml stellaweft.docker.yaml
 fi
-docker compose up -d
+docker compose up -d --pull never

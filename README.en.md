@@ -26,9 +26,18 @@ Each invitation works once and expires after 24 hours. Pasting it puts the code 
 <a id="owner"></a>
 ## First deployment as an owner
 
-Docker Compose v2 is the recommended option. Install Docker, clone the [repository](https://github.com/Luzi0390/Stellaweft) or extract the source archive, and enter the directory containing `deploy.sh`. The script builds the image locally, initializes the database, creates the owner project and starts the service in the background.
+Install Docker with Compose v2. Use a shell on Linux or macOS, or Git Bash on Windows. The script pulls `luzi0390/stellaweft:latest` (Linux amd64) from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags), initializes the database and owner project, and starts the service in the background. Runtime data stays in the deployment directory.
 
-**Choose one of the following commands for a fresh installation.** Run it on Linux, macOS or Windows with Git Bash.
+**Prepare the directory** by entering the folder containing `deploy.sh` in a checkout or downloading just these three files into an empty directory.
+
+```sh
+base=https://raw.githubusercontent.com/Luzi0390/Stellaweft/main
+for file in deploy.sh docker-compose.yml stellaweft.docker.example.yaml; do
+  curl -fsSLO "$base/$file" || break
+done
+```
+
+**Choose one option for the first run.** To pin a release, run `export STELLAWEFT_TAG=0.1.4` before setup. The script saves the tag in the local `.env` file.
 
 ### Local access only
 
@@ -83,7 +92,11 @@ Quick start stores these files in the deployment directory. Restrict access, sec
 | `credentials/owner.token` | Owner device token for research |
 | `credentials/admin.token` | Admin token for server management only |
 
-**Restart an existing instance** from its original directory. Run `docker compose up -d` for Compose, `./stellaweft serve` for Linux, `.\stellaweft.exe serve` for Windows or `go run . serve` from source. Skip initialization. [Verify a backup](docs/deployment.md#backup) before upgrading.
+**Restart** from the original directory with `docker compose up -d --pull never` to use the local image. Native deployments use `./stellaweft serve` on Linux, `.\stellaweft.exe serve` on Windows or `go run . serve` from source.
+
+**Upgrade** after [verifying a backup](docs/deployment.md#backup). Adjust `STELLAWEFT_TAG` in `.env` if needed, then run `sh deploy.sh`. It pulls the selected image and preserves configuration, credentials and data. Check status with `docker compose ps`.
+
+[GitHub Actions](https://github.com/Luzi0390/Stellaweft/actions/workflows/docker.yml) updates `latest` after tests pass on pushes to `main`. A `vX.Y.Z` tag publishes `X.Y.Z`. Owners choose when to upgrade running instances.
 
 ## Connect Codex in the current project
 

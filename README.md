@@ -26,9 +26,18 @@
 <a id="owner"></a>
 ## Owner 首次部署
 
-推荐使用 Docker Compose v2。安装 Docker 后，克隆[仓库](https://github.com/Luzi0390/Stellaweft)或解压源码包，进入包含 `deploy.sh` 的目录。脚本会在本机构建镜像、初始化数据库、创建 Owner 项目并在后台启动服务。
+安装 Docker 和 Compose v2，在 Linux、macOS 或 Windows Git Bash 中运行。脚本从 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 拉取 `luzi0390/stellaweft:latest`（Linux amd64），创建数据库和 Owner 项目，在后台启动服务。所有运行数据保存在部署目录中。
 
-**首次部署只选一种方式。** 在 Linux、macOS 或 Windows Git Bash 中执行。
+**准备部署目录**　已有源码的用户可直接进入 `deploy.sh` 所在目录。也可以在空目录中只下载以下三个文件。
+
+```sh
+base=https://raw.githubusercontent.com/Luzi0390/Stellaweft/main
+for file in deploy.sh docker-compose.yml stellaweft.docker.example.yaml; do
+  curl -fsSLO "$base/$file" || break
+done
+```
+
+**首次部署只选一种方式。** 如需固定版本，在首次运行前执行 `export STELLAWEFT_TAG=0.1.4`。脚本将版本写入本地 `.env`。
 
 ### 仅本机使用
 
@@ -83,7 +92,11 @@ sh deploy.sh --public-url http://192.0.2.10:38193 --allow-http
 | `credentials/owner.token` | Owner 日常使用的设备令牌 |
 | `credentials/admin.token` | 管理员令牌，仅用于服务管理 |
 
-**已有实例**请回到原部署目录。Compose 用 `docker compose up -d`，原生程序用 `./stellaweft serve`（Windows 用 `.\stellaweft.exe serve`），源码用 `go run . serve`。无需重新初始化。升级前先[备份并验证快照](docs/deployment.md#backup)。
+**重启**　回到原部署目录，Compose 使用 `docker compose up -d --pull never` 启动本地镜像。原生程序用 `./stellaweft serve`（Windows 用 `.\stellaweft.exe serve`），源码用 `go run . serve`。
+
+**升级**　[备份并验证快照](docs/deployment.md#backup)后，按需修改 `.env` 中的 `STELLAWEFT_TAG`，执行 `sh deploy.sh`。脚本拉取指定镜像，保留配置、凭证和数据。运行 `docker compose ps` 查看状态。
+
+[GitHub Actions](https://github.com/Luzi0390/Stellaweft/actions/workflows/docker.yml) 在 `main` 推送通过测试后更新 `latest`，发布 `vX.Y.Z` 标签时推送 `X.Y.Z`。已运行的实例由 Owner 自行升级。
 
 ## 在当前项目中连接 Codex
 

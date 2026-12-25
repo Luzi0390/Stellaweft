@@ -5,9 +5,9 @@
 <a id="permissions"></a>
 ## Compose 目录与权限 · Files and permissions
 
-全新目录中运行 `sh deploy.sh`，脚本使用 Docker Compose 构建镜像，按当前用户生成 `.env`，初始化 `./data/` 和 `stellaweft.docker.yaml` 后启动后台服务。使用 [Compose 文件](../docker-compose.yml) 所在目录作为数据根目录。配置参数只用于首次部署，后续用 `docker compose up -d` 启动。不要让多个实例共享同一个数据库。
+新实例在[部署目录](../README.md#owner)运行 `sh deploy.sh`。脚本从 Docker Hub 拉取镜像，生成 `.env`，在 [Compose 文件](../docker-compose.yml) 旁初始化数据库、配置和凭证，随后启动服务。初始化参数仅首次有效。再次执行脚本会拉取更新，仅启动本地镜像用 `docker compose up -d --pull never`。同一数据库只允许一个实例使用。
 
-In a fresh directory run `sh deploy.sh`. The script builds the image, generates `.env` for the local user, initializes `./data/` and `stellaweft.docker.yaml` beside the Compose file and starts the service in the background. Setup flags apply to the first run only. Use `docker compose up -d` for subsequent starts. Only one instance should use a database.
+Run `sh deploy.sh` in the [deployment directory](../README.en.md#owner). It pulls the Docker Hub image, creates `.env`, initializes the database, configuration and credentials beside the Compose file and starts the service. Setup flags apply once. Running the script again pulls updates. Use `docker compose up -d --pull never` to start the local image. Only one instance should use a database.
 
 快速启动将运行文件保存在部署目录内。Linux 使用仅限所有者访问的凭证文件，Windows 请限制目录权限。轮换凭证不会更新已保存的令牌文件。不要分享整个部署目录。
 
@@ -33,6 +33,7 @@ For manual setup, copy the [template](../stellaweft.docker.example.yaml) to `ste
 ```dotenv
 STELLAWEFT_UID=1000
 STELLAWEFT_GID=1000
+STELLAWEFT_TAG=latest
 STELLAWEFT_BIND=127.0.0.1
 STELLAWEFT_PORT=38193
 ```
@@ -100,7 +101,11 @@ docker compose exec -T stellaweft stellaweft backup backup-01.db
 
 Check the exit status. Copy the snapshot and local configuration to a separate protected location. Run `PRAGMA integrity_check;` with SQLite on the copied snapshot and expect `ok`. Only then update the source, preserving `.env`, local configuration, `credentials/`, `backups/`, `logs/` and `data/`.
 
-**3. 重建 / Rebuild**
+**3. 拉取镜像并升级 / Pull and upgrade**
+
+从源码构建版迁移时，先更新 `deploy.sh`、`docker-compose.yml` 和 `stellaweft.docker.example.yaml`。保留原有 `.env` 和本地数据。默认使用 `latest`，也可在 `.env` 中设置 `STELLAWEFT_TAG=0.1.4` 固定版本。终端中已导出的同名变量优先。
+
+When migrating from a source build, update `deploy.sh`, `docker-compose.yml` and `stellaweft.docker.example.yaml` first. Keep the existing `.env` and local data. To pin a release instead of following `latest`, set `STELLAWEFT_TAG=0.1.4` in `.env`. An exported shell variable takes precedence.
 
 ```sh
 sh deploy.sh
@@ -168,7 +173,7 @@ Compose 用户在下列命令前加 `docker compose exec -T stellaweft`。先核
 | 现象 / Symptom | 检查 / Check |
 | --- | --- |
 | 检测到已有配置或部分数据 / Existing or partial installation | 先核对已有配置、数据库和凭证。不要删除或覆盖现有数据。在独立空目录首次部署，或按原配置恢复 / Inspect the configuration, database and credentials. Preserve existing state and use a fresh directory or resume the original deployment |
-| 已初始化 / Already initialized | `docker compose up -d` 后执行 `docker compose exec -T stellaweft stellaweft devices`。仅在确认缺少目标项目时创建 / Start and list devices first. Create the project only if missing |
+| 已初始化 / Already initialized | `docker compose up -d --pull never` 后执行 `docker compose exec -T stellaweft stellaweft devices`。仅在确认缺少目标项目时创建 / Start and list devices first. Create the project only if missing |
 | 挂载或权限异常 / Mount or permission error | 用 `docker compose config` 核对路径、UID/GID 与配置文件类型 / Check paths, UID/GID and that the config is a regular file |
 | 容器反复重启 / Restart loop | `docker compose logs --tail=60 stellaweft`，核对 `storage.path` / Inspect logs and database path |
 | 401 | 确认客户端继承了有效的令牌变量 / Verify that the client inherited a valid token |
