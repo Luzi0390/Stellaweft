@@ -133,7 +133,15 @@ func execute(tx *sql.Tx, u identity, name string, a data) (data, error) {
 		if !manage || private {
 			return nil, problem("forbidden")
 		}
-		return makeCode(tx, u, sid)
+		if admin {
+			nick = "服务管理员"
+		}
+		out, err := makeCode(tx, u, sid)
+		if err != nil {
+			return nil, err
+		}
+		out["inviter"] = nick
+		return out, nil
 	case "set_publish_mode":
 		return out, change(tx, "UPDATE members SET mode=? WHERE space=? AND project=?", a["mode"], sid, u.project)
 	case "leave_space", "remove_member":

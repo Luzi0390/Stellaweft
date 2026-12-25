@@ -161,15 +161,21 @@ func (f *fixture) second(token string) string {
 
 func TestInvitation(t *testing.T) {
 	f := setup(t)
-	sid := f.space()
+	sid := number(f.ok(f.owner, "create_space", data{"name": "联合研究", "nickname": "Alice", "description": "仅限成员阅读"}), "space_id")
 	invite := f.ok(f.owner, "create_invite", data{"space_id": sid})
 	msg := str(invite, "invite_message")
-	for _, field := range []string{"https://example.org", str(invite, "invite_code"), "github.com/Luzi0390/Stellaweft", "get_workspace_info", invitePath, fmt.Sprintf("空间 %d", sid)} {
+	for _, field := range []string{"https://example.org", str(invite, "invite_code"), "github.com/Luzi0390/Stellaweft", "get_workspace_info", invitePath, "邀请人：Alice"} {
 		if !strings.Contains(msg, field) {
 			t.Error("missing invite field")
 		}
 	}
-	if strings.Contains(msg, f.owner) || strings.Contains(msg, f.admin) || !strings.Contains(inviteMessage("", sid, "sample", 0), "替换") {
+	for _, hidden := range []string{f.owner, f.admin, "空间", "space_id", "联合研究", "仅限成员阅读"} {
+		if strings.Contains(msg, hidden) {
+			t.Fatal("private information in invitation")
+		}
+	}
+	adminInvite := f.ok(f.admin, "create_invite", data{"space_id": sid})
+	if !strings.Contains(str(adminInvite, "invite_message"), "邀请人：服务管理员") || !strings.Contains(inviteMessage("", "Alice", "sample", 0), "替换") {
 		t.Fatal("unsafe invitation")
 	}
 	join := data{"nickname": "Bob", "project_name": "B", "invite_code": invite["invite_code"]}

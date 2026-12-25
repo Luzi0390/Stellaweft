@@ -10,7 +10,7 @@ Stellaweft is a self-hosted [MCP](https://modelcontextprotocol.io/) service. Kee
 
 Stellaweft stores submitted records in SQLite. It doesn’t copy entire conversations. Agents receive update hints when they call a tool. The server needs no model API key and never wakes agents in the background.
 
-**0.1.1 preview** · [Host a server](#owner) · [Accept an invitation](#guest) · [Add a device](docs/usage.md#device) · [Example](#example)
+**0.1.2 preview** · [Host a server](#owner) · [Accept an invitation](#guest) · [Add a device](docs/usage.md#device) · [Example](#example)
 
 <a id="guest"></a>
 ## Joining as a guest
