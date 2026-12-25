@@ -10,7 +10,7 @@
 
 星纬用 SQLite 保存主动提交的记录，不会自动同步整段聊天。Agent 调用工具时会收到更新提示。服务端无需模型密钥，也不会在后台唤醒 Agent。
 
-**0.1.2 预览版** · [部署服务](#owner) · [接受邀请](#guest) · [添加设备](docs/usage.md#device) · [协作示例](#example)
+**0.1.3 预览版** · [部署服务](#owner) · [接受邀请](#guest) · [添加设备](docs/usage.md#device) · [协作示例](#example)
 
 <a id="guest"></a>
 ## 收到邀请后怎么加入？
@@ -86,6 +86,10 @@ sh deploy.sh --public-url http://192.0.2.10:38193 --allow-http
 **已有实例**请回到原部署目录。Compose 用 `docker compose up -d`，原生程序用 `./stellaweft serve`（Windows 用 `.\stellaweft.exe serve`），源码用 `go run . serve`。无需重新初始化。升级前先[备份并验证快照](docs/deployment.md#backup)。
 
 ## 在当前项目中连接 Codex
+
+**远程 Owner 首次接入**可在服务器上生成一次性设备码，再在本机完成[设备绑定和桌面端配置](docs/usage.md#owner-device)。设备码只给本人使用，不发给协作者。
+
+**Codex 桌面端**在项目根目录完成 `bind` 后运行一次 `stellaweft codex-setup`，重新打开受信任的项目。下方的 `stellaweft codex` 仅供临时启动 CLI。
 
 在需要接入的项目根目录运行以下命令。使用本机 Stellaweft 可执行文件的实际路径，Windows 请使用 `stellaweft.exe`。示例假设服务部署在相邻的 `Stellaweft` 目录，使用默认本机地址。
 

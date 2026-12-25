@@ -117,6 +117,33 @@ try {
 } finally { Remove-Variable body, headers }
 ```
 
+<a id="owner-device"></a>
+## 远程 Owner 首次接入 · First remote Owner device
+
+在部署目录选择一条命令。设备码 10 分钟内仅可用一次，授予整个项目的访问权，包括私有研究。只在自己的终端查看，不要转发给 Guest 或记录到日志中。
+
+Run one command in the deployment directory. The code grants full project access including private research. It expires in ten minutes and works once. Keep it out of logs and never share it with guests.
+
+```sh
+# Native
+./stellaweft owner-code
+# Docker Compose
+docker compose run --rm --no-deps -v ./credentials/owner.token:/app/credentials/owner.token:ro stellaweft owner-code
+```
+
+在本人电脑的可信项目根目录执行以下命令，把示例地址换成已核实的服务根地址，在第一条命令等候输入时粘贴设备码并回车。非回环 HTTP 会暴露凭证，仅在明确接受风险后追加 `--allow-http`。
+
+In your trusted project directory, replace the example origin. When the first command waits for input, paste the code and press Enter. Only add `--allow-http` if you accept plaintext credential exposure on a remote HTTP connection.
+
+```sh
+stellaweft bind --url https://research.example.org --device-code
+stellaweft codex-setup
+```
+
+重新打开受信任的项目，在新会话调用 `get_workspace_info` 核对 Owner 身份、项目和空间。设备码失效时可重新签发。已有绑定只需运行 `codex-setup`，无需再次兑换。
+
+Reopen the trusted project and verify the Owner role, project and spaces with `get_workspace_info` in a fresh session. Request a new code if expired. Already bound projects only need `codex-setup`.
+
 <a id="binding"></a>
 ## 项目级连接 · Project binding
 
@@ -135,7 +162,11 @@ $env:STELLAWEFT_TOKEN | stellaweft.exe bind --url $base --token-file -
 if ($LASTEXITCODE -eq 0) { Remove-Item Env:STELLAWEFT_TOKEN }
 ```
 
-**后续使用 / Later sessions**
+**桌面端 / Desktop**　绑定后运行一次 `stellaweft codex-setup`。它在 `.stellaweft/` 内安装凭证读取程序，在 `.codex/config.toml` 中记录绝对路径和 MCP 地址。不会覆盖已有配置。使用支持 `http_headers_helper` 的 Codex，重新打开可信项目。请勿提交本机配置。移动项目后需更新该绝对路径。
+
+Run `stellaweft codex-setup` once after binding. It installs a helper in `.stellaweft/` and writes its absolute path and the MCP URL to `.codex/config.toml`. Existing configs are preserved. Reopen the trusted project in Codex with `http_headers_helper` support. Keep this file local and update the absolute path if the project moves.
+
+**临时 CLI 会话 / Temporary CLI session**
 
 ```sh
 stellaweft codex

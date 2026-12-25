@@ -208,7 +208,7 @@ func setupOwner(args []string, compose bool) error {
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	log.Printf("Owner project %q ready. Use credentials/owner.token for MCP. Keep credentials/admin.token private.", *project)
+	log.Printf("Owner project %q ready. Keep credentials/admin.token private. For another device, request a one-time code with owner-code.", *project)
 	if compose {
 		fmt.Println(bind)
 	}
@@ -216,19 +216,30 @@ func setupOwner(args []string, compose bool) error {
 }
 
 func main() {
+	if exe, err := os.Executable(); err == nil && strings.TrimSuffix(filepath.Base(exe), ".exe") == "stellaweft-headers" {
+		if err := codexHeaders(filepath.Dir(exe)); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := run(os.Args[1:]); err != nil {
 		log.Fatal(err)
 	}
 }
 
 func run(args []string) error {
-	usage := errors.New("usage: stellaweft start [--project NAME] [--public-url URL] [--allow-http] | bind [--url ORIGIN] [--token-file FILE|-] [--allow-http] | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
+	usage := errors.New("usage: stellaweft start [--project NAME] [--public-url URL] [--allow-http] | owner-code | bind [--url ORIGIN] [--token-file FILE|- | --device-code] [--allow-http] | codex-setup | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
 	if len(args) == 0 {
 		return usage
 	}
 	switch args[0] {
 	case "bind":
 		return bindProject(args[1:])
+	case "codex-setup":
+		if len(args) != 1 {
+			return usage
+		}
+		return setupCodex()
 	case "codex":
 		if len(args) != 1 {
 			return usage
@@ -359,6 +370,32 @@ func run(args []string) error {
 		if err == nil {
 			token, err = issue(tx, pid)
 		}
+	case args[0] == "owner-code" && len(args) == 1:
+		raw, e := os.ReadFile("credentials/owner.token")
+		if e != nil {
+			return e
+		}
+		owner, e := authenticate(tx, strings.TrimSpace(string(raw)))
+		if e != nil || !owner.owner {
+			return errors.New("an active Owner credential is required")
+		}
+		code, e := makeCode(tx, owner, 0)
+		if e != nil {
+			return e
+		}
+		origin := cfg.Server.PublicURL
+		if origin == "" {
+			origin = "[请填写已核实的服务根地址]"
+		}
+		token = fmt.Sprintf(`Stellaweft Owner 设备绑定（仅本人使用，授予整个项目权限）
+服务根地址：%s
+项目 ID：%d
+一次性设备码：%s
+截止：%s
+先核实地址和项目。用 stellaweft bind --url <服务根地址> --device-code 从标准输入读取设备码。
+公网 HTTP 须先确认风险再加 --allow-http。不要显示令牌。
+执行 stellaweft codex-setup，重新打开受信任项目后用 get_workspace_info 核验。`,
+			origin, owner.project, code["device_code"], time.Unix(code["expires_unix"].(int64), 0).UTC().Format(time.RFC3339))
 	case args[0] == "devices":
 		out, err = query(tx, `SELECT c.id,c.project,p.name,c.revoked,c.created FROM credentials c LEFT JOIN projects p ON p.id=c.project`)
 	case args[0] == "revoke" && len(args) == 2:

@@ -10,7 +10,7 @@ Stellaweft is a self-hosted [MCP](https://modelcontextprotocol.io/) service. Kee
 
 Stellaweft stores submitted records in SQLite. It doesn’t copy entire conversations. Agents receive update hints when they call a tool. The server needs no model API key and never wakes agents in the background.
 
-**0.1.2 preview** · [Host a server](#owner) · [Accept an invitation](#guest) · [Add a device](docs/usage.md#device) · [Example](#example)
+**0.1.3 preview** · [Host a server](#owner) · [Accept an invitation](#guest) · [Add a device](docs/usage.md#device) · [Example](#example)
 
 <a id="guest"></a>
 ## Joining as a guest
@@ -86,6 +86,10 @@ Quick start stores these files in the deployment directory. Restrict access, sec
 **Restart an existing instance** from its original directory. Run `docker compose up -d` for Compose, `./stellaweft serve` for Linux, `.\stellaweft.exe serve` for Windows or `go run . serve` from source. Skip initialization. [Verify a backup](docs/deployment.md#backup) before upgrading.
 
 ## Connect Codex in the current project
+
+**Remote owners** can generate a one-time device code on the server and [bind their own computer](docs/usage.md#owner-device). Never send this code to collaborators.
+
+**Codex Desktop** users can run `stellaweft codex-setup` once after binding and reopen the trusted project. Use `stellaweft codex` below for a temporary CLI session only.
 
 Run these commands in the project you want to connect. Use the actual path to the Stellaweft executable (`stellaweft.exe` on Windows). The example assumes a local server in a sibling `Stellaweft` folder using the default endpoint.
 

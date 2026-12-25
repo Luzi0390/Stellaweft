@@ -584,7 +584,39 @@ func TestLocalProjectBinding(t *testing.T) {
 			if string(rules) != "custom-rule\n/.stellaweft/\n" {
 				t.Fatal("lost ignore rules")
 			}
+			if err := run([]string{"codex-setup"}); err != nil {
+				t.Fatal(err)
+			}
+			settings, err := os.ReadFile(".codex/config.toml")
+			if err != nil || !bytes.Contains(settings, []byte(f.url+"/mcp")) || !bytes.Contains(settings, []byte("http_headers_helper")) || bytes.Contains(settings, []byte(item.token)) {
+				t.Fatal("unsafe Codex configuration")
+			}
+			if run([]string{"codex-setup"}) == nil {
+				t.Fatal("overwrote Codex configuration")
+			}
 		})
+	}
+	t.Chdir(t.TempDir())
+	code := str(f.ok(f.owner, "create_device_code", data{}), "device_code")
+	if err := writeNew("device.code", code+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	input, err := os.Open("device.code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdin
+	os.Stdin = input
+	defer func() { os.Stdin = old; input.Close() }()
+	if err := bindProject([]string{"--url", f.url, "--device-code"}); err != nil {
+		t.Fatal(err)
+	}
+	base, newToken, err := projectBinding(".stellaweft")
+	if err != nil || newToken == f.owner || base != f.url || str(f.ok(newToken, "get_workspace_info", data{}), "role") != "owner" {
+		t.Fatal("wrong device identity")
+	}
+	if status, _ := f.post("", devicePath, data{"device_code": code}); status == 200 {
+		t.Fatal("device code reused")
 	}
 	t.Chdir(t.TempDir())
 	redirect := httptest.NewServer(http.RedirectHandler(f.url+"/mcp", http.StatusTemporaryRedirect))

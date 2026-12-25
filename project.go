@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -22,6 +24,7 @@ func bindProject(args []string) error {
 	const local = "http://127.0.0.1:38193"
 	origin := opts.String("url", local, "trusted service root URL without /mcp")
 	file := opts.String("token-file", "", "project device token file or - for stdin")
+	device := opts.Bool("device-code", false, "redeem a single-use device code read from stdin")
 	allowHTTP := opts.Bool("allow-http", false, "accept plaintext HTTP outside loopback")
 	if err := opts.Parse(args); err != nil {
 		return err
@@ -40,6 +43,12 @@ func bindProject(args []string) error {
 		return errors.New("existing .stellaweft directory; refusing to overwrite project binding")
 	}
 	base := strings.TrimSuffix(*origin, "/")
+	if *device {
+		if *file != "" {
+			return errors.New("choose either --device-code or --token-file")
+		}
+		*file = "-"
+	}
 	if *file == "" {
 		if base != local {
 			return errors.New("specify --token-file for this server")
@@ -60,11 +69,31 @@ func bindProject(args []string) error {
 		}
 		defer input.Close()
 	}
-	raw, err := io.ReadAll(io.LimitReader(input, 1024))
-	if err != nil {
+	line, err := bufio.NewReader(io.LimitReader(input, 1024)).ReadString('\n')
+	if err != nil && err != io.EOF {
 		return err
 	}
-	token := strings.TrimSpace(string(raw))
+	token := strings.TrimSpace(line)
+	client := http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if *device {
+		if !strings.HasPrefix(token, "dev_") || len(token) != 47 {
+			return errors.New("expected a device code, not an invitation or a token")
+		}
+		if err := ignoreLocal("/.stellaweft/"); err != nil {
+			return err
+		}
+		payload, _ := json.Marshal(map[string]string{"device_code": token})
+		resp, err := client.Post(base+"/v1/devices/redeem", "application/json", strings.NewReader(string(payload)))
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		var result struct{ Token string }
+		if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result) != nil {
+			return fmt.Errorf("device redemption failed (HTTP %d)", resp.StatusCode)
+		}
+		token = result.Token
+	}
 	if !strings.HasPrefix(token, "sw_") || len(token) != 46 {
 		return errors.New("invalid project token format")
 	}
@@ -76,7 +105,6 @@ func bindProject(args []string) error {
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Content-Type", "application/json")
-	client := http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
 		return err
@@ -101,8 +129,10 @@ func bindProject(args []string) error {
 	if json.Unmarshal([]byte(reply.Result.Content[0].Text), &info) != nil || (info.Role != "owner" && info.Role != "guest") || info.ID < 1 {
 		return errors.New("binding requires an Owner or Guest device token")
 	}
-	if err := ignoreBinding(); err != nil {
-		return err
+	if !*device {
+		if err := ignoreLocal("/.stellaweft/"); err != nil {
+			return err
+		}
 	}
 	if err := os.Mkdir(".stellaweft", 0700); err != nil {
 		return err
@@ -121,8 +151,35 @@ func bindProject(args []string) error {
 	return nil
 }
 
-func ignoreBinding() error {
-	const rule = "/.stellaweft/"
+func ignoreLocal(rule string) error {
+	path := strings.TrimPrefix(rule, "/")
+	inGit := exec.Command("git", "rev-parse", "--show-toplevel").Run() == nil
+	if inGit {
+		tracked, err := exec.Command("git", "ls-files", "--", path).Output()
+		if err != nil || len(tracked) != 0 {
+			return fmt.Errorf("cannot bind over tracked %s", path)
+		}
+	}
+	if !inGit || exec.Command("git", "check-ignore", "-q", "--", path).Run() != nil {
+		if err := appendIgnore(rule); err != nil {
+			return err
+		}
+	}
+	if inGit {
+		files := []string{path}
+		if path == ".stellaweft/" {
+			files = []string{path + "config.yaml", path + "owner.token", path + "guest.token", path + "stellaweft-headers", path + "stellaweft-headers.exe"}
+		}
+		for _, file := range files {
+			if exec.Command("git", "check-ignore", "-q", "--", file).Run() != nil {
+				return fmt.Errorf("Git must ignore %s", file)
+			}
+		}
+	}
+	return nil
+}
+
+func appendIgnore(rule string) error {
 	if fi, err := os.Lstat(".gitignore"); err == nil && !fi.Mode().IsRegular() {
 		return errors.New("expected a regular .gitignore")
 	}
@@ -144,46 +201,47 @@ func ignoreBinding() error {
 			return err
 		}
 	}
-	if exec.Command("git", "rev-parse", "--show-toplevel").Run() == nil {
-		tracked, err := exec.Command("git", "ls-files", "--", ".stellaweft/").Output()
-		if err != nil || len(tracked) != 0 {
-			return errors.New("cannot bind over tracked .stellaweft files")
-		}
-		for _, file := range []string{"config.yaml", "owner.token", "guest.token"} {
-			if exec.Command("git", "check-ignore", "-q", "--", ".stellaweft/"+file).Run() != nil {
-				return errors.New("Git must ignore .stellaweft/ before binding")
-			}
-		}
-	}
 	return nil
 }
 
-func launchCodex() error {
-	if fi, err := os.Lstat(".stellaweft"); err != nil || !fi.IsDir() {
-		return errors.New("run stellaweft bind in this directory first")
+func projectBinding(dir string) (string, string, error) {
+	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
+		return "", "", errors.New("run stellaweft bind in this directory first")
 	}
-	root, err := os.OpenRoot(".stellaweft")
+	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	defer root.Close()
 	raw, err := root.ReadFile("config.yaml")
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	var cfg map[string]string
 	if err := yaml.Unmarshal(raw, &cfg); err != nil {
-		return errors.New("invalid project configuration")
+		return "", "", errors.New("invalid project configuration")
 	}
 	role := cfg["role"]
 	if role != "owner" && role != "guest" {
-		return errors.New("expected an Owner or Guest project")
+		return "", "", errors.New("expected an Owner or Guest project")
 	}
 	base := cfg["server_url"]
 	if _, err := parseOrigin(base); err != nil {
-		return err
+		return "", "", err
 	}
 	raw, err = root.ReadFile(role + ".token")
+	if err != nil {
+		return "", "", err
+	}
+	token := strings.TrimSpace(string(raw))
+	if !strings.HasPrefix(token, "sw_") || len(token) != 46 {
+		return "", "", errors.New("invalid project token")
+	}
+	return base, token, nil
+}
+
+func launchCodex() error {
+	base, token, err := projectBinding(".stellaweft")
 	if err != nil {
 		return err
 	}
@@ -191,7 +249,78 @@ func launchCodex() error {
 	key := fmt.Sprintf("STELLAWEFT_%X", digest(base)[:8])
 	client := fmt.Sprintf(`mcp_servers.stellaweft_project={url=%q,bearer_token_env_var=%q}`, base+"/mcp", key)
 	cmd := exec.Command("codex", "-c", client)
-	cmd.Env = append(os.Environ(), key+"="+strings.TrimSpace(string(raw)))
+	cmd.Env = append(os.Environ(), key+"="+token)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
+}
+
+// Codex starts this executable directly. No global variables or token in TOML.
+func codexHeaders(dir string) error {
+	out, err := os.Stdout.Stat()
+	if err != nil || out.Mode()&os.ModeNamedPipe == 0 {
+		return errors.New("only run as a Codex header helper")
+	}
+	_, token, err := projectBinding(dir)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]string{"Authorization": "Bearer " + token})
+}
+
+func setupCodex() error {
+	base, _, err := projectBinding(".stellaweft")
+	if err != nil {
+		return err
+	}
+	if err := localDir(".codex"); err != nil {
+		return err
+	}
+	const path = ".codex/config.toml"
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		return errors.New("existing .codex/config.toml; refusing to overwrite")
+	}
+	if err := ignoreLocal("/.stellaweft/"); err != nil {
+		return err
+	}
+	if err := ignoreLocal("/.codex/config.toml"); err != nil {
+		return err
+	}
+	helper, err := filepath.Abs(".stellaweft/stellaweft-headers")
+	if err != nil {
+		return err
+	}
+	if runtime.GOOS == "windows" {
+		helper += ".exe"
+	}
+	if strings.ContainsAny(helper, "\r\n\"$%`!&|;<>^'()") {
+		return errors.New("unsupported shell characters in project path")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	src, err := os.Open(exe)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(helper, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(dst, src)
+	if err = errors.Join(err, dst.Close()); err != nil {
+		os.Remove(helper)
+		return err
+	}
+	if runtime.GOOS != "windows" {
+		helper = "'" + helper + "'"
+	}
+	config := fmt.Sprintf("[mcp_servers.stellaweft_project]\nurl = %q\nhttp_headers_helper = %q\n", base+"/mcp", helper)
+	if err := writeNew(path, config); err != nil {
+		os.Remove(helper)
+		return err
+	}
+	fmt.Println("Reopen this trusted project in Codex and verify get_workspace_info.")
+	return nil
 }
