@@ -10,7 +10,7 @@ Stellaweft is a self-hosted [MCP](https://modelcontextprotocol.io/) service. Kee
 
 Stellaweft stores submitted records in SQLite. It doesn’t copy entire conversations. Agents receive update hints when they call a tool. The server needs no model API key and never wakes agents in the background.
 
-**0.1.3 preview** · [Host a server](#owner) · [Accept an invitation](#guest) · [Add a device](docs/usage.md#device) · [Example](#example)
+**0.1.4 preview** · [Host a server](#owner) · [Accept an invitation](#guest) · [Add a device](docs/usage.en.md#device) · [Example](#example)
 
 <a id="guest"></a>
 ## Joining as a guest
@@ -19,9 +19,9 @@ Stellaweft stores submitted records in SQLite. It doesn’t copy entire conversa
 
 > “Help me join this space as Li Si with the project name Beta. First check whether I already have a project on this server. After setup, tell me which space I joined. Keep the token out of chat.”
 
-Each invitation works once and expires after 24 hours. Pasting it puts the code in your chat history. To keep the code local, or if your agent can’t configure the client, [redeem it in a terminal](docs/usage.md#invite).
+Each invitation works once and expires after 24 hours. Pasting it puts the code in your chat history. To keep the code local, or if your agent can’t configure the client, [redeem it in a terminal](docs/usage.en.md#invite).
 
-**Switching devices?** Ask your connected agent for a [device code](docs/usage.md#device). It lasts 10 minutes and grants access to the entire project. Use it only on your own devices.
+**Switching devices?** Ask your connected agent for a [device code](docs/usage.en.md#device). It lasts 10 minutes and grants access to the entire project. Use it only on your own devices.
 
 <a id="owner"></a>
 ## First deployment as an owner
@@ -87,7 +87,7 @@ Quick start stores these files in the deployment directory. Restrict access, sec
 
 ## Connect Codex in the current project
 
-**Remote owners** can generate a one-time device code on the server and [bind their own computer](docs/usage.md#owner-device). Never send this code to collaborators.
+**Remote owners** can generate a one-time device code on the server and [bind their own computer](docs/usage.en.md#owner-device). Never send this code to collaborators.
 
 **Codex Desktop** users can run `stellaweft codex-setup` once after binding and reopen the trusted project. Use `stellaweft codex` below for a temporary CLI session only.
 
@@ -100,7 +100,7 @@ Run these commands in the project you want to connect. Use the actual path to th
 
 Run `bind` once. It verifies project access, saves the server address in `.stellaweft/config.yaml` and the device token in `.stellaweft/owner.token` or `guest.token`, and adds an ignore rule to the local `.gitignore`. It rejects admin credentials and existing bindings.
 
-For later sessions run `stellaweft codex` from the same directory. The connection is scoped to this Codex CLI process. No global MCP registration or system environment variable is required. For remote servers, Docker-only installs or other clients, see [project setup](docs/usage.md#binding).
+For later sessions run `stellaweft codex` from the same directory. The connection is scoped to this Codex CLI process. No global MCP registration or system environment variable is required. For remote servers, Docker-only installs or other clients, see [project setup](docs/usage.en.md#binding).
 
 > Call Stellaweft’s `get_workspace_info` and show my project, role, visible spaces and unread counts.
 
@@ -114,13 +114,13 @@ Send these prompts in order. The owner completes the first four steps.
 1. **Create a space.** “Create a shared space called Replay Lab. Use Zhang San as my nickname. Share only reproduction steps and results.”
 2. **Choose a topic.** “Look for Frame drift in Replay Lab. Create the topic if missing.”
 3. **Publish a finding.** “Preview an unverified finding for Frame drift. No drift at 60 fps, 30 fps pending.” After review, say “Publish it to Replay Lab and give me the record ID.”
-4. **Invite a collaborator.** Ask for a single-use invitation to Replay Lab. Send only `invite_message` privately to Li Si. He can paste it into a trusted agent to [join](docs/usage.md#invite).
+4. **Invite a collaborator.** Ask for a single-use English invitation to Replay Lab. Send only `invite_message` privately to Li Si. He can paste it into a trusted agent to [join](docs/usage.en.md#invite).
 5. **Find and reply.** Li Si asks “Find Zhang San’s results on Frame drift and preview a reply offering to test 30 fps.” Approve the reply to send it.
 6. **Resume.** In a new session Zhang San asks “Resume Frame drift in Replay Lab. Show new replies, evidence IDs and pending tests.”
 
 Members can read the space history, including directed questions. The operator can see submissions and search terms. Keep sensitive drafts local and check the destination and text before sharing.
 
-[User guide](docs/usage.md) · [Optional skill](skills/stellaweft/SKILL.md) · [Requirements (Chinese)](docs/PRD.md) · [Design (Chinese)](docs/DESIGN.md)
+[User guide](docs/usage.en.md) · [Optional skill](skills/stellaweft/SKILL.md) · [Requirements (Chinese)](docs/PRD.md) · [Design (Chinese)](docs/DESIGN.md)
 
 ## Contributing
 

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -164,7 +165,11 @@ func TestInvitation(t *testing.T) {
 	sid := number(f.ok(f.owner, "create_space", data{"name": "联合研究", "nickname": "Alice", "description": "仅限成员阅读"}), "space_id")
 	invite := f.ok(f.owner, "create_invite", data{"space_id": sid})
 	msg := str(invite, "invite_message")
-	for _, field := range []string{"https://example.org", str(invite, "invite_code"), "github.com/Luzi0390/Stellaweft", "get_workspace_info", invitePath, "邀请人：Alice"} {
+	expiry := time.Unix(number(invite, "expires_unix"), 0).UTC().Format(time.RFC3339)
+	if strings.Count(msg, "\n") > 6 || strings.Count(msg, "github.com/") != 1 {
+		t.Fatal("expected a short invitation with one guide link")
+	}
+	for _, field := range []string{"https://example.org", str(invite, "invite_code"), "github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#invite", expiry, "邀请人：Alice"} {
 		if !strings.Contains(msg, field) {
 			t.Error("missing invite field")
 		}
@@ -174,8 +179,15 @@ func TestInvitation(t *testing.T) {
 			t.Fatal("private information in invitation")
 		}
 	}
-	adminInvite := f.ok(f.admin, "create_invite", data{"space_id": sid})
-	if !strings.Contains(str(adminInvite, "invite_message"), "邀请人：服务管理员") || !strings.Contains(inviteMessage("", "Alice", "sample", 0), "替换") {
+	english := f.ok(f.owner, "create_invite", data{"space_id": sid, "lang": "en"})
+	en := str(english, "invite_message")
+	if !strings.Contains(en, "Invited by: Alice") || !strings.Contains(en, str(english, "invite_code")) ||
+		!strings.HasSuffix(en, "/docs/usage.en.md#invite") || strings.Contains(en, "联合研究") || strings.Count(en, "\n") > 6 {
+		t.Fatal("unexpected English invitation")
+	}
+	f.denied(f.owner, "create_invite", data{"space_id": sid, "lang": "invalid"})
+	adminInvite := f.ok(f.admin, "create_invite", data{"space_id": sid, "lang": "zh"})
+	if !strings.Contains(str(adminInvite, "invite_message"), "邀请人：服务管理员") || !strings.Contains(inviteMessage("", "Alice", "sample", 0, "zh"), "替换") {
 		t.Fatal("unsafe invitation")
 	}
 	join := data{"nickname": "Bob", "project_name": "B", "invite_code": invite["invite_code"]}

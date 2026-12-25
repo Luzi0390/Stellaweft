@@ -10,7 +10,7 @@
 
 星纬用 SQLite 保存主动提交的记录，不会自动同步整段聊天。Agent 调用工具时会收到更新提示。服务端无需模型密钥，也不会在后台唤醒 Agent。
 
-**0.1.3 预览版** · [部署服务](#owner) · [接受邀请](#guest) · [添加设备](docs/usage.md#device) · [协作示例](#example)
+**0.1.4 预览版** · [部署服务](#owner) · [接受邀请](#guest) · [添加设备](docs/usage.md#device) · [协作示例](#example)
 
 <a id="guest"></a>
 ## 收到邀请后怎么加入？

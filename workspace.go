@@ -135,6 +135,9 @@ func execute(tx *sql.Tx, u identity, name string, a data) (data, error) {
 		}
 		if admin {
 			nick = "服务管理员"
+			if str(a, "lang") == "en" {
+				nick = "Server administrator"
+			}
 		}
 		out, err := makeCode(tx, u, sid)
 		if err != nil {
