@@ -4,7 +4,14 @@
 
 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) lists published downloads. A version heading below describes the source tree and may precede a release.
 
-## 0.2.1
+## 0.3.0
+
+- New clients discover activation support at `GET /v1/capabilities`. When pairing a device or accepting a first invitation, the client saves a new credential locally and submits only its digest for activation. Existing redemption endpoints remain available.
+- Use `bind --invite` for a new Guest project, `bind --device-code` for another device and `join` for an existing project. Enter codes through standard input.
+- After an interruption, run `doctor` and confirm the original server address before using `bind --resume` or `bind --cancel`. Cancellation only removes local pending data. Revoke any active credential separately.
+- Includes the unreleased 0.2.1 changes below. Review the backup and upgrade instructions before starting the new server.
+
+## 0.2.1 (development only)
 
 ### Collaboration
 
