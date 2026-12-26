@@ -379,12 +379,12 @@ func TestNotificationHook(t *testing.T) {
 	}
 	expire()
 	msg := check()
-	for _, want := range []string{"4 new", "question 1", "mention 1", "reply 1", "other 1", "R1 mention", "R3 question"} {
+	for _, want := range []string{"4 new", "question 1", "mention 1", "reply 1", "other 1", "R1 mention x1 reply x1", "R3 question x1"} {
 		if !strings.Contains(msg, want) {
 			t.Fatal(msg)
 		}
 	}
-	if strings.Contains(msg, "hidden") || strings.Contains(msg, g) {
+	if strings.Count(msg, " R1 ") != 1 || strings.Contains(msg, "hidden") || strings.Contains(msg, g) {
 		t.Fatal("leaked content")
 	}
 	expire()
@@ -520,6 +520,34 @@ func TestNotificationBatches(t *testing.T) {
 	f.ok(g, "leave_space", data{"space_id": sid})
 	if msg := check(); msg != "" {
 		t.Fatal("former member", msg)
+	}
+	// Same record numbers in different spaces must occupy separate preview slots.
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var spaces []int64
+	for range 2 {
+		space := f.space()
+		spaces = append(spaces, space)
+		f.exchange(g, invitePath, data{"nickname": "Bob", "invite_code": f.invite(space)})
+		question["space_id"] = space
+		question["topic_id"] = f.ok(g, "create_topic", data{"space_id": space, "name": "Topic"})["topic_id"]
+		f.ok(f.owner, "ask_question", question)
+		for range 2 {
+			f.ok(f.owner, "reply", data{"space_id": space, "record_id": "R1", "target": "Bob", "content": "test", "confirmed": true})
+		}
+	}
+	msg := check()
+	if !strings.Contains(msg, "6 new (question 2, mention 4, reply 0, other 0)") || strings.Count(msg, "\nS") != 2 {
+		t.Fatal(msg)
+	}
+	for _, space := range spaces {
+		if !strings.Contains(msg, fmt.Sprintf("S%d R1 question x1 mention x2", space)) {
+			t.Fatal(msg)
+		}
+	}
+	if msg := check(); msg != "" {
+		t.Fatal("repeated a grouped preview", msg)
 	}
 }
 

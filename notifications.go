@@ -18,10 +18,12 @@ const (
 )
 
 type noticeRef struct {
-	id     int64
-	Space  int64  `json:"space_id"`
-	Record int64  `json:"record_no"`
-	Kind   string `json:"kind"`
+	Space     int64  `json:"space_id"`
+	Record    int64  `json:"record_no"`
+	Kind      string `json:"kind"`
+	Questions int    `json:"questions,omitempty"`
+	Mentions  int    `json:"mentions,omitempty"`
+	Replies   int    `json:"replies,omitempty"`
 }
 
 type notifications struct {
@@ -37,7 +39,9 @@ type notifications struct {
 }
 
 // Reply events and replies are appended together. Match their per-record tails
-// before filtering by sender or target so that a partial unread page still aligns.
+// before filtering by sender or snapshot so that a partial unread page still aligns.
+// A question stays in the sort key while its batch drains, even if acknowledged
+// mid-batch. Only events above the current ack contribute to the counts.
 func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending string) (notifications, error) {
 	var out notifications
 	// A continuation revisits only undelivered questions and mentions in (floor, after].
@@ -53,10 +57,11 @@ func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending
 		out.Latest = after
 	}
 	rows, err := tx.Query(`WITH pending AS (
- SELECT e.id,e.space,e.no,e.action,e.target,m.nickname,r.id record,r.author
+ SELECT e.id,e.space,e.no,e.action,e.target,m.nickname,r.id record,r.author,p.ack
  FROM positions p JOIN members m ON m.space=p.space AND m.project=? AND m.active
  JOIN spaces s ON s.id=p.space AND s.private_project IS NULL
- JOIN events e ON e.space=p.space AND e.id>max(p.ack,?)
+ JOIN events e ON e.space=p.space AND e.id>?
+   AND (e.id>p.ack OR (e.action='question' AND e.target=m.nickname))
  JOIN records r ON r.space=e.space AND r.no=e.no AND r.status!='deleted'
  WHERE p.credential=?
  ), reply_events AS (
@@ -65,52 +70,61 @@ func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending
  ), senders AS (
  SELECT record,author,row_number() OVER (PARTITION BY record ORDER BY id DESC) seq
  FROM replies WHERE record IN (SELECT record FROM reply_events)
- )
- SELECT p.id,p.space,p.no,
+ ), classified AS (
+ SELECT p.id,p.space,p.no,p.ack,
  CASE WHEN p.target=p.nickname AND p.action='question' THEN 0
       WHEN p.target=p.nickname THEN 1
       WHEN p.action='reply' AND p.author=? THEN 2 ELSE 3 END priority
  FROM pending p LEFT JOIN reply_events e ON e.id=p.id
  LEFT JOIN senders a ON a.record=e.record AND a.seq=e.seq
  WHERE (CASE WHEN p.action='reply' THEN a.author ELSE p.author END) != ?
- ORDER BY priority,p.id DESC`, u.project, floor, u.id, u.project, u.project)
+ )
+ SELECT space,no,max(id),min(priority) AS rank,
+        max(CASE WHEN priority<3 THEN id ELSE 0 END) AS last_direct,
+        sum(priority=0 AND id>ack),sum(priority=1),sum(priority=2),sum(priority=3)
+ FROM classified WHERE (? OR id<=?)
+ GROUP BY space,no HAVING max(id)>max(ack)
+ ORDER BY rank,last_direct DESC`, u.project, floor, u.id, u.project, u.project, pending == "", after)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var ref noticeRef
-		var priority int
-		if err := rows.Scan(&ref.id, &ref.Space, &ref.Record, &priority); err != nil {
+		var latest, directID int64
+		var priority, other int
+		if err := rows.Scan(&ref.Space, &ref.Record, &latest, &priority, &directID,
+			&ref.Questions, &ref.Mentions, &ref.Replies, &other); err != nil {
 			return out, err
 		}
-		// Keep the full reply tail in SQL so new replies cannot shift sender matching.
-		if pending != "" && (ref.id > after || priority > 1 || priority < rank || (priority == rank && ref.id > before)) {
-			continue
+		if pending != "" {
+			if priority < rank || (priority == rank && directID > before) || ref.Questions+ref.Mentions == 0 {
+				continue
+			}
+			ref.Replies, other = 0, 0
 		}
-		out.Latest = max(out.Latest, ref.id)
-		out.Unread++
-		switch priority {
-		case 0:
-			out.Questions++
-			out.Mentions++ // Older clients count questions as mentions.
+		out.Latest = max(out.Latest, latest)
+		out.Unread += ref.Questions + ref.Mentions + ref.Replies + other
+		out.Questions += ref.Questions
+		out.Mentions += ref.Questions + ref.Mentions // Legacy count includes questions.
+		out.Replies += ref.Replies
+		out.Updates += other
+		switch {
+		case ref.Questions > 0:
 			ref.Kind = "question"
-		case 1:
-			out.Mentions++
+		case ref.Mentions > 0:
 			ref.Kind = "mention"
-		case 2:
-			out.Replies++
+		case ref.Replies > 0:
 			ref.Kind = "reply"
 		default:
-			out.Updates++
 			continue
 		}
 		if len(out.Direct) < limit {
 			out.Direct = append(out.Direct, ref)
-		} else if priority < 2 {
+		} else if ref.Questions+ref.Mentions > 0 {
 			out.Deferred++
 			if out.Next == "" {
-				out.Next = fmt.Sprintf("%d:%d:%d", floor, priority, ref.id)
+				out.Next = fmt.Sprintf("%d:%d:%d", floor, priority, directID)
 			}
 		}
 	}
@@ -213,13 +227,27 @@ func checkNotifications(dir string, output io.Writer) {
 		if i >= limit {
 			break
 		}
-		switch ref.Kind {
-		case "question", "mention", "reply":
-			fmt.Fprintf(&msg, "\nS%d R%d %s", ref.Space, ref.Record, ref.Kind)
+		if ref.Questions+ref.Mentions+ref.Replies == 0 {
+			// Servers before grouped previews returned only the kind.
+			switch ref.Kind {
+			case "question", "mention", "reply":
+				fmt.Fprintf(&msg, "\nS%d R%d %s", ref.Space, ref.Record, ref.Kind)
+			}
+			continue
+		}
+		fmt.Fprintf(&msg, "\nS%d R%d", ref.Space, ref.Record)
+		if ref.Questions > 0 {
+			fmt.Fprintf(&msg, " question x%d", ref.Questions)
+		}
+		if ref.Mentions > 0 {
+			fmt.Fprintf(&msg, " mention x%d", ref.Mentions)
+		}
+		if ref.Replies > 0 {
+			fmt.Fprintf(&msg, " reply x%d", ref.Replies)
 		}
 	}
 	if n.Deferred > 0 {
-		fmt.Fprintf(&msg, "\n%d more targeted alerts pending", n.Deferred)
+		fmt.Fprintf(&msg, "\n%d more targeted records pending", n.Deferred)
 	}
 	msg.WriteString("\nBriefly notify the user in their language and continue the task. Only fetch details or mark read if asked.")
 	if _, err := fmt.Fprintln(output, msg.String()); err == nil {
