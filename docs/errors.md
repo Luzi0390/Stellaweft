@@ -64,6 +64,9 @@ MCP 工具执行失败时保留 `isError` 与 `content[0].text`，并在 `struct
 | `invalid_type` | `check_arguments` | 对照工具定义核对参数 |
 | `unknown_action` | `check_arguments` | 对照工具定义核对参数 |
 | `unsupported_feature` | `check_version` | 检查服务能力 |
+| `binding_pending` | `resume_binding` | 独立核实原服务地址，再执行 `bind --resume --url ORIGIN` |
+| `binding_incomplete` | `check_binding` | 保留残缺文件，核对缺失的配置或凭证 |
+| `binding_conflict` | `check_binding` | 检查冲突的身份或未知文件，保留现有文件 |
 | `binding_missing` | `bind_project` | 核对项目目录和绑定 |
 | `config_invalid` | `check_config` | 检查本地配置 |
 | `helper_mismatch` | `check_client` | 核对客户端与辅助程序 |

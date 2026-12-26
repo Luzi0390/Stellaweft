@@ -13,6 +13,81 @@ import (
 	"time"
 )
 
+// Inspect local state first. Pending credentials must never be probed by doctor.
+func inspectBinding() (string, string) {
+	const dir = ".stellaweft"
+	fi, err := os.Lstat(dir)
+	if os.IsNotExist(err) {
+		return "binding_missing", "unbound"
+	}
+	if err != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+		return "binding_conflict", "conflict"
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "binding_conflict", "conflict"
+	}
+	var pending, config, owner, guest, other bool
+	for _, entry := range entries {
+		switch entry.Name() {
+		case "pending":
+			pending = true
+		case "config.yaml", "owner.token", "guest.token":
+			if !entry.Type().IsRegular() {
+				return "binding_conflict", "conflict"
+			}
+			switch entry.Name() {
+			case "config.yaml":
+				config = true
+			case "owner.token":
+				owner = true
+			case "guest.token":
+				guest = true
+			}
+		case "stellaweft", "stellaweft.exe":
+			if !entry.Type().IsRegular() {
+				return "binding_conflict", "conflict"
+			}
+		default:
+			other = true
+		}
+	}
+	if owner && guest {
+		return "binding_conflict", "conflict"
+	}
+	if pending {
+		p, err := readPending()
+		if err != nil || other || config && !(owner || guest) {
+			return "binding_conflict", "conflict"
+		}
+		if owner || guest {
+			path := dir + "/guest.token"
+			if owner {
+				path = dir + "/owner.token"
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil || string(raw) != p.Token+"\n" {
+				return "binding_conflict", "conflict"
+			}
+		}
+		detail := "pending; confirm the original server before bind --resume --url ORIGIN"
+		if time.Since(p.Created) >= 24*time.Hour {
+			detail += "; verify the project again before --confirm-stale"
+		}
+		return "binding_pending", detail
+	}
+	if !config && !owner && !guest {
+		if other {
+			return "binding_conflict", "conflict"
+		}
+		return "binding_missing", "unbound"
+	}
+	if !config || !(owner || guest) {
+		return "binding_incomplete", "incomplete"
+	}
+	return "", "bound"
+}
+
 // Probe only the bound origin. Never run a helper, mark alerts delivered,
 // acknowledge events, or identify a diagnostic request as a Hook check.
 func doctor(output io.Writer, asJSON bool) error {
@@ -33,15 +108,13 @@ func doctor(output io.Writer, asJSON bool) error {
 		}
 	}
 	add("client", "ok", "", version)
-	base, token, _, err := projectBinding(".stellaweft")
-	if err != nil {
-		code := "config_invalid"
-		if _, e := os.Lstat(".stellaweft/config.yaml"); os.IsNotExist(e) {
-			code = "binding_missing"
-		}
-		add("binding", "error", code, "")
+	bindingCode, detail := inspectBinding()
+	if bindingCode != "" {
+		add("binding", "error", bindingCode, detail)
+	} else if base, token, _, err := projectBinding(".stellaweft"); err != nil {
+		add("binding", "error", "config_invalid", "incomplete")
 	} else {
-		add("binding", "ok", "", "")
+		add("binding", "ok", "", "bound")
 		if exec.Command("git", "rev-parse", "--show-toplevel").Run() == nil {
 			tracked, err := exec.Command("git", "ls-files", "--", ".stellaweft/").Output()
 			ignored := err == nil && len(tracked) == 0

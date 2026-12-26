@@ -196,6 +196,49 @@ func TestBindingCancel(t *testing.T) {
 	}
 }
 
+func TestDoctorBindingStates(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); w.WriteHeader(401) }))
+	defer srv.Close()
+	t.Chdir(t.TempDir())
+	if err := localDir(".stellaweft"); err != nil {
+		t.Fatal(err)
+	}
+	p := pendingBinding{Format: "stellaweft-binding-v1", Method: "device", Origin: srv.URL, Created: time.Now().UTC().Add(-26 * time.Hour), Token: secret("sw")}
+	check := func(want string) {
+		t.Helper()
+		var out bytes.Buffer
+		err := doctor(&out, true)
+		if err == nil || !strings.Contains(out.String(), want) || strings.Contains(out.String(), p.Token) || strings.Contains(out.String(), srv.URL) || requests.Load() != 0 {
+			t.Fatal("unexpected diagnosis for", want)
+		}
+	}
+	check("binding_missing")
+	if err := writeNew(".stellaweft/owner.token", p.Token+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	check("binding_incomplete")
+	if err := stageBinding(p); err != nil {
+		t.Fatal(err)
+	}
+	check("binding_pending")
+	check("--confirm-stale")
+	if err := writeNew(".stellaweft/config.yaml", "role: owner\nserver_url: "+srv.URL+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	check("binding_pending")
+	if _, _, _, err := projectBinding(".stellaweft"); err == nil {
+		t.Fatal("exposed a pending credential")
+	}
+	if err := writeNew(".stellaweft/guest.token", secret("sw")); err != nil {
+		t.Fatal(err)
+	}
+	check("binding_conflict")
+	if current, err := readPending(); err != nil || current != p {
+		t.Fatal("doctor changed the credential")
+	}
+}
+
 func TestBindingLegacyOptIn(t *testing.T) {
 	f := setup(t)
 	backend := handler(f.db, []string{"127.0.0.1"}, f.url, defaultUpdatesPageSize)

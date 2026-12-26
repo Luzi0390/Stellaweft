@@ -343,6 +343,9 @@ func projectBinding(dir string) (string, string, int, error) {
 		return "", "", 0, err
 	}
 	defer root.Close()
+	if _, err := root.Lstat("pending"); !os.IsNotExist(err) {
+		return "", "", 0, errors.New("pending binding; run stellaweft doctor")
+	}
 	cfg, err := projectConfig(root)
 	if err != nil {
 		return "", "", 0, err
@@ -360,7 +363,7 @@ func projectBinding(dir string) (string, string, int, error) {
 		return "", "", 0, err
 	}
 	token := strings.TrimSpace(string(raw))
-	if !strings.HasPrefix(token, "sw_") || len(token) != 46 {
+	if !validBindingToken(token) {
 		return "", "", 0, errors.New("invalid project token")
 	}
 	limit, err := strconv.Atoi(cfg["notification_limit"])

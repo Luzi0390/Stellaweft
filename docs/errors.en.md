@@ -64,6 +64,9 @@ Tool errors retain `isError` and `content[0].text`. Read `structuredContent` for
 | `invalid_type` | `check_arguments` | Verify method and arguments |
 | `unknown_action` | `check_arguments` | Verify method and arguments |
 | `unsupported_feature` | `check_version` | Check advertised capabilities |
+| `binding_pending` | `resume_binding` | Confirm the original server independently before using `bind --resume --url ORIGIN` |
+| `binding_incomplete` | `check_binding` | Preserve the partial files and verify which credential or configuration is missing |
+| `binding_conflict` | `check_binding` | Check for conflicting roles or unexpected files. Keep existing files intact |
 | `binding_missing` | `bind_project` | Check project directory and binding |
 | `config_invalid` | `check_config` | Check local configuration |
 | `helper_mismatch` | `check_client` | Compare client and helper |

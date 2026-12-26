@@ -165,7 +165,20 @@ func finishBinding(p pendingBinding, info data) error {
 	if err = clearPending(p); err != nil {
 		return err
 	}
-	fmt.Printf("Bound project %d (%s) in .stellaweft/\n", number(info, "project_id"), role)
+	spaces, _ := info["spaces"].([]any)
+	fmt.Printf("Bound project %d (%s) in .stellaweft/; visible spaces: %d\n", number(info, "project_id"), role, len(spaces))
+	if _, err := os.Lstat(".codex/config.toml"); os.IsNotExist(err) {
+		fmt.Println("For Codex, run stellaweft codex-setup if needed. Verify the connection with get_workspace_info.")
+	} else {
+		fmt.Println("Review the existing Codex setup and verify the connection with get_workspace_info.")
+	}
+	prefs, _ := info["notifications"].(data)
+	switch mode := str(prefs, "mode"); mode {
+	case "unset":
+		fmt.Println("Reminders: on demand by default. Choose on_demand, hook or silent. Hook installation requires separate consent.")
+	case "on_demand", "hook", "silent":
+		fmt.Println("Reminder preference:", mode, "(check local setup with stellaweft doctor)")
+	}
 	return nil
 }
 

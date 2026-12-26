@@ -32,6 +32,7 @@ var suggestions = map[string]string{
 	"confirmation_required": "ask_user", "sensitive_content": "redact_locally", "reply_too_long": "shorten_reply",
 	"not_question": "check_arguments", "missing_status": "check_arguments", "invalid_type": "check_arguments",
 	"unknown_action": "check_arguments", "unsupported_feature": "check_version",
+	"binding_pending": "resume_binding", "binding_incomplete": "check_binding", "binding_conflict": "check_binding",
 	"binding_missing": "bind_project", "config_invalid": "check_config", "helper_mismatch": "check_client",
 	"hook_conflict": "review_hooks", "hook_missing": "review_hooks", "checks_disabled": "check_preferences",
 	"git_not_ignored": "check_gitignore", "plaintext_http": "use_https",
