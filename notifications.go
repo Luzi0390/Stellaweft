@@ -18,18 +18,23 @@ const (
 )
 
 type noticeRef struct {
-	Space     int64  `json:"space_id"`
-	Record    int64  `json:"record_no"`
-	Kind      string `json:"kind"`
-	Questions int    `json:"questions,omitempty"`
-	Mentions  int    `json:"mentions,omitempty"`
-	Replies   int    `json:"replies,omitempty"`
+	Space          int64  `json:"space_id"`
+	Record         int64  `json:"record_no"`
+	Kind           string `json:"kind"`
+	PreviouslyRead bool   `json:"previously_read,omitempty"`
+	State          string `json:"state,omitempty"`
+	Replacement    int64  `json:"replacement,omitempty"`
+	Questions      int    `json:"questions,omitempty"`
+	Mentions       int    `json:"mentions,omitempty"`
+	Replies        int    `json:"replies,omitempty"`
 }
 
 type notifications struct {
 	Questions int         `json:"questions"`
 	Deferred  int         `json:"deferred,omitempty"`
 	Next      string      `json:"next,omitempty"`
+	New       int         `json:"new"`
+	Records   int         `json:"records"`
 	Unread    int         `json:"unread"`
 	Mentions  int         `json:"mentions"`
 	Replies   int         `json:"replies"`
@@ -38,8 +43,53 @@ type notifications struct {
 	Direct    []noticeRef `json:"direct"`
 }
 
-// Reply events and replies are appended together. Match their per-record tails
-// before filtering by sender or snapshot so that a partial unread page still aligns.
+// All consumers use the same visibility and priority rules. Parameters are
+// credential, space (0 for all, -1 for shared), Hook floor and continuation.
+// Only v1 replies need sender reconstruction. Align tails before filtering
+// actors so later replies from upgraded clients don't shift legacy authors.
+const visibleEvents = `WITH pending AS (
+ SELECT e.*,r.id record,r.author,r.status,r.replaced_by,p.ack,m.nickname,m.project,
+        s.private_project IS NOT NULL AS private
+ FROM positions p JOIN credentials c ON c.id=p.credential AND NOT c.revoked
+ JOIN members m ON m.space=p.space AND m.project=c.project AND m.active
+ JOIN spaces s ON s.id=p.space
+ JOIN events e ON e.space=p.space AND e.id>CASE WHEN ?4 THEN ?3 ELSE max(?3,p.ack) END
+ JOIN records r ON r.space=e.space AND r.no=e.no
+ WHERE p.credential=?1 AND (?2=0 OR p.space=?2 OR (?2=-1 AND s.private_project IS NULL))
+ AND (e.id>p.ack OR (?4 AND e.action='question' AND e.target=m.nickname))
+ ), legacy AS (
+ SELECT DISTINCT record FROM pending WHERE actor IS NULL AND action='reply'
+ ), reply_events AS (
+ SELECT id,record,row_number() OVER (PARTITION BY record ORDER BY id DESC) seq
+ FROM pending WHERE action='reply' AND record IN legacy
+ ), senders AS (
+ SELECT record,author,row_number() OVER (PARTITION BY record ORDER BY id DESC) seq
+ FROM replies WHERE record IN legacy
+ ), classified AS (
+ SELECT p.*,
+ CASE WHEN p.target=p.nickname AND p.action='question' THEN 0
+      WHEN p.target=p.nickname THEN 1
+      WHEN p.action='reply' AND p.author=p.project THEN 2 ELSE 3 END priority,
+ CASE WHEN p.prior_readers IS NOT NULL THEN ?1 IN (SELECT value FROM json_each(p.prior_readers))
+ ELSE 0 END was_read
+ FROM pending p LEFT JOIN reply_events e ON e.id=p.id
+ LEFT JOIN senders a ON a.record=e.record AND a.seq=e.seq
+ WHERE CASE WHEN p.actor IS NOT NULL THEN p.actor!=?1
+            WHEN p.action='reply' THEN a.author!=p.project ELSE p.author!=p.project END
+ ), visible AS (
+ SELECT *, CASE WHEN status='deleted' THEN 'withdrawn'
+                WHEN status='obsolete' AND prior_readers IS NOT NULL THEN
+                   CASE WHEN replaced_by IS NULL THEN 'obsolete' ELSE 'superseded' END
+                ELSE action END AS display_action
+ FROM classified c
+ WHERE status='active' OR (
+   (status!='deleted' OR was_read) AND id>=(
+    SELECT max(id) FROM events WHERE space=c.space AND no=c.no
+    AND prior_readers IS NOT NULL
+   )
+ )
+ ) `
+
 // A question stays in the sort key while its batch drains, even if acknowledged
 // mid-batch. Only events above the current ack contribute to the counts.
 func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending string) (notifications, error) {
@@ -56,35 +106,15 @@ func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending
 		}
 		out.Latest = after
 	}
-	rows, err := tx.Query(`WITH pending AS (
- SELECT e.id,e.space,e.no,e.action,e.target,m.nickname,r.id record,r.author,p.ack
- FROM positions p JOIN members m ON m.space=p.space AND m.project=? AND m.active
- JOIN spaces s ON s.id=p.space AND s.private_project IS NULL
- JOIN events e ON e.space=p.space AND e.id>?
-   AND (e.id>p.ack OR (e.action='question' AND e.target=m.nickname))
- JOIN records r ON r.space=e.space AND r.no=e.no AND r.status!='deleted'
- WHERE p.credential=?
- ), reply_events AS (
- SELECT id,record,row_number() OVER (PARTITION BY record ORDER BY id DESC) seq
- FROM pending WHERE action='reply'
- ), senders AS (
- SELECT record,author,row_number() OVER (PARTITION BY record ORDER BY id DESC) seq
- FROM replies WHERE record IN (SELECT record FROM reply_events)
- ), classified AS (
- SELECT p.id,p.space,p.no,p.ack,
- CASE WHEN p.target=p.nickname AND p.action='question' THEN 0
-      WHEN p.target=p.nickname THEN 1
-      WHEN p.action='reply' AND p.author=? THEN 2 ELSE 3 END priority
- FROM pending p LEFT JOIN reply_events e ON e.id=p.id
- LEFT JOIN senders a ON a.record=e.record AND a.seq=e.seq
- WHERE (CASE WHEN p.action='reply' THEN a.author ELSE p.author END) != ?
- )
+	rows, err := tx.Query(visibleEvents+`
  SELECT space,no,max(id),min(priority) AS rank,
         max(CASE WHEN priority<3 THEN id ELSE 0 END) AS last_direct,
-        sum(priority=0 AND id>ack),sum(priority=1),sum(priority=2),sum(priority=3)
- FROM classified WHERE (? OR id<=?)
+        sum(priority=0 AND id>ack),sum(priority=1),sum(priority=2),sum(priority=3),
+        coalesce(max(CASE WHEN display_action IN ('withdrawn','obsolete','superseded') THEN display_action END),''),
+        coalesce(max(replaced_by),0),max(was_read)
+ FROM visible WHERE (NOT ?4 OR id<=?5)
  GROUP BY space,no HAVING max(id)>max(ack)
- ORDER BY rank,last_direct DESC`, u.project, floor, u.id, u.project, u.project, pending == "", after)
+ ORDER BY rank,last_direct DESC,max(was_read) DESC,max(id) DESC`, u.id, -1, floor, pending != "", after)
 	if err != nil {
 		return out, err
 	}
@@ -94,7 +124,7 @@ func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending
 		var latest, directID int64
 		var priority, other int
 		if err := rows.Scan(&ref.Space, &ref.Record, &latest, &priority, &directID,
-			&ref.Questions, &ref.Mentions, &ref.Replies, &other); err != nil {
+			&ref.Questions, &ref.Mentions, &ref.Replies, &other, &ref.State, &ref.Replacement, &ref.PreviouslyRead); err != nil {
 			return out, err
 		}
 		if pending != "" {
@@ -104,6 +134,7 @@ func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending
 			ref.Replies, other = 0, 0
 		}
 		out.Latest = max(out.Latest, latest)
+		out.Records++
 		out.Unread += ref.Questions + ref.Mentions + ref.Replies + other
 		out.Questions += ref.Questions
 		out.Mentions += ref.Questions + ref.Mentions // Legacy count includes questions.
@@ -116,6 +147,8 @@ func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending
 			ref.Kind = "mention"
 		case ref.Replies > 0:
 			ref.Kind = "reply"
+		case ref.State != "":
+			ref.Kind = ref.State
 		default:
 			continue
 		}
@@ -131,7 +164,9 @@ func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending
 	if err := rows.Err(); err != nil {
 		return out, err
 	}
-	if pending != "" && out.Unread == 0 {
+	if pending == "" {
+		out.New = out.Unread
+	} else if out.Unread == 0 {
 		// The remaining items may have been read, withdrawn or made inaccessible.
 		return notificationSummary(tx, u, after, limit, "")
 	}
@@ -221,13 +256,19 @@ func checkNotifications(dir string, output io.Writer) {
 	} else {
 		fmt.Fprintf(&msg, "[Stellaweft] %d new (question %d, mention %d, reply %d, other %d)",
 			n.Unread, n.Questions, n.Mentions-n.Questions, n.Replies, n.Updates)
+		if n.Records > 0 {
+			fmt.Fprintf(&msg, " across %d records", n.Records)
+		}
 	}
 	// No remote free-form text may enter the model's instructions.
 	for i, ref := range n.Direct {
 		if i >= limit {
 			break
 		}
-		if ref.Questions+ref.Mentions+ref.Replies == 0 {
+		if ref.State != "obsolete" && ref.State != "withdrawn" && ref.State != "superseded" {
+			ref.State = ""
+		}
+		if ref.State == "" && ref.Questions+ref.Mentions+ref.Replies == 0 {
 			// Servers before grouped previews returned only the kind.
 			switch ref.Kind {
 			case "question", "mention", "reply":
@@ -236,6 +277,15 @@ func checkNotifications(dir string, output io.Writer) {
 			continue
 		}
 		fmt.Fprintf(&msg, "\nS%d R%d", ref.Space, ref.Record)
+		if ref.State != "" {
+			fmt.Fprintf(&msg, " %s", ref.State)
+			if ref.State == "superseded" && ref.Replacement > 0 {
+				fmt.Fprintf(&msg, " by R%d", ref.Replacement)
+			}
+			if ref.PreviouslyRead {
+				msg.WriteString(" (previously read)")
+			}
+		}
 		if ref.Questions > 0 {
 			fmt.Fprintf(&msg, " question x%d", ref.Questions)
 		}
@@ -249,7 +299,7 @@ func checkNotifications(dir string, output io.Writer) {
 	if n.Deferred > 0 {
 		fmt.Fprintf(&msg, "\n%d more targeted records pending", n.Deferred)
 	}
-	msg.WriteString("\nBriefly notify the user in their language and continue the task. Only fetch details or mark read if asked.")
+	msg.WriteString("\nBriefly notify the user in their language and continue the task. Only fetch details on request. For an inbox review, acknowledge only fully processed pages.")
 	if _, err := fmt.Fprintln(output, msg.String()); err == nil {
 		state.After, state.Pending = n.Latest, n.Next
 		save()

@@ -25,10 +25,12 @@ var versionFile string
 
 var version = strings.TrimSpace(versionFile)
 
+const defaultUpdatesPageSize = 10
 const configFile = "stellaweft.yaml"
 const defaultConfig = `server:
   host: "127.0.0.1"
   port: 8080
+  updates_page_size: 10
   public_url: ""
   allowed_hosts: ["localhost", "127.0.0.1"]
   tls:
@@ -41,11 +43,12 @@ storage:
 
 type config struct {
 	Server struct {
-		Host         string
-		Port         int
-		PublicURL    string   `yaml:"public_url"`
-		AllowedHosts []string `yaml:"allowed_hosts"`
-		TLS          struct {
+		UpdatesPageSize int `yaml:"updates_page_size"`
+		Host            string
+		Port            int
+		PublicURL       string   `yaml:"public_url"`
+		AllowedHosts    []string `yaml:"allowed_hosts"`
+		TLS             struct {
 			Enabled   bool
 			Cert, Key string
 		}
@@ -56,6 +59,7 @@ type config struct {
 func loadConfig() (config, error) {
 	var c config
 	c.Server.TLS.Enabled = true
+	c.Server.UpdatesPageSize = defaultUpdatesPageSize
 	f, err := os.Open(configFile)
 	if err != nil {
 		return c, err
@@ -65,6 +69,9 @@ func loadConfig() (config, error) {
 	d.KnownFields(true)
 	if err = d.Decode(&c); err != nil {
 		return c, err
+	}
+	if c.Server.UpdatesPageSize < 1 || c.Server.UpdatesPageSize > 100 {
+		return c, errors.New("server.updates_page_size must be between 1 and 100")
 	}
 	if c.Server.Host == "" || c.Server.Port <= 0 || c.Server.Port > 65535 || len(c.Server.AllowedHosts) == 0 || c.Storage.Path == "" {
 		return c, errors.New("invalid server or storage configuration")
@@ -129,6 +136,7 @@ func setupOwner(args []string, compose bool) error {
 	}
 	var cfg config
 	s := &cfg.Server
+	s.UpdatesPageSize = defaultUpdatesPageSize
 	s.Host, s.Port = "127.0.0.1", 38193
 	s.AllowedHosts = []string{"localhost", "127.0.0.1"}
 	cfg.Storage.Path = "./data/stellaweft.db"
@@ -325,10 +333,13 @@ func run(args []string) error {
 			log.SetOutput(io.MultiWriter(previous, file))
 			defer log.SetOutput(previous)
 		}
+		if err := upgradeStore(db); err != nil {
+			return err
+		}
 		s := cfg.Server
 		srv := http.Server{
 			Addr:              net.JoinHostPort(s.Host, strconv.Itoa(s.Port)),
-			Handler:           handler(db, s.AllowedHosts, s.PublicURL),
+			Handler:           handler(db, s.AllowedHosts, s.PublicURL, s.UpdatesPageSize),
 			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
 			WriteTimeout: 60 * time.Second, IdleTimeout: 90 * time.Second,
 		}

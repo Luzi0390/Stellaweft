@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"gopkg.in/yaml.v3"
 )
 
 type fixture struct {
@@ -53,7 +54,7 @@ func setup(t *testing.T) *fixture {
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(handler(db, []string{"127.0.0.1"}, "https://example.org"))
+	srv := httptest.NewServer(handler(db, []string{"127.0.0.1"}, "https://example.org", defaultUpdatesPageSize))
 	t.Cleanup(srv.Close)
 	return &fixture{t, db, srv.URL, admin, token}
 }
@@ -379,7 +380,7 @@ func TestNotificationHook(t *testing.T) {
 	}
 	expire()
 	msg := check()
-	for _, want := range []string{"4 new", "question 1", "mention 1", "reply 1", "other 1", "R1 mention x1 reply x1", "R3 question x1"} {
+	for _, want := range []string{"4 new", "across 3 records", "question 1", "mention 1", "reply 1", "other 1", "R1 mention x1 reply x1", "R3 question x1"} {
 		if !strings.Contains(msg, want) {
 			t.Fatal(msg)
 		}
@@ -396,10 +397,20 @@ func TestNotificationHook(t *testing.T) {
 		t.Fatal("notification advanced a read cursor", err)
 	}
 	page := f.ok(g, "get_updates", data{"space_id": sid})
-	if len(page["events"].([]any)) != 7 {
-		t.Fatal("notifications changed unread state")
+	summary := page["update_summary"].(data)
+	if len(page["events"].([]any)) != 4 || number(summary, "unread") != 4 || number(summary, "unread_records") != 3 {
+		t.Fatal("notifications changed unread state", summary)
+	}
+	for _, key := range []string{"questions", "mentions", "replies", "other"} {
+		if number(summary, key) != 1 {
+			t.Fatal(summary)
+		}
 	}
 	f.ok(g, "ack_updates", data{"space_id": sid, "position": page["position"]})
+	info := f.ok(g, "get_workspace_info", data{})
+	if number(info, "total_unread") != 0 || number(info["spaces"].([]any)[0].(data), "unresolved") != 1 {
+		t.Fatal("ack resolved a question")
+	}
 	f.ok(f.owner, "reply", reply)
 	expire()
 	if !strings.Contains(check(), "1 new") {
@@ -414,7 +425,7 @@ func TestNotificationHook(t *testing.T) {
 	if err := os.WriteFile(".stellaweft/guest.token", []byte(d), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(check(), "5 new") {
+	if !strings.Contains(check(), "8 new") {
 		t.Fatal("device cursor isolation")
 	}
 	f.ok(g, "leave_space", data{"space_id": sid})
@@ -537,6 +548,11 @@ func TestNotificationBatches(t *testing.T) {
 			f.ok(f.owner, "reply", data{"space_id": space, "record_id": "R1", "target": "Bob", "content": "test", "confirmed": true})
 		}
 	}
+	info := f.ok(g, "get_workspace_info", data{"space_id": spaces[0]})
+	if number(info, "other_spaces_attention") != 1 || number(info, "total_unread") != 6 || number(info, "updates") != 3 ||
+		number(info["spaces"].([]any)[0].(data), "unread_records") != 1 {
+		t.Fatal("incorrect space scope", info)
+	}
 	msg := check()
 	if !strings.Contains(msg, "6 new (question 2, mention 4, reply 0, other 0)") || strings.Count(msg, "\nS") != 2 {
 		t.Fatal(msg)
@@ -577,6 +593,120 @@ func TestIndependentUpdates(t *testing.T) {
 	}
 }
 
+func TestUpdatesAcrossUpgrade(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	g := f.guest(sid)
+	d := f.second(g)
+	scope := data{"space_id": sid}
+	topic := f.ok(g, "create_topic", data{"space_id": sid, "name": "T"})["topic_id"]
+	a := data{"space_id": sid, "topic_id": topic, "type": "note", "title": "old", "content": "test", "confirmed": true}
+	f.ok(g, "publish_research", a)
+	reply := data{"space_id": sid, "record_id": "R1", "content": "test", "confirmed": true}
+	f.ok(f.owner, "reply", reply)
+	f.ok(g, "reply", reply)
+	// Recreate a v1 database containing replies from both projects.
+	if _, err := f.db.Exec(`DROP TRIGGER position_baseline; DROP INDEX events_record; ALTER TABLE events DROP COLUMN actor; ALTER TABLE events DROP COLUMN prior_readers;
+ ALTER TABLE positions DROP COLUMN baseline; PRAGMA user_version=1;`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := upgradeStore(f.db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.ok(g, "reply", reply)
+	if number(f.ok(g, "get_workspace_info", scope), "updates") != 1 || number(f.ok(d, "get_workspace_info", scope), "updates") != 2 {
+		t.Fatal("legacy reply alignment or device filtering")
+	}
+	srv := httptest.NewServer(handler(f.db, []string{"127.0.0.1"}, "", 1))
+	defer srv.Close()
+	f.url = srv.URL
+	page := f.ok(d, "get_updates", scope)
+	if len(page["events"].([]any)) != 1 || number(page, "position") != 2 {
+		t.Fatal(page)
+	}
+	ownerDevice := f.second(f.owner)
+	privateTopic := f.ok(f.owner, "create_topic", data{"scope": "private", "name": "P"})["topic_id"]
+	f.ok(f.owner, "publish_research", data{"scope": "private", "topic_id": privateTopic, "type": "note", "title": "private", "content": "p"})
+	info := f.ok(ownerDevice, "get_workspace_info", data{})
+	if number(info, "total_unread") != 0 || number(info, "private_unread") != 1 {
+		t.Fatal(info)
+	}
+}
+
+func TestStatusUpdates(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	g := f.guest(sid)
+	scope := data{"space_id": sid}
+	topic := f.ok(f.owner, "create_topic", data{"space_id": sid, "name": "T"})["topic_id"]
+	a := data{"space_id": sid, "topic_id": topic, "type": "note", "title": "old", "content": "test", "confirmed": true}
+	f.ok(f.owner, "publish_research", a)
+	page := f.ok(g, "get_updates", scope)
+	late := f.second(g)
+	withdraw := data{"space_id": sid, "record_id": "R1", "status": "deleted", "reason": "withdraw"}
+	f.ok(f.owner, "update_record_status", withdraw)
+	f.ok(f.owner, "publish_research", a)
+	next := f.ok(g, "get_updates", scope)
+	if len(next["events"].([]any)) != 1 || number(next, "position") <= number(page, "position") || number(next, "updates") != 1 {
+		t.Fatal("withdrawal blocked the next page", next)
+	}
+	f.ok(g, "ack_updates", data{"space_id": sid, "position": next["position"]})
+	a["supersedes"] = "R2"
+	f.ok(f.owner, "publish_research", a)
+	for _, token := range []string{late, g} {
+		page = f.ok(token, "get_updates", scope)
+		events := page["events"].([]any)
+		if len(events) != 2 || events[0].(data)["superseded_by"] != "R3" || events[0].(data)["action"] != "superseded" ||
+			(number(events[0].(data), "previously_read") == 1) != (token == g) {
+			t.Fatal(page)
+		}
+	}
+	dir := t.TempDir()
+	if err := writeNew(filepath.Join(dir, "guest.token"), g); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeNew(filepath.Join(dir, "config.yaml"), "server_url: "+f.url+"\nrole: guest\n"); err != nil {
+		t.Fatal(err)
+	}
+	var msg bytes.Buffer
+	checkNotifications(dir, &msg)
+	if !strings.Contains(msg.String(), "R2 superseded by R3 (previously read)") || strings.Contains(msg.String(), "old") {
+		t.Fatal(msg.String())
+	}
+	f.ok(g, "ack_updates", data{"space_id": sid, "position": page["position"]})
+	withdraw["record_id"] = "R3"
+	f.ok(f.owner, "update_record_status", withdraw)
+	page = f.ok(g, "get_updates", scope)
+	events := page["events"].([]any)
+	if len(events) != 1 || events[0].(data)["action"] != "withdrawn" || events[0].(data)["title"] != nil {
+		t.Fatal(page)
+	}
+	if number(f.ok(late, "get_workspace_info", scope), "updates") != 1 {
+		t.Fatal("unread withdrawal should be silent")
+	}
+	// A later ack crossing a hidden publication must not make it previously read.
+	delete(a, "supersedes")
+	f.ok(f.owner, "publish_research", a)
+	f.ok(f.owner, "publish_research", a)
+	withdraw["record_id"] = "R4"
+	f.ok(f.owner, "update_record_status", withdraw)
+	for range 2 {
+		page = f.ok(g, "get_updates", scope)
+		f.ok(g, "ack_updates", data{"space_id": sid, "position": page["position"]})
+	}
+	if number(f.ok(g, "get_workspace_info", scope), "updates") != 0 {
+		t.Fatal("withdrawal resurfaced")
+	}
+	f.ok(f.owner, "publish_research", a)
+	f.ok(f.owner, "update_record_status", data{"space_id": sid, "record_id": "R6", "status": "obsolete", "reason": "correction"})
+	events = f.ok(g, "get_updates", scope)["events"].([]any)
+	if len(events) != 1 || events[0].(data)["action"] != "obsolete" || number(events[0].(data), "previously_read") != 0 {
+		t.Fatal(events)
+	}
+}
+
 func TestPublicationPolicy(t *testing.T) {
 	f := setup(t)
 	sid := f.space()
@@ -614,7 +744,7 @@ func TestBoundaries(t *testing.T) {
 			r.Header.Set("Origin", "https://other.example")
 		}
 		w := httptest.NewRecorder()
-		handler(f.db, []string{"127.0.0.1"}, "").ServeHTTP(w, r)
+		handler(f.db, []string{"127.0.0.1"}, "", defaultUpdatesPageSize).ServeHTTP(w, r)
 		if w.Code != 403 {
 			t.Fatal(bad, w.Code)
 		}
@@ -768,8 +898,26 @@ func TestQuickStart(t *testing.T) {
 		t.Fatal("backup escaped deployment")
 	}
 	cfg, err := loadConfig()
-	if err != nil || cfg.Server.Host != "127.0.0.1" || cfg.Server.Port != 38193 || cfg.Server.TLS.Enabled {
+	if err != nil || cfg.Server.Host != "127.0.0.1" || cfg.Server.Port != 38193 || cfg.Server.UpdatesPageSize != 10 || cfg.Server.TLS.Enabled {
 		t.Fatal("wrong defaults", err)
+	}
+	for _, size := range []int{-1, 0, 101, 1, 100, 10} {
+		cfg.Server.UpdatesPageSize = size
+		raw, err := yaml.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(configFile, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := loadConfig()
+		if size < 1 || size > 100 {
+			if err == nil {
+				t.Fatal("accepted invalid page size", size)
+			}
+		} else if err != nil || got.Server.UpdatesPageSize != size {
+			t.Fatal(size, err)
+		}
 	}
 	if err := setupOwner(nil, false); err != nil {
 		t.Fatal(err)

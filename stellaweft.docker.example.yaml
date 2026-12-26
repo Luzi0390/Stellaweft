@@ -1,6 +1,7 @@
 server:
   host: "0.0.0.0"
   port: 38193
+  updates_page_size: 10
   public_url: ""
   allowed_hosts: ["localhost", "127.0.0.1"]
   tls:

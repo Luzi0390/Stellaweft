@@ -43,7 +43,7 @@ func openStore(path string, initDB bool) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	var version int
 	err = db.QueryRow("PRAGMA user_version").Scan(&version)
-	if err == nil && ((!initDB && version != 1) || (initDB && version != 0)) {
+	if err == nil && ((!initDB && version != 1 && version != 2) || (initDB && version != 0)) {
 		err = fmt.Errorf("unexpected database version %d", version)
 	}
 	if err != nil {
@@ -51,6 +51,46 @@ func openStore(path string, initDB bool) (*sql.DB, error) {
 		return nil, err
 	}
 	return db, nil
+}
+
+// Freeze the acknowledgement boundary only on invalidation. Later page
+// acknowledgements can skip hidden publications and must not revive them.
+const snapshotReaders = `UPDATE events SET prior_readers=(
+ SELECT json_group_array(p.credential) FROM positions p
+ WHERE p.space=events.space AND
+ (SELECT min(e.id) FROM events e WHERE e.space=events.space AND e.no=events.no)
+ BETWEEN p.baseline+1 AND p.ack
+ ) WHERE `
+
+// Upgrade only when starting the service so backup can still copy a v1 database.
+func upgradeStore(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var version int
+	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version == 2 {
+		return err
+	}
+	if version != 1 {
+		return fmt.Errorf("unexpected database version %d", version)
+	}
+	_, err = tx.Exec(`ALTER TABLE events ADD COLUMN actor INTEGER REFERENCES credentials;
+ ALTER TABLE events ADD COLUMN prior_readers TEXT;
+ CREATE INDEX events_record ON events(space,no,id);
+ ALTER TABLE positions ADD COLUMN baseline INTEGER NOT NULL DEFAULT 0;
+ UPDATE positions SET baseline=ack WHERE offered=0;
+CREATE TRIGGER position_baseline AFTER INSERT ON positions WHEN new.ack>0 BEGIN
+ UPDATE positions SET baseline=new.ack WHERE credential=new.credential AND space=new.space;
+END;
+ ` + snapshotReaders + `action IN ('status','superseded') AND EXISTS (
+ SELECT 1 FROM records r WHERE r.space=events.space AND r.no=events.no AND r.status!='active');
+ PRAGMA user_version = 2;`)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func query(tx *sql.Tx, q string, args ...any) ([]data, error) {

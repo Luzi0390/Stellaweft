@@ -49,12 +49,17 @@ CREATE TABLE replies (
 );
 CREATE TABLE events (
  id INTEGER PRIMARY KEY, space INTEGER NOT NULL, no INTEGER NOT NULL,
+ actor INTEGER REFERENCES credentials, prior_readers TEXT,
  action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  FOREIGN KEY(space,no) REFERENCES records(space,no)
 );
 CREATE INDEX events_space ON events(space,id);
+CREATE INDEX events_record ON events(space,no,id);
 CREATE TABLE positions (
  credential INTEGER NOT NULL REFERENCES credentials, space INTEGER NOT NULL REFERENCES spaces,
- ack INTEGER NOT NULL, offered INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(credential,space)
+ ack INTEGER NOT NULL, offered INTEGER NOT NULL DEFAULT 0, baseline INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(credential,space)
 );
-PRAGMA user_version = 1;
+CREATE TRIGGER position_baseline AFTER INSERT ON positions WHEN new.ack>0 BEGIN
+ UPDATE positions SET baseline=new.ack WHERE credential=new.credential AND space=new.space;
+END;
+PRAGMA user_version = 2;

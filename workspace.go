@@ -22,7 +22,7 @@ func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
 		return nil, err
 	}
 	spaces, err := query(tx, `SELECT s.id space_id,s.name,s.description,m.nickname,m.mode,
- (SELECT count(*) FROM events WHERE space=s.id AND id>p.ack) unread
+ (SELECT count(*) FROM records WHERE space=s.id AND kind='question' AND status='active' AND NOT resolved) unresolved
  FROM spaces s JOIN members m ON m.space=s.id JOIN positions p ON p.space=s.id
  WHERE p.credential=? AND m.project=? AND m.active AND s.private_project IS NULL AND (?=0 OR s.id=?)`, u.id, u.project, sid, sid)
 	if err != nil {
@@ -44,21 +44,83 @@ func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
 		"guide":  "https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#notifications",
 		"review": "/hooks",
 	}
-	if u.owner {
-		var unread int64
-		if err = tx.QueryRow(`SELECT count(*) FROM positions p JOIN spaces s ON p.space=s.id
- JOIN events e ON e.space=p.space AND e.id>p.ack WHERE p.credential=? AND s.private_project=?`, u.id, u.project).Scan(&unread); err != nil {
-			return nil, err
-		}
-		out["private_unread"] = unread
-	}
 	if sid > 0 {
 		out["members"], err = query(tx, `SELECT nickname FROM members WHERE space=? AND active ORDER BY nickname`, sid)
 	}
 	return out, err
 }
 
-func execute(tx *sql.Tx, u identity, name string, a data) (data, error) {
+// Scope the summary to the request. Keep numeric updates and inclusive mentions
+// for older clients. Private events never contribute to shared totals.
+func attachUpdates(tx *sql.Tx, u identity, sid int64, private bool, out data) error {
+	rows, err := tx.Query(visibleEvents+`
+ SELECT space,private,count(*),count(DISTINCT no),
+ sum(priority=0),sum(priority=1),sum(priority=2),sum(priority=3),
+ max(priority<3 OR (was_read AND display_action IN ('withdrawn','obsolete','superseded')))
+ FROM visible GROUP BY space`, u.id, 0, 0, false)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	spaces, workspace := out["spaces"].([]data)
+	bySpace := make(map[int64]data, len(spaces))
+	for _, space := range spaces {
+		space["unread"], space["unread_records"] = 0, 0
+		bySpace[space["space_id"].(int64)] = space
+	}
+	var total, privateUnread, unread, records, questions, mentions, replies, other, attention int
+	for rows.Next() {
+		var space int64
+		var secret, important bool
+		var n, distinct, q, m, r, o int
+		if err := rows.Scan(&space, &secret, &n, &distinct, &q, &m, &r, &o, &important); err != nil {
+			return err
+		}
+		if secret {
+			privateUnread = n
+		} else {
+			total += n
+			if item := bySpace[space]; item != nil {
+				item["unread"], item["unread_records"] = n, distinct
+			}
+			if sid != 0 && sid != space && important {
+				attention++
+			}
+		}
+		if private != secret || (sid != 0 && sid != space) {
+			continue
+		}
+		unread += n
+		records += distinct
+		questions += q
+		mentions += m
+		replies += r
+		other += o
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if workspace {
+		out["total_unread"] = total
+		if u.owner {
+			out["private_unread"] = privateUnread
+		}
+	}
+	summary := data{"unread": unread, "unread_records": records, "questions": questions, "mentions": mentions, "replies": replies, "other": other}
+	if private {
+		summary["scope"] = "private"
+	} else if sid != 0 {
+		summary["space_id"] = sid
+		out["other_spaces_attention"] = attention
+	} else {
+		summary["scope"] = "shared"
+	}
+	out["update_summary"] = summary
+	out["updates"], out["mentions"] = unread, questions+mentions
+	return nil
+}
+
+func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, error) {
 	sid := number(a, "space_id")
 	for _, v := range a {
 		if s, ok := v.(string); ok && sensitive.MatchString(s) {
@@ -187,7 +249,7 @@ func execute(tx *sql.Tx, u identity, name string, a data) (data, error) {
 		err := tx.QueryRow("INSERT INTO topics(space,name) VALUES(?,?) RETURNING id", sid, strings.TrimSpace(str(a, "name"))).Scan(&topic)
 		return data{"topic_id": topic}, err
 	case "get_updates", "ack_updates":
-		return updates(tx, u.id, sid, number(a, "position"))
+		return updates(tx, u.id, sid, number(a, "position"), pageSize)
 	case "get_research_context":
 		return researchContext(tx, sid, topic)
 	case "search", "list_topics", "read":
@@ -197,7 +259,7 @@ func execute(tx *sql.Tx, u identity, name string, a data) (data, error) {
 	}
 }
 
-func updates(tx *sql.Tx, credential, sid, pos int64) (data, error) {
+func updates(tx *sql.Tx, credential, sid, pos int64, pageSize int) (data, error) {
 	var ack, offered int64
 	if err := tx.QueryRow("SELECT ack,offered FROM positions WHERE credential=? AND space=?", credential, sid).Scan(&ack, &offered); err != nil {
 		return nil, err
@@ -211,14 +273,27 @@ func updates(tx *sql.Tx, credential, sid, pos int64) (data, error) {
 		}
 		return data{"ack": pos}, change(tx, "UPDATE positions SET ack=? WHERE credential=? AND space=?", pos, credential, sid)
 	}
-	rows, err := query(tx, `SELECT e.id position,'R'||r.no record_id,e.created,r.status,
- CASE WHEN r.status='deleted' THEN 'withdrawn' ELSE e.action END action,
- CASE WHEN r.status!='deleted' THEN e.target END target,
- CASE WHEN r.status!='deleted' THEN r.title END title
- FROM events e JOIN records r ON e.space=r.space AND e.no=r.no
- WHERE e.space=? AND e.id>? AND (?<=? OR e.id<=?) ORDER BY e.id LIMIT 10`, sid, ack, offered, ack, offered)
+	rows, err := query(tx, visibleEvents+`
+ SELECT e.id position,'R'||e.no record_id,e.created,e.status,e.display_action action,
+ CASE WHEN e.status!='deleted' THEN e.target END target,
+ CASE WHEN e.status!='deleted' THEN r.title END title,
+ CASE WHEN e.status='obsolete' THEN 'R'||e.replaced_by END superseded_by,
+ CASE WHEN e.status!='active' THEN e.was_read END previously_read
+ FROM visible e JOIN records r ON r.id=e.record
+ ORDER BY e.id LIMIT ?5`, credential, sid, 0, false, pageSize)
 	if err != nil {
 		return nil, err
+	}
+	// Repeat the outstanding page, but don't get stuck when all of it was withdrawn.
+	if offered > ack {
+		for i, row := range rows {
+			if row["position"].(int64) > offered {
+				if i > 0 {
+					rows = rows[:i]
+				}
+				break
+			}
+		}
 	}
 	out := data{"events": rows}
 	if len(rows) > 0 {

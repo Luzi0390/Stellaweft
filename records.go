@@ -46,7 +46,14 @@ func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) 
    resolved=coalesce(?,resolved),reason=? WHERE space=? AND no=?`, a["status"], a["verification"], a["resolved"], a["reason"], sid, no); err != nil {
 			return nil, err
 		}
-		return event(tx, sid, no, "status", "")
+		action := "status"
+		switch a["status"] {
+		case "deleted":
+			action = "withdrawn"
+		case "obsolete":
+			action = "obsolete"
+		}
+		return event(tx, u.id, sid, no, action, "")
 	}
 	target := str(a, "target")
 	if target != "" {
@@ -86,7 +93,7 @@ func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) 
 		if err != nil {
 			return nil, err
 		}
-		return event(tx, sid, no, "reply", target)
+		return event(tx, u.id, sid, no, "reply", target)
 	}
 	if tx.QueryRow("SELECT id FROM topics WHERE space=? AND id=? AND archived=0", sid, topic).Scan(&topic) != nil {
 		return nil, problem("topic_unavailable")
@@ -130,14 +137,17 @@ func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) 
 		if err != nil {
 			return nil, err
 		}
-		if _, err = event(tx, sid, prev, "superseded", ""); err != nil {
+		if _, err = event(tx, u.id, sid, prev, "superseded", ""); err != nil {
 			return nil, err
 		}
 	}
-	return event(tx, sid, no, kind, target)
+	return event(tx, u.id, sid, no, kind, target)
 }
 
-func event(tx *sql.Tx, sid, no int64, action, target string) (data, error) {
-	_, err := tx.Exec("INSERT INTO events(space,no,action,target) VALUES(?,?,?,?)", sid, no, action, target)
+func event(tx *sql.Tx, actor, sid, no int64, action, target string) (data, error) {
+	_, err := tx.Exec("INSERT INTO events(actor,space,no,action,target) VALUES(?,?,?,?,?)", actor, sid, no, action, target)
+	if err == nil && (action == "withdrawn" || action == "obsolete" || action == "superseded") {
+		_, err = tx.Exec(snapshotReaders + "id=last_insert_rowid()")
+	}
 	return data{"record_id": fmt.Sprintf("R%d", no)}, err
 }
