@@ -4,6 +4,7 @@
 !*.go
 *_test.go
 !schema.sql
+!VERSION
 !LICENSE
 !docker-entrypoint.sh
 !THIRD_PARTY_NOTICES

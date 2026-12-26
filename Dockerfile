@@ -2,7 +2,7 @@ FROM golang:1.27.1-bookworm AS builder
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY *.go schema.sql ./
+COPY *.go schema.sql VERSION ./
 RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/stellaweft .
 
 FROM alpine:3.25

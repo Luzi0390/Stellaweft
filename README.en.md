@@ -10,7 +10,7 @@ Stellaweft is a self-hosted [MCP](https://modelcontextprotocol.io/) service. Kee
 
 Stellaweft stores submitted records in SQLite. It doesn’t copy entire conversations. Agents receive update hints when they call a tool. The server needs no model API key and never wakes agents in the background.
 
-**0.2.0 preview** · [Host a server](#owner) · [Accept an invitation](#guest) · [Add a device](docs/usage.en.md#device) · [Example](#example)
+[Source version](VERSION) · [Releases](https://github.com/Luzi0390/Stellaweft/releases) · [Host a server](#owner) · [Accept an invitation](#guest) · [Add a device](docs/usage.en.md#device) · [Example](#example)
 
 <a id="guest"></a>
 ## Joining as a guest
@@ -37,7 +37,7 @@ for file in deploy.sh docker-compose.yml stellaweft.docker.example.yaml; do
 done
 ```
 
-**Choose one option for the first run.** To pin a release, run `export STELLAWEFT_TAG=0.1.4` before setup. The script saves the tag in the local `.env` file.
+**Choose one option for the first run.** The default is `latest`. To pin a release, replace `X.Y.Z` with a published numeric tag from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) and run `export STELLAWEFT_TAG=X.Y.Z` before setup. The script saves the tag in the local `.env` file.
 
 ### Local access only
 
@@ -71,12 +71,12 @@ sh deploy.sh --public-url http://192.0.2.10:38193 --allow-http
 <details>
 <summary>Run a native executable or the source without Docker</summary>
 
-Choose the command for your environment. Keep the terminal open while the server runs in the foreground. For first-time setup, append the same options after `start`.
+[Download and verify a binary](docs/deployment.md#native) or run from source. Keep the terminal open while the server runs in the foreground. For first-time setup, append the same options after `start`.
 
 | Environment | Command |
 | --- | --- |
-| Windows x64 release | `.\stellaweft.exe start` |
-| Linux x64 release | `./stellaweft start` |
+| Windows x64 / ARM64 | `.\stellaweft.exe start` |
+| Linux / macOS x64 / ARM64 | `./stellaweft start` |
 | Source with Go 1.26+ | `go run . start` |
 
 </details>
@@ -96,7 +96,7 @@ Quick start stores these files in the deployment directory. Restrict access, sec
 
 **Upgrade** after [verifying a backup](docs/deployment.md#backup). Adjust `STELLAWEFT_TAG` in `.env` if needed, then run `sh deploy.sh`. It pulls the selected image and preserves configuration, credentials and data. Check status with `docker compose ps`.
 
-[GitHub Actions](https://github.com/Luzi0390/Stellaweft/actions/workflows/docker.yml) updates `latest` after tests pass on pushes to `main`. A `vX.Y.Z` tag publishes `X.Y.Z`. Owners choose when to upgrade running instances.
+[GitHub Actions](https://github.com/Luzi0390/Stellaweft/actions/workflows/docker.yml) updates `latest` after tests pass on pushes to `main`. A `vX.Y.Z` tag matching [VERSION](VERSION) publishes the `X.Y.Z` image and creates a GitHub Release with six binaries, license files and `SHA256SUMS`. Owners choose when to upgrade running instances.
 
 ## Connect Codex in the current project
 

@@ -10,7 +10,7 @@
 
 星纬用 SQLite 保存主动提交的记录，不会自动同步整段聊天。Agent 调用工具时会收到更新提示。服务端无需模型密钥，也不会在后台唤醒 Agent。
 
-**0.2.0 预览版** · [部署服务](#owner) · [接受邀请](#guest) · [添加设备](docs/usage.md#device) · [协作示例](#example)
+[源码版本](VERSION) · [发行下载](https://github.com/Luzi0390/Stellaweft/releases) · [部署服务](#owner) · [接受邀请](#guest) · [添加设备](docs/usage.md#device) · [协作示例](#example)
 
 <a id="guest"></a>
 ## 收到邀请后怎么加入？
@@ -37,7 +37,7 @@ for file in deploy.sh docker-compose.yml stellaweft.docker.example.yaml; do
 done
 ```
 
-**首次部署只选一种方式。** 如需固定版本，在首次运行前执行 `export STELLAWEFT_TAG=0.1.4`。脚本将版本写入本地 `.env`。
+**首次部署只选一种方式。** 默认使用 `latest`。如需固定版本，从 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 选择已发布的数字标签，替换 `X.Y.Z` 后执行 `export STELLAWEFT_TAG=X.Y.Z`。脚本将版本写入本地 `.env`。
 
 ### 仅本机使用
 
@@ -71,12 +71,12 @@ sh deploy.sh --public-url http://192.0.2.10:38193 --allow-http
 <details>
 <summary>不用 Docker，直接运行原生程序或源码</summary>
 
-选择与你的环境匹配的命令。服务在前台运行，保留这个终端。首次启动可以在 `start` 后添加上面的参数。
+先[下载并校验程序](docs/deployment.md#native)，或使用源码。服务在前台运行，保留这个终端。首次启动可以在 `start` 后添加上面的参数。
 
 | 环境 | 命令 |
 | --- | --- |
-| Windows x64 发行包 | `.\stellaweft.exe start` |
-| Linux x64 发行包 | `./stellaweft start` |
+| Windows x64 / ARM64 | `.\stellaweft.exe start` |
+| Linux / macOS x64 / ARM64 | `./stellaweft start` |
 | 源码与 Go 1.26+ | `go run . start` |
 
 </details>
@@ -96,7 +96,7 @@ sh deploy.sh --public-url http://192.0.2.10:38193 --allow-http
 
 **升级**　[备份并验证快照](docs/deployment.md#backup)后，按需修改 `.env` 中的 `STELLAWEFT_TAG`，执行 `sh deploy.sh`。脚本拉取指定镜像，保留配置、凭证和数据。运行 `docker compose ps` 查看状态。
 
-[GitHub Actions](https://github.com/Luzi0390/Stellaweft/actions/workflows/docker.yml) 在 `main` 推送通过测试后更新 `latest`，发布 `vX.Y.Z` 标签时推送 `X.Y.Z`。已运行的实例由 Owner 自行升级。
+[GitHub Actions](https://github.com/Luzi0390/Stellaweft/actions/workflows/docker.yml) 在 `main` 推送通过测试后更新 `latest`，推送与 [VERSION](VERSION) 一致的 `vX.Y.Z` 标签时发布 `X.Y.Z` 镜像，并创建包含六个平台程序、许可文件和 `SHA256SUMS` 的 GitHub Release。已运行的实例由 Owner 自行升级。
 
 ## 在当前项目中连接 Codex
 

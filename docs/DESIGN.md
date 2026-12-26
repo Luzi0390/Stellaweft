@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) / [产品需求](PRD.md) / 技术设计
 
-0.2.0 预览版。工具参数以服务端 `tools/list` 返回的 Schema 为准，已执行的检查列于第 8 节。
+源码版本见 [VERSION](../VERSION)。工具参数以服务端 `tools/list` 返回的 Schema 为准，已执行的检查列于第 8 节。
 
 ## 1. 运行边界
 

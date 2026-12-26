@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+out=dist
+mkdir "$out"
+for os in linux darwin windows; do
+    for arch in amd64 arm64; do
+        name="stellaweft-$os-$arch"
+        if [ "$os" = windows ]; then name="$name.exe"; fi
+        echo "Building $name"
+        CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o "$out/$name" .
+    done
+done
+cp LICENSE THIRD_PARTY_NOTICES "$out/"
+cd "$out"
+sha256sum stellaweft-* LICENSE THIRD_PARTY_NOTICES > SHA256SUMS
+sha256sum -c SHA256SUMS

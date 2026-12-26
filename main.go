@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -18,6 +19,11 @@ import (
 
 	"gopkg.in/yaml.v3"
 )
+
+//go:embed VERSION
+var versionFile string
+
+var version = strings.TrimSpace(versionFile)
 
 const configFile = "stellaweft.yaml"
 const defaultConfig = `server:
@@ -234,11 +240,17 @@ func main() {
 }
 
 func run(args []string) error {
-	usage := errors.New("usage: stellaweft start [--project NAME] [--public-url URL] [--allow-http] | owner-code | bind [--url ORIGIN] [--token-file FILE|- | --device-code] [--allow-http] | codex-setup [--notifications] | notify | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
+	usage := errors.New("usage: stellaweft version | start [--project NAME] [--public-url URL] [--allow-http] | owner-code | bind [--url ORIGIN] [--token-file FILE|- | --device-code] [--allow-http] | codex-setup [--notifications] | notify | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
 	if len(args) == 0 {
 		return usage
 	}
 	switch args[0] {
+	case "version":
+		if len(args) != 1 {
+			return usage
+		}
+		fmt.Println(version)
+		return nil
 	case "bind":
 		return bindProject(args[1:])
 	case "notify":

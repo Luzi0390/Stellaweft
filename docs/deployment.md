@@ -109,9 +109,9 @@ Check the exit status. Copy the snapshot and local configuration to a separate p
 
 **3. 拉取镜像并升级 / Pull and upgrade**
 
-从源码构建版迁移时，先更新 `deploy.sh`、`docker-compose.yml` 和 `stellaweft.docker.example.yaml`。保留原有 `.env` 和本地数据。默认使用 `latest`，也可在 `.env` 中设置 `STELLAWEFT_TAG=0.1.4` 固定版本。终端中已导出的同名变量优先。
+从源码构建版迁移时，先更新 `deploy.sh`、`docker-compose.yml` 和 `stellaweft.docker.example.yaml`。保留原有 `.env` 和本地数据。默认使用 `latest`，如需固定版本，将 `.env` 中 `STELLAWEFT_TAG=X.Y.Z` 的 `X.Y.Z` 换成 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 上已发布的数字标签。终端中已导出的同名变量优先。
 
-When migrating from a source build, update `deploy.sh`, `docker-compose.yml` and `stellaweft.docker.example.yaml` first. Keep the existing `.env` and local data. To pin a release instead of following `latest`, set `STELLAWEFT_TAG=0.1.4` in `.env`. An exported shell variable takes precedence.
+When migrating from a source build, update `deploy.sh`, `docker-compose.yml` and `stellaweft.docker.example.yaml` first. Keep the existing `.env` and local data. To pin a release instead of following `latest`, replace `X.Y.Z` in `STELLAWEFT_TAG=X.Y.Z` in `.env` with a published numeric tag from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags). An exported shell variable takes precedence.
 
 ```sh
 sh deploy.sh
@@ -127,6 +127,10 @@ Run `docker compose down` and preserve the original database and sidecars. Copy 
 <a id="native"></a>
 ## 原生部署 · Native executable
 
+从 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) 下载同一版本的 `SHA256SUMS` 和对应的 `stellaweft-<系统>-<架构>`。系统为 `linux`、`darwin`（macOS）或 `windows`，架构为 `amd64` 或 `arm64`。Windows 文件带 `.exe` 后缀。用 `sha256sum`、macOS 的 `shasum -a 256` 或 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对对应文件名的摘要。确认一致后改名为 `stellaweft` 或 `stellaweft.exe`，Linux 和 macOS 另需运行 `chmod +x stellaweft`。用 `./stellaweft version` 核对版本。
+
+Download `SHA256SUMS` and the matching `stellaweft-<os>-<arch>` binary from the same [GitHub Release](https://github.com/Luzi0390/Stellaweft/releases). Choose `linux`, `darwin` (macOS) or `windows` and `amd64` or `arm64`. Windows binaries end in `.exe`. Compare the entry for the exact filename using `sha256sum`, `shasum -a 256` on macOS or `Get-FileHash -Algorithm SHA256` in PowerShell. Only after a match, rename it to `stellaweft` or `stellaweft.exe`. Run `chmod +x stellaweft` on Linux and macOS. Check with `./stellaweft version`.
+
 快速启动用 `./stellaweft start`（Windows 用 `.\stellaweft.exe start`），默认本机 HTTP 端口为 `38193`，前台运行。要改为长期运行，请用进程管理器在同一工作目录运行 `stellaweft serve`。
 
 Run `./stellaweft start` (Windows `.\stellaweft.exe start`) for a foreground server on loopback HTTP port `38193`. For persistent operation run `stellaweft serve` under a process manager in the same directory.
@@ -135,9 +139,9 @@ Run `./stellaweft start` (Windows `.\stellaweft.exe start`) for a foreground ser
 
 以下是需要自行配置原生 HTTPS 时的备选流程，快速启动后请跳过。 / Skip these manual HTTPS setup steps after quick start.
 
-使用独立工作目录。Windows 发行包内有 `stellaweft.exe`，可跳过构建。源码用户在仓库根目录用 Go 1.26+ 执行 `go build -o stellaweft .`，Windows 用 `go build -o stellaweft.exe .`。以下命令只用于新实例。
+使用独立工作目录。使用发行程序可跳过构建。源码用户在仓库根目录用 Go 1.26+ 执行 `go build -o stellaweft .`，Windows 用 `go build -o stellaweft.exe .`。以下命令只用于新实例。
 
-Use a separate working directory. The Windows package includes `stellaweft.exe`. To build from source, run `go build -o stellaweft .` or `go build -o stellaweft.exe .` at the repository root with Go 1.26+. Use these commands once per fresh instance.
+Use a separate working directory. Skip the build if using a release binary. To build from source, run `go build -o stellaweft .` or `go build -o stellaweft.exe .` at the repository root with Go 1.26+. Use these commands once per fresh instance.
 
 ```bash
 umask 077
