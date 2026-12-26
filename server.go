@@ -139,7 +139,7 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 			json.NewEncoder(w).Encode(summary)
 		case "/mcp":
 			var isAdmin, isOwner bool
-			if token == "" || db.QueryRow(`SELECT c.project IS NULL,coalesce(p.owner,0) FROM credentials c
+			if !validBindingToken(token) || db.QueryRow(`SELECT c.project IS NULL,coalesce(p.owner,0) FROM credentials c
  LEFT JOIN projects p ON p.id=c.project WHERE c.digest=? AND c.revoked=0`, digest(token)).Scan(&isAdmin, &isOwner) != nil {
 				w.Header().Set("WWW-Authenticate", "Bearer")
 				httpError(w, "unauthorized", 401)

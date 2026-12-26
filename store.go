@@ -148,6 +148,14 @@ func secret(prefix string) string {
 	return prefix + "_" + base64.RawURLEncoding.EncodeToString(b)
 }
 
+func validBindingToken(s string) bool {
+	if len(s) != 46 || !strings.HasPrefix(s, "sw_") {
+		return false
+	}
+	b, err := base64.RawURLEncoding.Strict().DecodeString(s[3:])
+	return err == nil && len(b) == 32
+}
+
 func digest(value string) []byte {
 	sum := sha256.Sum256([]byte(value))
 	return sum[:]
@@ -160,6 +168,9 @@ type identity struct {
 
 func authenticate(tx *sql.Tx, token string) (identity, error) {
 	var u identity
+	if !validBindingToken(token) {
+		return u, problem("unauthorized")
+	}
 	err := tx.QueryRow(`SELECT c.id,coalesce(c.project,0),coalesce(p.owner,0) FROM credentials c
  LEFT JOIN projects p ON p.id=c.project WHERE c.digest=? AND c.revoked=0`, digest(token)).Scan(&u.id, &u.project, &u.owner)
 	if err != nil {

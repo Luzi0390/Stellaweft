@@ -67,7 +67,7 @@ func TestDocumentationPairsAndAnchors(t *testing.T) {
 	// Preserve links from old invitations, clients and bookmarked guides.
 	pages := map[string]string{
 		"README": "guest owner example", "CHANGELOG": "", "CONTRIBUTING": "", "SECURITY": "",
-		"docs/usage":         "invite manual device another owner-device notifications binding collaboration",
+		"docs/usage":         "invite manual recovery device another owner-device notifications binding collaboration",
 		"docs/deployment":    "quickstart permissions https backup native administration troubleshooting",
 		"docs/configuration": "server compose client preferences",
 		"docs/notifications": "modes install hook updates troubleshooting",

@@ -58,13 +58,29 @@ sequenceDiagram
     O->>S: create_invite(space_id)
     S-->>O: 服务地址、限时一次性邀请
     O-->>G: 通过已有渠道发送邀请
-    G->>S: POST /v1/invitations/redeem
+    G->>S: GET /v1/capabilities
+    G->>G: 生成令牌，暂存凭证和绑定信息
+    G->>S: POST /v1/invitations/activate（含令牌摘要）
     S->>S: 事务内校验、建立成员身份、消费邀请码
-    S-->>G: 一次性交付设备凭证
+    S-->>G: project_id、credential_id、space_id
     G->>C: 本地配置服务地址与凭证引用
     C->>S: 初始化、发现工具、get_workspace_info
     S-->>C: 返回有效身份与空间权限
 ```
+
+客户端先读取 `GET /v1/capabilities`，响应示例为 `{"protocol":1,"features":["device_activation","invitation_activation"]}`。根据操作选择对应能力。服务地址须独立核实，禁止跟随重定向。`bind` 和 `join` 使用非回环 HTTP 时须用户知情同意并显式加 `--allow-http`。
+
+首次绑定从标准输入读取一次性码。客户端预生成令牌，将临时凭证和必要元数据写入受保护的 `.stellaweft/pending/binding.json`，不保存一次性码，不输出凭证。激活请求在下表旧接口的字段上增加 `token_digest`（令牌的 SHA-256 摘要，64 位十六进制）。服务端在消费一次性码的同一事务中激活凭证，返回 `project_id`、`credential_id`，邀请激活另返回 `space_id`。客户端验证后完成本地绑定。仅接受符合项目令牌格式的 Bearer，缺失凭证时不进行摘要认证。
+
+| 新客户端操作 | 接口 |
+| --- | --- |
+| `bind --invite` | `POST /v1/invitations/activate` |
+| `bind --device-code` | `POST /v1/devices/activate` |
+| `join --nickname 李四 [--url ORIGIN]` | 复用同一实例的项目 Bearer 调用 `POST /v1/invitations/redeem`。响应丢失时比对前后新增空间，仅供核实 |
+
+**中断恢复**　`bind --resume --url ORIGIN` 使用独立核实的地址先验证暂存凭证。超过 24 小时须加 `--confirm-stale` 重新确认，不自动删除。401 或结果不明时不自动重发，先向 Owner 核实是否曾成功或已撤销。确认未激活后显式执行 `bind --cancel --url ORIGIN`，在线核对为 401 后清理，再用仍有效的原码重新绑定。已激活须先撤销。无法核实时，用户明确授权加 `--local-only` 仅清本地，不能撤销远端权限。
+
+**兼容兑换**　保留以下无客户端手动流程。仅当能力接口返回 404 或明确缺少对应能力，且 Owner 确认旧服务、用户同意后，绑定命令才可显式加 `--legacy`。超时或 404 不触发自动降级。
 
 | 操作 | 请求 | 成功结果 |
 | --- | --- | --- |
@@ -74,7 +90,7 @@ sequenceDiagram
 
 用户在本地受信任的终端或客户端输入邀请码。Agent 可解释配置步骤，避免让长期凭证以工具结果、聊天、命令行参数、Shell 历史或 URL 的形式出现。以客户端支持的环境变量或凭证存储为准。兑换响应禁止缓存。已有项目请求携带无效凭证时，拒绝而不回退到新项目注册。
 
-邀请码只绑定一个空间，设备绑定码只对应原项目。邀请有效期 24 小时，设备码 10 分钟。校验、昵称唯一性检查、授权写入、初始化阅读位置与消费邀请码在同一事务完成。失败回滚。若提交成功但客户端没有收到凭证，拒绝再次兑换，由 Owner 核实身份、撤销遗失凭证后恢复。
+邀请码只绑定一个空间，设备绑定码只对应原项目。邀请有效期 24 小时，设备码 10 分钟。校验、昵称唯一性检查、授权写入、初始化阅读位置与消费邀请码在同一事务完成。失败回滚。旧接口若提交成功但客户端没有收到凭证，拒绝再次兑换，由 Owner 核实身份、撤销遗失凭证后恢复。
 
 这种方案针对支持自定义 Bearer 的客户端。它不等同于实现完整的 MCP OAuth 授权流程。只支持 OAuth 或无法保存自定义凭证的客户端须单独验证。服务端管理员控制运行环境，无法向 Guest 提供对管理员保密的远程存储。
 

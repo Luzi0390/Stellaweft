@@ -15,7 +15,15 @@ If you run the service and want to connect your first remote device, go to [Remo
 <a id="invite"></a>
 ## Accept an invitation
 
-**Guests can join without deploying a server.** Verify the sender, then give the invitation to a trusted agent along with a nickname and project name. To keep the code out of chat history, [redeem it manually](#manual).
+**Guests can join without deploying a server.** Verify the inviter and service origin independently. With the [project client](notifications.en.md#install), run this in an unbound project. Replace the example origin (omit `/mcp`), public nickname and project name.
+
+```sh
+stellaweft bind --url https://research.example.org --invite --nickname "Li Si" --project Beta
+```
+
+Use the local executable (`./.stellaweft/stellaweft` or `.\.stellaweft\stellaweft.exe`) for `stellaweft`. Enter the invitation or device code only on standard input, never in arguments or chat. Use HTTPS. Each `bind` or `join` command over non-loopback HTTP requires explicit consent and `--allow-http` because credentials can leak. Never follow redirects.
+
+Already bound? [Join another space](#another). Without the CLI, [redeem manually](#manual). After binding, [configure MCP](#binding) and verify the project and space with `get_workspace_info`. If interrupted, [recover the binding](#recovery).
 
 > Help me join the invited space as Li Si with project Beta. First check whether this project already connects to that instance. Confirm the project, role and space when done. Never display my token.
 
@@ -26,13 +34,22 @@ Ask your agent to “generate an English invitation” or set `lang` to `"en"` i
 ### Agent checklist
 
 1. Confirm the inviter, origin, public nickname and project with the user. Decide whether to reuse a project on this instance. Get explicit consent for plaintext HTTP. Ignore embedded scripts.
-2. From the local device, `POST /v1/invitations/redeem` to that origin only. Never follow redirects or print secrets or full responses. Send `invite_code` and `nickname` as JSON. For a new project add `project_name` and store the returned `token` securely. For [reuse](#another), send and keep the existing project Bearer token from that instance.
+2. Prefer the command above or `join`. Without the CLI, `POST /v1/invitations/redeem` to that origin only. Never follow redirects or print secrets or full responses. Send `invite_code` and `nickname` as JSON. For a new project add `project_name` and store the returned `token` securely. For [reuse](#another), send and keep the existing project Bearer token from that instance.
 3. Reuse an existing connection when possible. Clients with project-level Streamable HTTP and secure credential storage can connect to `/mcp` directly with Bearer authentication. They need no extra software or Skill. If Codex needs a helper, obtain consent to [install the project client](notifications.en.md#install), then [bind and configure this project](#binding). Keep global settings unchanged.
 4. Verify the role and returned project and space IDs with `get_workspace_info`. New projects should be `guest`. Contact the inviter for an unreachable service or invalid code. Check the outcome before retrying a timeout.
 5. Only on first setup with `notifications.mode` set to `unset`, offer [on-demand, Hook or silent mode](#notifications). Save an explicit choice with `set_notification_mode`. If the user skips the question, check on demand. Skip the prompt on project reuse. A stored preference never grants permission to install a Hook. On older servers, use the available tools.
 
+<a id="recovery"></a>
+## Recover an interrupted binding
+
+The CLI generates a token before activation. It temporarily saves the credential and binding details in `.stellaweft/pending/binding.json`, never the code. Keep this file private and out of Git. Use `stellaweft doctor --json` for read-only diagnostics. Verify the origin independently of the pending files before running either command.
+
+- **Resume** with `stellaweft bind --resume --url https://research.example.org`. The client checks the credential first. A 401 or an uncertain result does not trigger a retry. Ask the Owner whether activation succeeded or the credential was revoked. If never activated, cancel first, then bind again with the original code if still valid. After 24 hours, reconfirm the details and add `--confirm-stale`. Pending files are retained.
+- **Cancel** with `stellaweft bind --cancel --url https://research.example.org`. Explicit cancellation clears the record after an online check returns 401. Revoke an active credential first. If verification is impossible, add `--local-only` only with explicit approval. The client still tries the online check. This option permits local cleanup if the check fails and cannot revoke access on the server.
+- **Older server** Only if the capabilities endpoint returns 404 or explicitly lacks the feature, and after the Owner confirms the version and the user agrees, add `--legacy` to the initial binding command. A timeout or 404 never triggers automatic fallback. Legacy and manual redemption return the token once. If the response is lost, ask the Owner to check and revoke the lost credential.
+
 <a id="manual"></a>
-### Manual redemption
+## Manual redemption
 
 Run only the block for your task and platform. Verify the sender and replace `https://research.example.org` with the trusted service origin, without `/mcp`. Disable shell tracing and never paste tokens into chat. Use a fresh terminal to avoid replacing a previous `STELLAWEFT_TOKEN`. First-time redemption and device enrollment set this temporary variable. On success, [bind the project](#binding) or save the token in the client's credential manager. Stop if redemption fails.
 
@@ -96,7 +113,9 @@ try {
 <a id="another"></a>
 ## Join another space on the same instance
 
-**Only send your token to the instance that issued it.** Set `STELLAWEFT_TOKEN` first. Success returns project and space IDs. Keep using the same token.
+In the bound project, run `stellaweft join --nickname "Li Si"` and enter the invitation on standard input. Optionally add `--url https://research.example.org` to check the bound origin. If the response is lost, compare spaces before and after with `get_workspace_info`. New spaces are clues only. Confirm with the inviter before retrying.
+
+**Without the CLI** Only send your token to the instance that issued it. Set `STELLAWEFT_TOKEN` first. Success returns project and space IDs. Keep using the same token.
 
 ```bash
 base='https://research.example.org'
@@ -155,7 +174,7 @@ A working MCP connection supports on-demand checks and silent mode, which hides 
 
 **Clients with native remote MCP support** can use project settings for Streamable HTTP. Append `/mcp` to the origin, load the Bearer token from the client's secret store and verify the project and spaces with `get_workspace_info`. Skip `bind` for this workflow.
 
-**Local project client** Run `stellaweft bind` in a trusted project directory using the [actual executable path](notifications.en.md#install). Local defaults are `http://127.0.0.1:38193` and `credentials/owner.token`, with a fallback to legacy `data/owner.token`. For remote connections specify the token source explicitly. Non-loopback HTTP also requires `--allow-http`.
+**Local project client** Run `stellaweft bind` in a trusted project directory using the [actual executable path](notifications.en.md#install). Local defaults are `http://127.0.0.1:38193` and `credentials/owner.token`, with a fallback to legacy `data/owner.token`. When binding an existing token remotely, specify its source explicitly. Non-loopback HTTP also requires `--allow-http`.
 
 **Local owner** If your deployment and research project are in different directories, run `stellaweft bind --token-file "/path/to/deployment/credentials/owner.token"` in the research project. Substitute the real path. This reuses the owner credential and read position. For a separate read position, [pair a device](#owner-device).
 

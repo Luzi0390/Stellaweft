@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -25,10 +24,6 @@ type pendingBinding struct {
 	Method  string    `json:"method"`
 	Created time.Time `json:"created_at"`
 	Token   string    `json:"token"`
-}
-
-func validBindingToken(s string) bool {
-	return strings.HasPrefix(s, "sw_") && len(s) == 46 && !strings.ContainsAny(s, "\x00\r\n \t")
 }
 
 func readPending() (pendingBinding, error) {

@@ -180,6 +180,12 @@ func bindProject(args []string) error {
 	if activate {
 		result, err := activateBinding(client, &p, fields, *legacy)
 		if err != nil {
+			if *legacy {
+				return fmt.Errorf("%w; if the legacy outcome is uncertain, check with the Owner before retrying", err)
+			}
+			if _, e := os.Lstat(pendingFile); e == nil {
+				return fmt.Errorf("%w; verify the original address and use bind --resume --url ORIGIN before retrying", err)
+			}
 			return err
 		}
 		var code string

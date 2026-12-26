@@ -6,6 +6,7 @@ These guides follow `main`. For older servers, start with the guide linked in yo
 
 | Goal | Guides |
 | --- | --- |
+| Interrupted binding | [Resume or cancel](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#recovery) |
 | Accept an invitation | [Join a space](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#invite) · [Reuse a project](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#another) |
 | Host a server | [Docker Compose](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.en.md#quickstart) · [Native setup](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.en.md#native) · [HTTPS proxy](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.en.md#https) |
 | Connect a project or device | [Local binding](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#binding) · [Remote owner](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#owner-device) · [Add a device](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#device) |

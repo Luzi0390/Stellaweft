@@ -240,6 +240,24 @@ func TestActivation(t *testing.T) {
 	}
 }
 
+func TestActivationRequiresValidBearer(t *testing.T) {
+	f := setup(t)
+	tx, err := f.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for _, invalid := range []string{"", "not-a-token", "sw_" + strings.Repeat("!", 43)} {
+		// Credential records can now contain client-submitted digests.
+		if _, err := registerCredential(tx, 1, digest(invalid)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := authenticate(tx, invalid); err == nil {
+			t.Fatal("accepted invalid bearer format")
+		}
+	}
+}
+
 func TestConcurrentActivation(t *testing.T) {
 	f := setup(t)
 	code := f.ok(f.owner, "create_device_code", data{})["device_code"]

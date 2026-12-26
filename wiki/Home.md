@@ -6,6 +6,7 @@
 
 | 我想做什么 | 从这里开始 |
 | --- | --- |
+| 绑定中断 | [恢复或取消绑定](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#recovery) |
 | 收到邀请 | [首次加入](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#invite) · [复用项目加入另一空间](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#another) |
 | 自己部署 | [Docker Compose](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.md#quickstart) · [原生部署](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.md#native) · [HTTPS 代理](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.md#https) |
 | 连接项目或换设备 | [本机绑定](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#binding) · [远程 Owner](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#owner-device) · [添加设备](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#device) |

@@ -196,6 +196,47 @@ func TestBindingCancel(t *testing.T) {
 	}
 }
 
+func TestGuestVerificationInterrupted(t *testing.T) {
+	f := setup(t)
+	t.Chdir(t.TempDir())
+	sid := f.space()
+	invite := f.invite(sid)
+	backend := handler(f.db, []string{"127.0.0.1"}, f.url, defaultUpdatesPageSize)
+	var activations, checks atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/invitations/activate":
+			activations.Add(1)
+		case "/mcp":
+			if checks.Add(1) == 1 {
+				w.WriteHeader(http.StatusGatewayTimeout)
+				return
+			}
+		}
+		backend.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	err := runBinding(t, invite, "--invite", "--url", srv.URL, "--project", "Beta", "--nickname", "李四")
+	if err == nil || !strings.Contains(err.Error(), "--resume") {
+		t.Fatal("missing recovery guidance")
+	}
+	p, err := readPending()
+	if err != nil || p.Method != "invitation" {
+		t.Fatal("missing pending Guest credential")
+	}
+	if err = runBinding(t, "", "--resume", "--url", srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	_, token, _, err := projectBinding(".stellaweft")
+	if err != nil || token != p.Token || activations.Load() != 1 || checks.Load() != 2 {
+		t.Fatal("lost or replayed Guest activation")
+	}
+	info := f.ok(token, "get_workspace_info", data{})
+	if str(info, "role") != "guest" || !joinedSpaceIDs(info)[sid] {
+		t.Fatal("wrong restored Guest project")
+	}
+}
+
 func TestDoctorBindingStates(t *testing.T) {
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); w.WriteHeader(401) }))

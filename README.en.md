@@ -21,7 +21,7 @@ The service stores submitted research and collaboration data. It never collects 
 <a id="guest"></a>
 ## Join with an invitation
 
-You need no server of your own. Verify the inviter and server address, then give the invitation to a trusted agent. To keep the code out of chat, [redeem it locally](docs/usage.en.md#invite).
+You need no server of your own. Verify the inviter and server address, then ask a trusted agent to follow the [setup guide](docs/usage.en.md#invite). With the project client, use `bind --invite` for a new project or `join` for an existing one. Enter the code locally to keep it out of chat. [Recover an interrupted binding](docs/usage.en.md#recovery).
 
 > Help me join as Li Si with the project name Beta. Check if I can reuse my current project first. Confirm my role and space after connecting. Keep the token out of chat.
 
