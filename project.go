@@ -24,16 +24,22 @@ import (
 // Only bind explicitly supplied credentials to a remote origin.
 func bindProject(args []string) error {
 	opts := flag.NewFlagSet("bind", flag.ContinueOnError)
+	opts.SetOutput(io.Discard)
 	const local = "http://127.0.0.1:38193"
-	origin := opts.String("url", local, "trusted service root URL without /mcp")
+	origin := opts.String("url", "", "trusted service root URL without /mcp")
 	file := opts.String("token-file", "", "project device token file or - for stdin")
-	device := opts.Bool("device-code", false, "redeem a single-use device code read from stdin")
+	device := opts.Bool("device-code", false, "read device code from stdin")
+	resume := opts.Bool("resume", false, "resume the pending binding")
+	stale := opts.Bool("confirm-stale", false, "confirm a pending binding older than 24 hours")
 	allowHTTP := opts.Bool("allow-http", false, "accept plaintext HTTP outside loopback")
-	if err := opts.Parse(args); err != nil {
-		return err
+	if opts.Parse(args) != nil || opts.NArg() != 0 || *device && *file != "" || *resume && (*device || *file != "") || *stale && !*resume {
+		return errors.New("invalid bind arguments; supply credentials only via file or stdin")
 	}
-	if opts.NArg() != 0 {
-		return errors.New("use --token-file instead of passing a token as an argument")
+	if *origin == "" {
+		if *resume {
+			return errors.New("confirm the original server using --url ORIGIN")
+		}
+		*origin = local
 	}
 	u, err := parseOrigin(*origin)
 	if err != nil {
@@ -42,31 +48,40 @@ func bindProject(args []string) error {
 	if u.Scheme == "http" && u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" && u.Hostname() != "::1" && !*allowHTTP {
 		return errors.New("remote HTTP exposes credentials; use HTTPS or explicitly pass --allow-http")
 	}
-	// A project-local release can be installed before the first binding.
-	if dir, err := os.Lstat(".stellaweft"); err == nil {
-		if !dir.IsDir() || dir.Mode()&os.ModeSymlink != 0 {
-			return errors.New(".stellaweft must be a local directory")
-		}
-		files, err := os.ReadDir(".stellaweft")
+	base := strings.TrimSuffix(*origin, "/")
+	client := &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if *resume {
+		p, err := readPending()
 		if err != nil {
 			return err
 		}
-		client := "stellaweft"
-		if runtime.GOOS == "windows" {
-			client += ".exe"
+		if p.Origin != base {
+			return errors.New("--url must match the original pending server")
 		}
-		if len(files) != 1 || files[0].Name() != client || !files[0].Type().IsRegular() {
-			return errors.New("existing .stellaweft directory; refusing to overwrite project binding")
+		if time.Since(p.Created) >= 24*time.Hour && !*stale {
+			return errors.New("pending for at least 24 hours; verify the original project and server before passing --confirm-stale")
 		}
-	} else if !os.IsNotExist(err) {
+		if err = ignoreLocal("/.stellaweft/"); err != nil {
+			return err
+		}
+		info, code := verifyWorkspace(client, base, p.Token)
+		if code != "" {
+			return clientError("pending credential not verified; check activation or revocation before retrying", code)
+		}
+		return finishBinding(p, info)
+	}
+	if err = checkBindingDir(); err != nil {
 		return err
 	}
-	base := strings.TrimSuffix(*origin, "/")
 	if *device {
-		if *file != "" {
-			return errors.New("choose either --device-code or --token-file")
-		}
 		*file = "-"
+		supported, err := activationSupport(client, base, "device")
+		if err != nil {
+			return err
+		}
+		if !supported {
+			return clientError("cannot confirm activation support; check proxy and server with Owner", "unsupported_feature")
+		}
 	}
 	if *file == "" {
 		if base != local {
@@ -92,65 +107,83 @@ func bindProject(args []string) error {
 	if err != nil && err != io.EOF {
 		return err
 	}
-	token := strings.TrimSpace(line)
-	client := http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	value := strings.TrimSpace(line)
+	p := pendingBinding{Format: "stellaweft-binding-v1", Origin: base, Created: time.Now().UTC(), Method: "token", Token: value}
+	var info data
 	if *device {
-		if !strings.HasPrefix(token, "dev_") || len(token) != 47 {
-			return errors.New("expected a device code, not an invitation or a token")
+		if !strings.HasPrefix(value, "dev_") || len(value) != 47 {
+			return errors.New("expected a device code on stdin")
 		}
-		if err := ignoreLocal("/.stellaweft/"); err != nil {
-			return err
+		p.Method = "device"
+		p.Token = secret("sw")
+	} else {
+		if !validBindingToken(value) {
+			return errors.New("invalid project token format")
 		}
-		payload, _ := json.Marshal(map[string]string{"device_code": token})
-		resp, err := client.Post(base+"/v1/devices/redeem", "application/json", strings.NewReader(string(payload)))
-		if err != nil {
-			return clientError("device redemption", networkCode(err))
-		}
-		defer resp.Body.Close()
-		var result struct{ Token string }
-		if resp.StatusCode != http.StatusOK {
-			return clientError("device redemption", responseCode(resp))
-		}
-		if json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result) != nil {
-			return clientError("device redemption", "invalid_response")
-		}
-		token = result.Token
-	}
-	if !strings.HasPrefix(token, "sw_") || len(token) != 46 {
-		return errors.New("invalid project token format")
-	}
-	info, code := verifyWorkspace(&client, base, token)
-	if code != "" {
-		return clientError("project verification", code)
-	}
-	role := str(info, "role")
-	if !*device {
-		if err := ignoreLocal("/.stellaweft/"); err != nil {
-			return err
+		var code string
+		info, code = verifyWorkspace(client, base, value)
+		if code != "" {
+			return clientError("project verification", code)
 		}
 	}
-	if err := localDir(".stellaweft"); err != nil {
+	if err = ignoreLocal("/.stellaweft/"); err != nil {
 		return err
 	}
-	config, err := yaml.Marshal(map[string]any{
-		"server_url": base, "role": role, "notification_limit": defaultNoticeLimit,
-		"notification_failure_threshold": defaultFailureThreshold, "notification_failure_cooldown": defaultFailureCooldown.String(),
-	})
+	if err = localDir(".stellaweft"); err != nil {
+		return err
+	}
+	if err = stageBinding(p); err != nil {
+		return err
+	}
+	if *device {
+		result, err := activateBinding(client, p, map[string]string{"device_code": value})
+		if err != nil {
+			return err
+		}
+		var code string
+		info, code = verifyWorkspace(client, base, p.Token)
+		if code != "" {
+			return clientError("activation pending; use bind --resume --url ORIGIN", code)
+		}
+		if number(info, "project_id") != number(result, "project_id") || number(info, "credential_id") != number(result, "credential_id") {
+			return clientError("activation identity mismatch", "invalid_response")
+		}
+	}
+	return finishBinding(p, info)
+}
+
+func checkBindingDir() error {
+	dir, err := os.Lstat(".stellaweft")
+	if os.IsNotExist(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	if err := writeNew(".stellaweft/config.yaml", string(config)); err != nil {
+	if !dir.IsDir() || dir.Mode()&os.ModeSymlink != 0 {
+		return errors.New(".stellaweft must be a local directory")
+	}
+	files, err := os.ReadDir(".stellaweft")
+	if err != nil {
 		return err
 	}
-	if err := writeNew(".stellaweft/"+role+".token", token+"\n"); err != nil {
-		return err
+	client := "stellaweft"
+	if runtime.GOOS == "windows" {
+		client += ".exe"
 	}
-	fmt.Printf("Bound project %d (%s) in .stellaweft/\n", number(info, "project_id"), role)
+	for _, file := range files {
+		if file.Name() == "pending" {
+			return errors.New("pending binding; use bind --resume --url ORIGIN")
+		}
+		if file.Name() != client || !file.Type().IsRegular() {
+			return errors.New("existing .stellaweft files; refusing to overwrite project binding")
+		}
+	}
 	return nil
 }
 
 func verifyWorkspace(client *http.Client, base, token string) (data, string) {
-	// Verify the actual role before persisting anything. Never follow redirects.
+	// Verify the role before committing the project binding.
 	req, err := http.NewRequest(http.MethodPost, base+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_workspace_info","arguments":{}}}`))
 	if err != nil {
 		return nil, "invalid_response"
@@ -204,7 +237,7 @@ func ignoreLocal(rule string) error {
 		files := []string{path}
 		if path == ".stellaweft/" {
 			files = []string{
-				path + "config.yaml", path + "owner.token", path + "guest.token",
+				path + "pending/binding.json", path + "config.yaml", path + "owner.token", path + "guest.token",
 				path + "stellaweft", path + "stellaweft.exe",
 				path + "stellaweft-headers", path + "stellaweft-headers.exe",
 				path + "stellaweft-notify", path + "stellaweft-notify.exe",
