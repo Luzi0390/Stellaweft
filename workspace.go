@@ -36,6 +36,12 @@ func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
 		role = "owner"
 	}
 	out := data{"role": role, "project_id": u.project, "project_name": name, "credential_id": u.id, "spaces": spaces, "private": u.owner, "can_invite": u.owner}
+	out["notification_hook"] = data{
+		"client": "Codex", "event": "UserPromptSubmit", "cooldown_seconds": 300,
+		"optional": true, "local_status": "unknown", "requires_user_consent": true,
+		"setup":  "stellaweft codex-setup --notifications",
+		"review": "/hooks",
+	}
 	if u.owner {
 		var unread int64
 		if err = tx.QueryRow(`SELECT count(*) FROM positions p JOIN spaces s ON p.space=s.id

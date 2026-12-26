@@ -168,7 +168,7 @@ func ignoreLocal(rule string) error {
 	if inGit {
 		files := []string{path}
 		if path == ".stellaweft/" {
-			files = []string{path + "config.yaml", path + "owner.token", path + "guest.token", path + "stellaweft-headers", path + "stellaweft-headers.exe"}
+			files = []string{path + "config.yaml", path + "owner.token", path + "guest.token", path + "stellaweft-headers", path + "stellaweft-headers.exe", path + "stellaweft-notify", path + "stellaweft-notify.exe"}
 		}
 		for _, file := range files {
 			if exec.Command("git", "check-ignore", "-q", "--", file).Run() != nil {
@@ -267,7 +267,7 @@ func codexHeaders(dir string) error {
 	return json.NewEncoder(os.Stdout).Encode(map[string]string{"Authorization": "Bearer " + token})
 }
 
-func setupCodex() error {
+func setupCodex(notify bool) error {
 	base, _, err := projectBinding(".stellaweft")
 	if err != nil {
 		return err
@@ -275,17 +275,20 @@ func setupCodex() error {
 	if err := localDir(".codex"); err != nil {
 		return err
 	}
-	const path = ".codex/config.toml"
+	path, program := ".codex/config.toml", "stellaweft-headers"
+	if notify {
+		path, program = ".codex/hooks.json", "stellaweft-notify"
+	}
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
-		return errors.New("existing .codex/config.toml; refusing to overwrite")
+		return fmt.Errorf("existing %s; refusing to overwrite", path)
 	}
 	if err := ignoreLocal("/.stellaweft/"); err != nil {
 		return err
 	}
-	if err := ignoreLocal("/.codex/config.toml"); err != nil {
+	if err := ignoreLocal("/" + path); err != nil {
 		return err
 	}
-	helper, err := filepath.Abs(".stellaweft/stellaweft-headers")
+	helper, err := filepath.Abs(filepath.Join(".stellaweft", program))
 	if err != nil {
 		return err
 	}
@@ -313,14 +316,27 @@ func setupCodex() error {
 		os.Remove(helper)
 		return err
 	}
-	if runtime.GOOS != "windows" {
-		helper = "'" + helper + "'"
+	command := "'" + helper + "'"
+	if runtime.GOOS == "windows" {
+		command = helper
 	}
-	config := fmt.Sprintf("[mcp_servers.stellaweft_project]\nurl = %q\nhttp_headers_helper = %q\n", base+"/mcp", helper)
+	config := fmt.Sprintf("[mcp_servers.stellaweft_project]\nurl = %q\nhttp_headers_helper = %q\n", base+"/mcp", command)
+	if notify {
+		if runtime.GOOS == "windows" {
+			command = "& '" + helper + "'"
+		}
+		hook := data{"type": "command", "command": command, "timeout": 3}
+		raw, _ := json.MarshalIndent(data{"hooks": data{"UserPromptSubmit": []data{{"hooks": []data{hook}}}}}, "", "  ")
+		config = string(raw) + "\n"
+	}
 	if err := writeNew(path, config); err != nil {
 		os.Remove(helper)
 		return err
 	}
-	fmt.Println("Reopen this trusted project in Codex and verify get_workspace_info.")
+	if notify {
+		fmt.Println("Review and trust the project's UserPromptSubmit hook in Codex (/hooks) to enable reminders.")
+	} else {
+		fmt.Println("Reopen this trusted project in Codex and verify get_workspace_info. Optional reminders: stellaweft codex-setup --notifications")
+	}
 	return nil
 }

@@ -216,11 +216,17 @@ func setupOwner(args []string, compose bool) error {
 }
 
 func main() {
-	if exe, err := os.Executable(); err == nil && strings.TrimSuffix(filepath.Base(exe), ".exe") == "stellaweft-headers" {
-		if err := codexHeaders(filepath.Dir(exe)); err != nil {
-			log.Fatal(err)
+	if exe, err := os.Executable(); err == nil {
+		switch strings.TrimSuffix(filepath.Base(exe), ".exe") {
+		case "stellaweft-notify":
+			checkNotifications(filepath.Dir(exe), os.Stdout)
+			return
+		case "stellaweft-headers":
+			if err := codexHeaders(filepath.Dir(exe)); err != nil {
+				log.Fatal(err)
+			}
+			return
 		}
-		return
 	}
 	if err := run(os.Args[1:]); err != nil {
 		log.Fatal(err)
@@ -228,18 +234,27 @@ func main() {
 }
 
 func run(args []string) error {
-	usage := errors.New("usage: stellaweft start [--project NAME] [--public-url URL] [--allow-http] | owner-code | bind [--url ORIGIN] [--token-file FILE|- | --device-code] [--allow-http] | codex-setup | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
+	usage := errors.New("usage: stellaweft start [--project NAME] [--public-url URL] [--allow-http] | owner-code | bind [--url ORIGIN] [--token-file FILE|- | --device-code] [--allow-http] | codex-setup [--notifications] | notify | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
 	if len(args) == 0 {
 		return usage
 	}
 	switch args[0] {
 	case "bind":
 		return bindProject(args[1:])
-	case "codex-setup":
+	case "notify":
 		if len(args) != 1 {
 			return usage
 		}
-		return setupCodex()
+		checkNotifications(".stellaweft", os.Stdout)
+		return nil
+	case "codex-setup":
+		if len(args) == 2 && args[1] == "--notifications" {
+			return setupCodex(true)
+		}
+		if len(args) != 1 {
+			return usage
+		}
+		return setupCodex(false)
 	case "codex":
 		if len(args) != 1 {
 			return usage

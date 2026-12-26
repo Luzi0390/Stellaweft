@@ -313,6 +313,148 @@ func TestResearchFlow(t *testing.T) {
 	}
 }
 
+func TestNotificationHook(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	g := f.guest(sid)
+	for _, token := range []string{f.owner, g} {
+		info := f.ok(token, "get_workspace_info", data{})
+		hint, ok := info["notification_hook"].(map[string]any)
+		if !ok || hint["optional"] != true || hint["requires_user_consent"] != true ||
+			hint["local_status"] != "unknown" || hint["setup"] != "stellaweft codex-setup --notifications" ||
+			hint["review"] != "/hooks" || hint["event"] != "UserPromptSubmit" || number(hint, "cooldown_seconds") != 300 {
+			t.Fatal("missing optional notification guidance")
+		}
+	}
+	if f.ok(f.admin, "get_workspace_info", data{})["notification_hook"] != nil {
+		t.Fatal("admin should not be offered project reminders")
+	}
+	d := f.second(g)
+	topic := f.ok(g, "create_topic", data{"space_id": sid, "name": "Topic"})["topic_id"]
+	t.Chdir(t.TempDir())
+	if err := writeNew("input.token", g); err != nil {
+		t.Fatal(err)
+	}
+	if err := bindProject([]string{"--url", f.url, "--token-file", "input.token"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"codex-setup", "--notifications"}); err != nil {
+		t.Fatal(err)
+	}
+	hooks, err := os.ReadFile(".codex/hooks.json")
+	if err != nil || !json.Valid(hooks) || !bytes.Contains(hooks, []byte("UserPromptSubmit")) || bytes.Contains(hooks, []byte(g)) || setupCodex(true) == nil {
+		t.Fatal("unsafe hook setup")
+	}
+	check := func() string {
+		var buf bytes.Buffer
+		checkNotifications(".stellaweft", &buf)
+		return buf.String()
+	}
+	expire := func() {
+		files, _ := filepath.Glob(".stellaweft/notice-*")
+		if len(files) != 1 {
+			t.Fatal(files)
+		}
+		past := time.Now().Add(-6 * time.Minute)
+		if err := os.Chtimes(files[0], past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := data{"space_id": sid, "topic_id": topic, "type": "note", "title": "hidden-title", "content": "hidden-body", "confirmed": true}
+	f.ok(g, "publish_research", a)
+	reply := data{"space_id": sid, "record_id": "R1", "content": "hidden-reply", "confirmed": true}
+	f.ok(g, "reply", reply)
+	if check() != "" {
+		t.Fatal("self notification")
+	}
+	f.ok(f.owner, "reply", reply)
+	f.ok(g, "reply", reply)
+	f.ok(f.owner, "publish_research", a)
+	f.ok(f.owner, "ask_question", data{"space_id": sid, "topic_id": topic, "title": "hidden-question", "content": "hidden-content", "target": "Bob", "confirmed": true})
+	reply["target"] = "Bob"
+	f.ok(f.owner, "reply", reply)
+	if check() != "" {
+		t.Fatal("cooldown")
+	}
+	expire()
+	msg := check()
+	for _, want := range []string{"4 条新动态", "定向 2", "回复 1", "其他 1", "R1", "R3", "提及你", "定向提问"} {
+		if !strings.Contains(msg, want) {
+			t.Fatal(msg)
+		}
+	}
+	if strings.Contains(msg, "hidden") || strings.Contains(msg, g) {
+		t.Fatal("leaked content")
+	}
+	expire()
+	if check() != "" {
+		t.Fatal("duplicate")
+	}
+	var ack, offered int64
+	if err := f.db.QueryRow("SELECT ack,offered FROM positions JOIN credentials ON credentials.id=credential WHERE space=? AND digest=?", sid, digest(g)).Scan(&ack, &offered); err != nil || ack != 0 || offered != 0 {
+		t.Fatal("notification advanced a read cursor", err)
+	}
+	page := f.ok(g, "get_updates", data{"space_id": sid})
+	if len(page["events"].([]any)) != 7 {
+		t.Fatal("notifications changed unread state")
+	}
+	f.ok(g, "ack_updates", data{"space_id": sid, "position": page["position"]})
+	f.ok(f.owner, "reply", reply)
+	expire()
+	if !strings.Contains(check(), "1 条新动态") {
+		t.Fatal("missing new batch")
+	}
+	f.ok(f.owner, "publish_research", a)
+	f.ok(f.owner, "update_record_status", data{"space_id": sid, "record_id": "R4", "status": "deleted", "reason": "withdraw"})
+	expire()
+	if check() != "" {
+		t.Fatal("withdrawn content notified")
+	}
+	if err := os.WriteFile(".stellaweft/guest.token", []byte(d), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(check(), "5 条新动态") {
+		t.Fatal("device cursor isolation")
+	}
+	f.ok(g, "leave_space", data{"space_id": sid})
+	f.ok(f.owner, "publish_research", a)
+	req, _ := http.NewRequest("GET", f.url+"/v1/notifications/summary", nil)
+	for _, token := range []string{g, f.admin, "invalid"} {
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n notifications
+		if token == g {
+			if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&n) != nil || n.Unread != 0 {
+				t.Fatal("former member")
+			}
+		} else if resp.StatusCode != 401 {
+			t.Fatal("expected unauthorized")
+		}
+		resp.Body.Close()
+	}
+	redirect := httptest.NewServer(http.RedirectHandler(f.url+"/v1/notifications/summary", 307))
+	defer redirect.Close()
+	if err := os.WriteFile(".stellaweft/config.yaml", []byte("server_url: "+redirect.URL+"\nrole: guest\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(".stellaweft/guest.token", []byte(f.owner), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if check() != "" {
+		t.Fatal("followed redirect")
+	}
+	redirect.Close()
+	if err := os.WriteFile(".stellaweft/guest.token", []byte(d), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if check() != "" {
+		t.Fatal("offline hook should be silent")
+	}
+}
+
 func TestIndependentUpdates(t *testing.T) {
 	f := setup(t)
 	sid := f.space()
