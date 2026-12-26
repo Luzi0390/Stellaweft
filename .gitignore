@@ -44,6 +44,7 @@
 *.test.exe
 *.out
 /PLAN.md
+/AGENTS.md
 .idea/
 .vscode/
 .DS_Store
