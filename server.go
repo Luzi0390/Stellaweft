@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -51,13 +53,17 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		token := bearer(r.Header)
 		switch r.URL.Path {
-		case "/v1/health":
+		case "/v1/health", "/v1/capabilities":
 			if r.Method != http.MethodGet {
 				w.Header().Set("Allow", "GET")
 				httpError(w, "method_not_allowed", 405)
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
+			if r.URL.Path == "/v1/capabilities" {
+				io.WriteString(w, `{"protocol":1,"features":["device_activation","invitation_activation"]}`)
+				return
+			}
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			defer cancel()
 			var exists bool
@@ -147,18 +153,30 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 			default:
 				guest.ServeHTTP(w, r)
 			}
-		case "/v1/invitations/redeem", "/v1/devices/redeem":
-			if r.Method != "POST" {
+		case "/v1/invitations/redeem", "/v1/devices/redeem", "/v1/invitations/activate", "/v1/devices/activate":
+			activate := strings.HasSuffix(r.URL.Path, "/activate")
+			if r.Method != http.MethodPost {
+				if activate {
+					w.Header().Set("Allow", "POST")
+				}
 				httpError(w, "method_not_allowed", 405)
 				return
 			}
-			if len(r.Header.Values("Authorization")) > 0 && token == "" {
+			device := strings.HasPrefix(r.URL.Path, "/v1/devices/")
+			if len(r.Header.Values("Authorization")) > 0 && (activate || token == "") {
 				httpError(w, "unauthorized", 401)
 				return
 			}
 			a := map[string]string{}
 			dec := json.NewDecoder(r.Body)
-			if dec.Decode(&a) != nil || dec.Decode(new(any)) != io.EOF {
+			var tokenDigest []byte
+			if activate {
+				tokenDigest = decodeActivation(dec, device, a)
+				if tokenDigest == nil || r.URL.RawQuery != "" {
+					httpError(w, "invalid_request", 400)
+					return
+				}
+			} else if dec.Decode(&a) != nil || dec.Decode(new(any)) != io.EOF {
 				httpError(w, "invalid_request", 400)
 				return
 			}
@@ -168,7 +186,7 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 				return
 			}
 			defer tx.Rollback()
-			out, e := redeem(tx, r.URL.Path == "/v1/devices/redeem", a, token)
+			out, e := redeem(tx, device, a, token, tokenDigest)
 			if e != nil {
 				httpError(w, message(e), 400)
 				return
@@ -183,6 +201,39 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 			http.NotFound(w, r)
 		}
 	})
+}
+
+func decodeActivation(dec *json.Decoder, device bool, a map[string]string) []byte {
+	fields := []string{"device_code", "token_digest"}
+	if !device {
+		fields = []string{"invite_code", "project_name", "nickname", "token_digest"}
+	}
+	if start, err := dec.Token(); err != nil || start != json.Delim('{') {
+		return nil
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		name, ok := key.(string)
+		if err != nil || !ok || !slices.Contains(fields, name) || a[name] != "" {
+			return nil
+		}
+		var value string
+		if dec.Decode(&value) != nil || value == "" {
+			return nil
+		}
+		a[name] = value
+	}
+	if end, err := dec.Token(); err != nil || end != json.Delim('}') || dec.Decode(new(any)) != io.EOF {
+		return nil
+	}
+	if len(a) != len(fields) || len(a["token_digest"]) != 2*sha256.Size {
+		return nil
+	}
+	b, err := hex.DecodeString(a["token_digest"])
+	if err != nil {
+		return nil
+	}
+	return b
 }
 
 // Published builds pin guides to the release tag or the image's source commit.

@@ -163,6 +163,98 @@ func (f *fixture) second(token string) string {
 	return str(f.exchange("", devicePath, data{"device_code": a["device_code"]}), "token")
 }
 
+func TestActivation(t *testing.T) {
+	f := setup(t)
+	h := handler(f.db, []string{"127.0.0.1"}, "", defaultUpdatesPageSize)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/v1/capabilities", nil))
+	if w.Code != 200 || w.Body.String() != `{"protocol":1,"features":["device_activation","invitation_activation"]}` {
+		t.Fatal("unexpected capabilities")
+	}
+	if status, _ := f.post("", "/v1/capabilities", data{}); status != 405 {
+		t.Fatal("capabilities must be GET only")
+	}
+
+	const invite = "/v1/invitations/activate"
+	sid := f.space()
+	guest := secret("sw")
+	args := data{"invite_code": f.invite(sid), "nickname": "Bob", "project_name": "Beta", "token_digest": fmt.Sprintf("%x", digest(f.owner))}
+	if status, _ := f.post(f.owner, invite, args); status != 401 {
+		t.Fatal("activation accepted bearer")
+	}
+	if status, body := f.post("", invite, args); status != 400 || strings.TrimSpace(body) != "already_exists" {
+		t.Fatal("digest conflict")
+	}
+	var count int
+	if err := f.db.QueryRow("SELECT count(*) FROM projects WHERE name='Beta'").Scan(&count); err != nil || count != 0 {
+		t.Fatal("failed activation left a project")
+	}
+	args["token_digest"] = fmt.Sprintf("%x", digest(guest))
+	out := f.exchange("", invite, args)
+	info := f.ok(guest, "get_workspace_info", data{})
+	if len(out) != 3 || number(out, "space_id") != sid || out["credential_id"] != info["credential_id"] || out["project_id"] != info["project_id"] || info["role"] != "guest" {
+		t.Fatal("invalid guest activation")
+	}
+	f.denied(guest, "create_invite", data{"space_id": sid})
+	if status, body := f.post("", invite, args); status != 400 || strings.TrimSpace(body) != "invalid_code" {
+		t.Fatal("invitation replay")
+	}
+
+	const device = "/v1/devices/activate"
+	token := secret("sw")
+	code := f.ok(guest, "create_device_code", data{})["device_code"]
+	hash := fmt.Sprintf("%x", digest(token))
+	duplicate := fmt.Sprintf(`{"device_code":%q,"token_digest":%q,"token_digest":%q}`, code, hash, hash)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("POST", "http://127.0.0.1"+device, strings.NewReader(duplicate)))
+	if w.Code != 400 || w.Header().Get("Stellaweft-Error") != "invalid_request" {
+		t.Fatal("duplicate digest field")
+	}
+	for _, invalid := range []data{
+		{"device_code": code},
+		{"device_code": code, "token_digest": hash[:62]},
+		{"device_code": code, "token_digest": strings.Repeat("z", 64)},
+		{"device_code": code, "token_digest": hash, "token": token},
+		{"invite_code": code, "token_digest": hash},
+	} {
+		if status, body := f.post("", device, invalid); status != 400 || strings.TrimSpace(body) != "invalid_request" {
+			t.Fatal("invalid device activation request")
+		}
+	}
+	args = data{"device_code": code, "token_digest": hash}
+	if status, _ := f.post(guest, device, args); status != 401 {
+		t.Fatal("device activation accepted bearer")
+	}
+	out = f.exchange("", device, args)
+	second := f.ok(token, "get_workspace_info", data{})
+	if len(out) != 2 || out["credential_id"] != second["credential_id"] || out["project_id"] != info["project_id"] || second["role"] != "guest" {
+		t.Fatal("invalid device activation")
+	}
+	if err := f.db.QueryRow("SELECT count(*) FROM positions WHERE space=? AND credential IN (?,?)", sid, info["credential_id"], second["credential_id"]).Scan(&count); err != nil || count != 2 {
+		t.Fatal("missing initial positions")
+	}
+	f.ok(f.admin, "revoke_device", data{"credential_id": out["credential_id"]})
+	args["device_code"] = f.ok(guest, "create_device_code", data{})["device_code"]
+	if status, body := f.post("", device, args); status != 400 || strings.TrimSpace(body) != "already_exists" {
+		t.Fatal("revoked digest reuse")
+	}
+}
+
+func TestConcurrentActivation(t *testing.T) {
+	f := setup(t)
+	code := f.ok(f.owner, "create_device_code", data{})["device_code"]
+	results := make(chan int, 2)
+	for range 2 {
+		go func() {
+			status, _ := f.post("", "/v1/devices/activate", data{"device_code": code, "token_digest": fmt.Sprintf("%x", digest(secret("sw")))})
+			results <- status
+		}()
+	}
+	if a, b := <-results, <-results; !((a == 200 && b == 400) || (a == 400 && b == 200)) {
+		t.Fatal(a, b)
+	}
+}
+
 func TestInvitation(t *testing.T) {
 	f := setup(t)
 	sid := number(f.ok(f.owner, "create_space", data{"name": "联合研究", "nickname": "Alice", "description": "仅限成员阅读"}), "space_id")

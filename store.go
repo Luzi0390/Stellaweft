@@ -170,15 +170,20 @@ func authenticate(tx *sql.Tx, token string) (identity, error) {
 
 func issue(tx *sql.Tx, project any) (string, error) {
 	token := secret("sw")
+	_, err := registerCredential(tx, project, digest(token))
+	return token, err
+}
+
+func registerCredential(tx *sql.Tx, project any, tokenDigest []byte) (int64, error) {
 	var id int64
-	err := tx.QueryRow("INSERT INTO credentials(project,digest) VALUES (?,?) RETURNING id", project, digest(token)).Scan(&id)
+	err := tx.QueryRow("INSERT INTO credentials(project,digest) VALUES (?,?) RETURNING id", project, tokenDigest).Scan(&id)
 	if err != nil {
-		return "", err
+		return 0, err
 	}
 	_, err = tx.Exec(`INSERT INTO positions(credential,space,ack)
  SELECT ?,m.space,coalesce((SELECT max(id) FROM events WHERE space=m.space),0)
  FROM members m WHERE m.project=? AND m.active=1`, id, project)
-	return token, err
+	return id, err
 }
 
 func createProject(tx *sql.Tx, name string, owner bool) (int64, error) {
@@ -248,7 +253,7 @@ func makeCode(tx *sql.Tx, u identity, sid int64) (data, error) {
 	return data{key: code, "expires_unix": expires}, err
 }
 
-func redeem(tx *sql.Tx, device bool, a map[string]string, bearer string) (data, error) {
+func redeem(tx *sql.Tx, device bool, a map[string]string, bearer string, tokenDigest []byte) (data, error) {
 	code := a["invite_code"]
 	if device {
 		code = a["device_code"]
@@ -287,7 +292,13 @@ func redeem(tx *sql.Tx, device bool, a map[string]string, bearer string) (data, 
 	if !device {
 		out["space_id"] = sid
 	}
-	if device || bearer == "" {
+	if tokenDigest != nil {
+		id, err := registerCredential(tx, pid, tokenDigest)
+		if err != nil {
+			return nil, err
+		}
+		out["credential_id"] = id
+	} else if device || bearer == "" {
 		token, err := issue(tx, pid)
 		if err != nil {
 			return nil, err
