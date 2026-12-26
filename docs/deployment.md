@@ -192,6 +192,19 @@ Run `stellaweft doctor` or `stellaweft doctor --json` from the trusted project r
 
 The anonymous health endpoint checks database reads. Host and Origin restrictions still apply. Compose probes the loopback address inside the container every 30 seconds. Adjust the probe for custom internal TLS, ports or host restrictions. A healthy result does not verify the public proxy, credentials or write access.
 
+### Hook 失败提醒 · Hook failure alerts
+
+在当前项目的 `.stellaweft/config.yaml` 中可调整以下默认值。已有配置缺少这些字段时自动使用默认值。
+
+```yaml
+notification_failure_threshold: 3
+notification_failure_cooldown: 24h
+```
+
+阈值为正整数，冷却时间为正时长，例如 `30m` 或 `24h`。无效值回退到默认值。自动检查连续失败达到阈值后提醒一次，同一段故障中首次 HTTP 401 立即提醒。有效响应或服务端静默响应（204）会清零失败计数。关闭本地提醒后不会发起检查。检查仍由用户提交提示触发，不会启动后台轮询。旧版辅助程序需要更新才支持这些设置。
+
+Only automatic Hook requests count. The first HTTP 401 in a failure streak alerts immediately. Other failures alert after three consecutive checks by default. The repeat interval defaults to 24 hours. A valid response or HTTP 204 clears the streak. Use a positive integer and a positive duration. Missing or invalid settings use defaults. Older helpers require an update.
+
 | 现象 / Symptom | 检查 / Check |
 | --- | --- |
 | 检测到已有配置或部分数据 / Existing or partial installation | 先核对已有配置、数据库和凭证。不要删除或覆盖现有数据。在独立空目录首次部署，或按原配置恢复 / Inspect the configuration, database and credentials. Preserve existing state and use a fresh directory or resume the original deployment |

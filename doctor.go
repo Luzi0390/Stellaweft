@@ -102,6 +102,25 @@ func doctor(output io.Writer, asJSON bool) error {
 				add("notification_endpoint", "ok", "", "")
 			}
 		}
+		// Report the last automatic attempt separately from this live probe.
+		if root, err := os.OpenRoot(".stellaweft"); err == nil {
+			raw, err := root.ReadFile(noticeKey(base, token))
+			root.Close()
+			if err == nil {
+				var state struct {
+					Failures int    `json:"failures"`
+					Code     string `json:"failure_code"`
+				}
+				var legacy int64
+				if json.Unmarshal(raw, &state) == nil {
+					if state.Failures > 0 && suggestions[state.Code] != "" {
+						add("hook_failures", "warning", state.Code, fmt.Sprintf("%d consecutive failures", state.Failures))
+					}
+				} else if json.Unmarshal(raw, &legacy) != nil {
+					add("hook_cursor", "warning", "config_invalid", "")
+				}
+			}
+		}
 		local, err := localHookStatus("status")
 		switch {
 		case err != nil:

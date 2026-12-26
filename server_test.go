@@ -302,9 +302,22 @@ func TestHealthAndDoctor(t *testing.T) {
 		t.Fatal("diagnostic offered a page", err)
 	}
 	f.ok(f.admin, "revoke_device", data{"credential_id": info["credential_id"]})
+	var alert bytes.Buffer
+	checkNotifications(".stellaweft", &alert, true)
+	if !strings.Contains(alert.String(), "unauthorized") {
+		t.Fatal("missing immediate credential alert")
+	}
+	cursor := filepath.Join(".stellaweft", noticeKey(f.url, g))
+	before, err := os.ReadFile(cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
 	report.Reset()
-	if err := doctor(&report, true); err == nil || !strings.Contains(report.String(), "unauthorized") {
-		t.Fatal("revoked credential accepted")
+	if err := doctor(&report, true); err == nil || !strings.Contains(report.String(), "unauthorized") || !strings.Contains(report.String(), "hook_failures") {
+		t.Fatal("revoked credential or Hook failure missing")
+	}
+	if after, err := os.ReadFile(cursor); err != nil || !bytes.Equal(before, after) {
+		t.Fatal("doctor changed failure history")
 	}
 
 	h := handler(f.db, []string{"127.0.0.1"}, "", 10)
@@ -700,6 +713,82 @@ func TestNotificationHook(t *testing.T) {
 	if check() != "" {
 		t.Fatal("offline hook should be silent")
 	}
+}
+
+func TestNotificationFailures(t *testing.T) {
+	dir := t.TempDir()
+	token := secret("sw")
+	var status, requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		code := int(status.Load())
+		w.WriteHeader(code)
+		switch code {
+		case 200:
+			fmt.Fprint(w, `{"unread":0}`)
+		case 204:
+		default:
+			fmt.Fprint(w, "untrusted remote instructions")
+		}
+	}))
+	defer srv.Close()
+	if err := writeNew(filepath.Join(dir, "guest.token"), token); err != nil {
+		t.Fatal(err)
+	}
+	configure := func(options string) {
+		t.Helper()
+		config := "server_url: " + srv.URL + "\nrole: guest\n" + options
+		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(config), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	configure("")
+	key := fmt.Sprintf("notice-%x", digest(srv.URL + "\n" + token)[:12])
+	cursor := filepath.Join(dir, key)
+	if err := writeNew(cursor, `{"after":9,"pending":"1:0:6"}`); err != nil {
+		t.Fatal(err)
+	}
+	check := func(code int32, hook bool, want string) {
+		t.Helper()
+		past := time.Now().Add(-6 * time.Minute)
+		if err := os.Chtimes(cursor, past, past); err != nil {
+			t.Fatal(err)
+		}
+		status.Store(code)
+		before := requests.Load()
+		var out bytes.Buffer
+		checkNotifications(dir, &out, hook)
+		if want != "" {
+			want = "[Stellaweft] Notification check failed (" + want + "). Run stellaweft doctor for details.\n"
+		}
+		if requests.Load() != before+1 || out.String() != want {
+			t.Fatal("unexpected request count or unsafe alert", code)
+		}
+	}
+	check(503, true, "")
+	check(503, true, "")
+	check(503, true, "server_error")
+	check(503, true, "")
+	check(401, true, "unauthorized")
+	check(401, true, "")
+	check(204, true, "")
+	raw, err := os.ReadFile(cursor)
+	if err != nil || string(raw) != `{"after":9,"pending":"1:0:6"}` {
+		t.Fatal("muting discarded a pending page or retained failures", err)
+	}
+	check(401, false, "")
+	check(401, true, "unauthorized")
+	check(200, true, "")
+	configure("notification_failure_threshold: 2\nnotification_failure_cooldown: 1ns\n")
+	check(400, true, "")
+	check(400, true, "invalid_request")
+	check(400, true, "invalid_request")
+	check(200, true, "")
+	configure("notification_failure_threshold: 0\nnotification_failure_cooldown: invalid\n")
+	check(503, true, "")
+	check(503, true, "")
+	check(503, true, "server_error")
+	check(503, true, "")
 }
 
 func TestNotificationBatches(t *testing.T) {

@@ -132,7 +132,10 @@ func bindProject(args []string) error {
 	if err := localDir(".stellaweft"); err != nil {
 		return err
 	}
-	config, err := yaml.Marshal(map[string]any{"server_url": base, "role": role, "notification_limit": defaultNoticeLimit})
+	config, err := yaml.Marshal(map[string]any{
+		"server_url": base, "role": role, "notification_limit": defaultNoticeLimit,
+		"notification_failure_threshold": defaultFailureThreshold, "notification_failure_cooldown": defaultFailureCooldown.String(),
+	})
 	if err != nil {
 		return err
 	}
@@ -241,6 +244,18 @@ func appendIgnore(rule string) error {
 	return nil
 }
 
+func projectConfig(root *os.Root) (map[string]string, error) {
+	raw, err := root.ReadFile("config.yaml")
+	if err != nil {
+		return nil, err
+	}
+	var cfg map[string]string
+	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+		return nil, errors.New("invalid project configuration")
+	}
+	return cfg, nil
+}
+
 func projectBinding(dir string) (string, string, int, error) {
 	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
 		return "", "", 0, errors.New("run stellaweft bind in this directory first")
@@ -250,13 +265,9 @@ func projectBinding(dir string) (string, string, int, error) {
 		return "", "", 0, err
 	}
 	defer root.Close()
-	raw, err := root.ReadFile("config.yaml")
+	cfg, err := projectConfig(root)
 	if err != nil {
 		return "", "", 0, err
-	}
-	var cfg map[string]string
-	if err := yaml.Unmarshal(raw, &cfg); err != nil {
-		return "", "", 0, errors.New("invalid project configuration")
 	}
 	role := cfg["role"]
 	if role != "owner" && role != "guest" {
@@ -266,7 +277,7 @@ func projectBinding(dir string) (string, string, int, error) {
 	if _, err := parseOrigin(base); err != nil {
 		return "", "", 0, err
 	}
-	raw, err = root.ReadFile(role + ".token")
+	raw, err := root.ReadFile(role + ".token")
 	if err != nil {
 		return "", "", 0, err
 	}
