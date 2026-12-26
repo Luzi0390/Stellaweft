@@ -4,6 +4,8 @@ CREATE TABLE projects (
 CREATE TABLE credentials (
  id INTEGER PRIMARY KEY, project INTEGER REFERENCES projects,
  digest BLOB NOT NULL UNIQUE, revoked INTEGER NOT NULL DEFAULT 0,
+ notification_mode TEXT NOT NULL DEFAULT 'unset' CHECK(notification_mode IN ('unset','on_demand','hook','silent')),
+ last_hook_check TEXT,
  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE spaces (
@@ -62,4 +64,4 @@ CREATE TABLE positions (
 CREATE TRIGGER position_baseline AFTER INSERT ON positions WHEN new.ack>0 BEGIN
  UPDATE positions SET baseline=new.ack WHERE credential=new.credential AND space=new.space;
 END;
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;

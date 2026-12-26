@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -315,6 +316,80 @@ func TestResearchFlow(t *testing.T) {
 	}
 }
 
+func TestNotificationPreferences(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	g := f.guest(sid)
+	device := f.second(g)
+	// v2 already has credential-specific read positions.
+	if _, err := f.db.Exec(`ALTER TABLE credentials DROP COLUMN notification_mode;
+ ALTER TABLE credentials DROP COLUMN last_hook_check; PRAGMA user_version=2;`); err != nil {
+		t.Fatal(err)
+	}
+	if err := upgradeStore(f.db); err != nil {
+		t.Fatal(err)
+	}
+	prefs := func(token string) data {
+		return f.ok(token, "get_workspace_info", data{})["notifications"].(data)
+	}
+	set := func(mode string) {
+		out := f.ok(g, "set_notification_mode", data{"mode": mode})
+		if out["mode"] != mode || prefs(g)["mode"] != mode {
+			t.Fatal(out)
+		}
+	}
+	if prefs(g)["mode"] != "unset" || prefs(g)["last_hook_check"] != nil {
+		t.Fatal("migration")
+	}
+	f.denied(f.admin, "set_notification_mode", data{"mode": "hook"})
+	f.denied(g, "set_notification_mode", data{"mode": "auto"})
+	f.denied(g, "set_notification_mode", data{"mode": "silent", "credential_id": 1})
+	f.denied(g, "set_publish_mode", data{"space_id": sid, "mode": "hook"})
+	scope := data{"space_id": sid}
+	topic := f.ok(g, "create_topic", data{"space_id": sid, "name": "preferences"})["topic_id"]
+	f.ok(f.owner, "ask_question", data{"space_id": sid, "topic_id": topic, "title": "question", "content": "test", "target": "Bob", "confirmed": true})
+	check := func(source, suffix string, code int) {
+		req := httptest.NewRequest("GET", "http://127.0.0.1/v1/notifications/summary"+suffix, nil)
+		req.Header.Set("Authorization", "Bearer "+g)
+		req.Header.Set("X-Stellaweft-Client", source)
+		w := httptest.NewRecorder()
+		handler(f.db, []string{"127.0.0.1"}, "", defaultUpdatesPageSize).ServeHTTP(w, req)
+		if w.Code != code || (code == 204 && w.Body.Len() != 0) {
+			t.Fatal(w.Code)
+		}
+	}
+	set("hook")
+	check("", "", 200)
+	check("codex-hook", "?pending=bad", 400)
+	if prefs(g)["last_hook_check"] != nil {
+		t.Fatal("recorded an untagged or invalid check")
+	}
+	check("codex-hook", "", 200)
+	if _, err := time.Parse(time.RFC3339, str(prefs(g), "last_hook_check")); err != nil {
+		t.Fatal(err)
+	}
+	set("silent")
+	check("codex-hook", "", 204)
+	for _, tool := range []string{"list_topics", "get_workspace_info"} {
+		out := f.ok(g, tool, scope)
+		for _, key := range []string{"update_summary", "updates", "mentions", "total_unread", "other_spaces_attention"} {
+			if _, ok := out[key]; ok {
+				t.Fatal("silent mode included", key)
+			}
+		}
+	}
+	if len(f.ok(g, "get_updates", scope)["events"].([]any)) != 1 {
+		t.Fatal("silent mode lost unread events")
+	}
+	set("on_demand")
+	check("", "", 204)
+	if number(f.ok(g, "list_topics", scope), "updates") != 1 || prefs(device)["mode"] != "unset" || prefs(device)["last_hook_check"] != nil {
+		t.Fatal("device isolation or read progress")
+	}
+	set("hook")
+	check("codex-hook", "", 200)
+}
+
 func TestNotificationHook(t *testing.T) {
 	f := setup(t)
 	sid := f.space()
@@ -340,6 +415,9 @@ func TestNotificationHook(t *testing.T) {
 	if err := bindProject([]string{"--url", f.url, "--token-file", "input.token"}); err != nil {
 		t.Fatal(err)
 	}
+	if run([]string{"notifications", "enable"}) == nil {
+		t.Fatal("enabled missing Hook")
+	}
 	if err := run([]string{"codex-setup", "--notifications"}); err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +427,7 @@ func TestNotificationHook(t *testing.T) {
 	}
 	check := func() string {
 		var buf bytes.Buffer
-		checkNotifications(".stellaweft", &buf)
+		checkNotifications(".stellaweft", &buf, true)
 		return buf.String()
 	}
 	expire := func() {
@@ -362,12 +440,41 @@ func TestNotificationHook(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	var status bytes.Buffer
+	if err := localNotifications("status", &status); err != nil {
+		t.Fatal(err)
+	}
+	var state data
+	if json.Unmarshal(status.Bytes(), &state) != nil || state["hook_configured"] != true || state["helper_matches_client"] != true || state["trust"] != "unknown" || strings.Contains(status.String(), g) {
+		t.Fatal("unsafe local status")
+	}
+	if err := run([]string{"notifications", "disable"}); err != nil {
+		t.Fatal(err)
+	}
+	if check() != "" {
+		t.Fatal("disabled Hook output")
+	}
+	if files, _ := filepath.Glob(".stellaweft/notice-*"); len(files) != 0 {
+		t.Fatal("disabled Hook wrote cursor")
+	}
+	if err := run([]string{"notifications", "enable"}); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := os.ReadFile(".codex/hooks.json"); err != nil || !bytes.Equal(after, hooks) {
+		t.Fatal("changed Hook configuration")
+	}
+	if _, _, limit, err := projectBinding(".stellaweft"); err != nil || limit != defaultNoticeLimit {
+		t.Fatal("lost binding or limit")
+	}
 	a := data{"space_id": sid, "topic_id": topic, "type": "note", "title": "hidden-title", "content": "hidden-body", "confirmed": true}
 	f.ok(g, "publish_research", a)
 	reply := data{"space_id": sid, "record_id": "R1", "content": "hidden-reply", "confirmed": true}
 	f.ok(g, "reply", reply)
 	if check() != "" {
 		t.Fatal("self notification")
+	}
+	if info := f.ok(g, "get_workspace_info", data{})["notifications"].(data); info["mode"] != "unset" || info["last_hook_check"] == nil {
+		t.Fatal("local setting changed remote mode or missing Hook header")
 	}
 	f.ok(f.owner, "reply", reply)
 	f.ok(g, "reply", reply)
@@ -447,7 +554,11 @@ func TestNotificationHook(t *testing.T) {
 		}
 		resp.Body.Close()
 	}
-	redirect := httptest.NewServer(http.RedirectHandler(f.url+"/v1/notifications/summary", 307))
+	var requests atomic.Int32
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.Redirect(w, r, f.url+"/v1/notifications/summary", 307)
+	}))
 	defer redirect.Close()
 	if err := os.WriteFile(".stellaweft/config.yaml", []byte("server_url: "+redirect.URL+"\nrole: guest\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -455,10 +566,30 @@ func TestNotificationHook(t *testing.T) {
 	if err := os.WriteFile(".stellaweft/guest.token", []byte(f.owner), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if check() != "" {
-		t.Fatal("followed redirect")
+	if err := run([]string{"notifications", "disable"}); err != nil {
+		t.Fatal(err)
+	}
+	if check() != "" || requests.Load() != 0 {
+		t.Fatal("disabled helper made a request")
+	}
+	if err := run([]string{"notifications", "enable"}); err != nil {
+		t.Fatal(err)
+	}
+	if check() != "" || requests.Load() != 1 {
+		t.Fatal("re-enabled helper missed check or followed redirect")
 	}
 	redirect.Close()
+	helper := ".stellaweft/stellaweft-notify"
+	if runtime.GOOS == "windows" {
+		helper += ".exe"
+	}
+	if err := os.WriteFile(helper, []byte("older client"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	status.Reset()
+	if err := localNotifications("status", &status); err != nil || json.Unmarshal(status.Bytes(), &state) != nil || state["helper_matches_client"] != false || state["warning"] == nil {
+		t.Fatal("missing helper mismatch warning", err)
+	}
 	if err := os.WriteFile(".stellaweft/guest.token", []byte(d), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -496,7 +627,7 @@ func TestNotificationBatches(t *testing.T) {
 			}
 		}
 		var buf bytes.Buffer
-		checkNotifications(dir, &buf)
+		checkNotifications(dir, &buf, true)
 		return buf.String()
 	}
 	question := data{"space_id": sid, "topic_id": topic, "title": "Q", "content": "test", "target": "Bob", "confirmed": true}
@@ -606,7 +737,9 @@ func TestUpdatesAcrossUpgrade(t *testing.T) {
 	f.ok(f.owner, "reply", reply)
 	f.ok(g, "reply", reply)
 	// Recreate a v1 database containing replies from both projects.
-	if _, err := f.db.Exec(`DROP TRIGGER position_baseline; DROP INDEX events_record; ALTER TABLE events DROP COLUMN actor; ALTER TABLE events DROP COLUMN prior_readers;
+	if _, err := f.db.Exec(`ALTER TABLE credentials DROP COLUMN notification_mode;
+ ALTER TABLE credentials DROP COLUMN last_hook_check;
+ DROP TRIGGER position_baseline; DROP INDEX events_record; ALTER TABLE events DROP COLUMN actor; ALTER TABLE events DROP COLUMN prior_readers;
  ALTER TABLE positions DROP COLUMN baseline; PRAGMA user_version=1;`); err != nil {
 		t.Fatal(err)
 	}
@@ -671,7 +804,7 @@ func TestStatusUpdates(t *testing.T) {
 		t.Fatal(err)
 	}
 	var msg bytes.Buffer
-	checkNotifications(dir, &msg)
+	checkNotifications(dir, &msg, true)
 	if !strings.Contains(msg.String(), "R2 superseded by R3 (previously read)") || strings.Contains(msg.String(), "old") {
 		t.Fatal(msg.String())
 	}

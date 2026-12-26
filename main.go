@@ -233,7 +233,7 @@ func main() {
 	if exe, err := os.Executable(); err == nil {
 		switch strings.TrimSuffix(filepath.Base(exe), ".exe") {
 		case "stellaweft-notify":
-			checkNotifications(filepath.Dir(exe), os.Stdout)
+			checkNotifications(filepath.Dir(exe), os.Stdout, true)
 			return
 		case "stellaweft-headers":
 			if err := codexHeaders(filepath.Dir(exe)); err != nil {
@@ -248,7 +248,7 @@ func main() {
 }
 
 func run(args []string) error {
-	usage := errors.New("usage: stellaweft version | start [--project NAME] [--public-url URL] [--allow-http] | owner-code | bind [--url ORIGIN] [--token-file FILE|- | --device-code] [--allow-http] | codex-setup [--notifications] | notify | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
+	usage := errors.New("usage: stellaweft version | start [--project NAME] [--public-url URL] [--allow-http] | owner-code | bind [--url ORIGIN] [--token-file FILE|- | --device-code] [--allow-http] | codex-setup [--notifications] | notifications enable|disable|status | notify | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -261,11 +261,16 @@ func run(args []string) error {
 		return nil
 	case "bind":
 		return bindProject(args[1:])
+	case "notifications":
+		if len(args) != 2 || (args[1] != "enable" && args[1] != "disable" && args[1] != "status") {
+			return usage
+		}
+		return localNotifications(args[1], os.Stdout)
 	case "notify":
 		if len(args) != 1 {
 			return usage
 		}
-		checkNotifications(".stellaweft", os.Stdout)
+		checkNotifications(".stellaweft", os.Stdout, false)
 		return nil
 	case "codex-setup":
 		if len(args) == 2 && args[1] == "--notifications" {

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -263,6 +265,10 @@ func projectBinding(dir string) (string, string, int, error) {
 	if err != nil || limit < 1 || limit > maxNoticeLimit {
 		limit = defaultNoticeLimit
 	}
+	// Existing helpers have no switch. An explicit false or invalid value disables checks only.
+	if enabled, ok := cfg["notification_enabled"]; ok && !strings.EqualFold(enabled, "true") {
+		limit = 0
+	}
 	return base, token, limit, nil
 }
 
@@ -293,8 +299,140 @@ func codexHeaders(dir string) error {
 	return json.NewEncoder(os.Stdout).Encode(map[string]string{"Authorization": "Bearer " + token})
 }
 
+func hookCommand(helper string) string {
+	if runtime.GOOS == "windows" {
+		return "& '" + helper + "'"
+	}
+	return "'" + helper + "'"
+}
+
+// Inspect the exact command without running it or printing any local paths.
+func hasProjectHook(helper string) bool {
+	raw, err := os.ReadFile(".codex/hooks.json")
+	var cfg struct {
+		Hooks map[string][]struct {
+			Hooks []struct{ Type, Command string }
+		}
+	}
+	if err != nil || json.Unmarshal(raw, &cfg) != nil {
+		return false
+	}
+	for _, group := range cfg.Hooks["UserPromptSubmit"] {
+		for _, h := range group.Hooks {
+			if h.Type == "command" && h.Command == hookCommand(helper) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// The Hook runs a copy of the client. Older copies ignore notification_enabled.
+func clientHash(path string) []byte {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return nil
+	}
+	return h.Sum(nil)
+}
+
+func localNotifications(action string, output io.Writer) error {
+	const dir = ".stellaweft"
+	_, _, limit, err := projectBinding(dir)
+	if err != nil {
+		return err
+	}
+	helper, err := filepath.Abs(filepath.Join(dir, "stellaweft-notify"))
+	if err != nil {
+		return err
+	}
+	if runtime.GOOS == "windows" {
+		helper += ".exe"
+	}
+	fi, err := os.Lstat(helper)
+	present := err == nil && fi.Mode().IsRegular()
+	configured := hasProjectHook(helper)
+	enabled := limit > 0
+	if action != "status" {
+		if action == "enable" && (!present || !configured) {
+			return errors.New("missing project Hook or helper; check codex-setup --notifications and /hooks")
+		}
+		enabled = action == "enable"
+		if err := saveNotificationSwitch(dir, enabled); err != nil {
+			return err
+		}
+	}
+	status := data{"checks_allowed": enabled, "hook_configured": configured, "helper_present": present, "trust": "unknown", "scope": "local", "server_mode": "unknown"}
+	if present {
+		exe, err := os.Executable()
+		sum := clientHash(helper)
+		match := err == nil && sum != nil && bytes.Equal(sum, clientHash(exe))
+		status["helper_matches_client"] = match
+		if !match {
+			status["warning"] = "Helper differs from this client and may ignore the switch. Verify or update the helper before relying on it."
+		}
+	}
+	return json.NewEncoder(output).Encode(status)
+}
+
+func saveNotificationSwitch(dir string, enabled bool) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	const name = "config.yaml"
+	if fi, err := root.Lstat(name); err != nil || !fi.Mode().IsRegular() {
+		return errors.New("expected regular project configuration")
+	}
+	raw, err := root.ReadFile(name)
+	if err != nil {
+		return err
+	}
+	var doc yaml.Node
+	decoder := yaml.NewDecoder(bytes.NewReader(raw))
+	if decoder.Decode(&doc) != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode || decoder.Decode(new(yaml.Node)) != io.EOF {
+		return errors.New("invalid project configuration")
+	}
+	fields := doc.Content[0]
+	var value *yaml.Node
+	for i := 0; i < len(fields.Content); i += 2 {
+		if fields.Content[i].Value == "notification_enabled" {
+			value = fields.Content[i+1]
+			break
+		}
+	}
+	if value == nil {
+		value = &yaml.Node{}
+		fields.Content = append(fields.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "notification_enabled"}, value)
+	}
+	value.Kind, value.Tag, value.Value, value.Style = yaml.ScalarNode, "!!bool", strconv.FormatBool(enabled), 0
+	raw, err = yaml.Marshal(&doc)
+	if err != nil {
+		return err
+	}
+	tmp := name + ".tmp"
+	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(raw)
+	if err = errors.Join(err, f.Close()); err == nil {
+		err = root.Rename(tmp, name)
+	}
+	if err != nil {
+		root.Remove(tmp)
+	}
+	return err
+}
+
 func setupCodex(notify bool) error {
-	base, _, _, err := projectBinding(".stellaweft")
+	base, _, limit, err := projectBinding(".stellaweft")
 	if err != nil {
 		return err
 	}
@@ -348,9 +486,7 @@ func setupCodex(notify bool) error {
 	}
 	config := fmt.Sprintf("[mcp_servers.stellaweft_project]\nurl = %q\nhttp_headers_helper = %q\n", base+"/mcp", command)
 	if notify {
-		if runtime.GOOS == "windows" {
-			command = "& '" + helper + "'"
-		}
+		command = hookCommand(helper)
 		hook := data{"type": "command", "command": command, "timeout": 3}
 		raw, _ := json.MarshalIndent(data{"hooks": data{"UserPromptSubmit": []data{{"hooks": []data{hook}}}}}, "", "  ")
 		config = string(raw) + "\n"
@@ -360,10 +496,13 @@ func setupCodex(notify bool) error {
 		return err
 	}
 	if notify {
-		fmt.Println("Review and trust the project's UserPromptSubmit hook in Codex (/hooks) to enable reminders.")
+		if limit == 0 {
+			fmt.Println("Local checks are disabled. Run stellaweft notifications enable to allow checks.")
+		}
+		fmt.Println("Review the project's UserPromptSubmit hook in Codex (/hooks) and verify notifications.mode with get_workspace_info.")
 	} else {
 		fmt.Println("Reopen this trusted project in Codex and verify get_workspace_info.")
-		fmt.Println("How should Codex check for updates? Ask on demand (default, no setup), or check when you send a prompt (at most once every 5 minutes).")
+		fmt.Println("If notifications.mode is unset on first setup, choose on demand (default), silent or Hook via set_notification_mode.")
 		fmt.Println("Only if you choose automatic checks, run: stellaweft codex-setup --notifications")
 	}
 	return nil

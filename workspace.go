@@ -52,7 +52,18 @@ func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
 
 // Scope the summary to the request. Keep numeric updates and inclusive mentions
 // for older clients. Private events never contribute to shared totals.
-func attachUpdates(tx *sql.Tx, u identity, sid int64, private bool, out data) error {
+func attachUpdates(tx *sql.Tx, u identity, sid int64, private bool, name string, out data) error {
+	var mode string
+	var lastCheck *string
+	if err := tx.QueryRow("SELECT notification_mode,last_hook_check FROM credentials WHERE id=?", u.id).Scan(&mode, &lastCheck); err != nil {
+		return err
+	}
+	if name == "get_workspace_info" {
+		out["notifications"] = data{"mode": mode, "last_hook_check": lastCheck, "cooldown_seconds": 300}
+	}
+	if mode == "silent" && name != "get_updates" {
+		return nil
+	}
 	rows, err := tx.Query(visibleEvents+`
  SELECT space,private,count(*),count(DISTINCT no),
  sum(priority=0),sum(priority=1),sum(priority=2),sum(priority=3),
@@ -133,6 +144,13 @@ func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, e
 	switch name {
 	case "get_workspace_info":
 		return workspace(tx, u, sid)
+	case "set_notification_mode":
+		if admin {
+			return nil, problem("forbidden")
+		}
+		out["mode"] = a["mode"]
+		out["local_status"] = "unknown"
+		return out, change(tx, "UPDATE credentials SET notification_mode=? WHERE id=?", a["mode"], u.id)
 	case "create_project":
 		if !admin {
 			return nil, problem("forbidden")

@@ -97,6 +97,22 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 				http.Error(w, "storage_error", 500)
 				return
 			}
+			var mode string
+			if err = tx.QueryRow("SELECT notification_mode FROM credentials WHERE id=?", u.id).Scan(&mode); err != nil {
+				http.Error(w, "storage_error", 500)
+				return
+			}
+			if r.Header.Get("X-Stellaweft-Client") == "codex-hook" {
+				if _, err = tx.Exec("UPDATE credentials SET last_hook_check=? WHERE id=?", time.Now().UTC().Format(time.RFC3339), u.id); err != nil || tx.Commit() != nil {
+					http.Error(w, "storage_error", 500)
+					return
+				}
+			}
+			// A muted helper must keep its local cursor, including pending alerts.
+			if mode == "silent" || mode == "on_demand" {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(summary)
 		case "/mcp":
@@ -159,7 +175,7 @@ func inviteMessage(origin, inviter, code string, expires int64, lang string) str
 		if origin == "" {
 			origin = "[Replace with the service URL before sharing]"
 		}
-		return fmt.Sprintf(`Follow the guide to join Stellaweft and set up MCP for this project. On first setup, ask me to choose between Hook reminders and on-demand checks.
+		return fmt.Sprintf(`Follow the guide to join Stellaweft and set up MCP for this project. If no preference is saved on first setup, offer on-demand, Hook or silent mode.
 
 Invited by: %s
 Server: %s
@@ -171,7 +187,7 @@ Guide: https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#invite`
 	if origin == "" {
 		origin = "[Owner 转发前请替换为受邀者可访问的服务根地址]"
 	}
-	return fmt.Sprintf(`请按指南帮我加入 Stellaweft 并配置当前项目的 MCP。首次接入后，请让我选择 Hook 自动提醒或按需查询。
+	return fmt.Sprintf(`请按指南帮我加入 Stellaweft 并配置当前项目的 MCP。首次接入且未选过提醒方式时，请让我选择按需查询、Hook 或静默。
 
 邀请人：%s
 服务地址：%s
@@ -213,7 +229,11 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 			case "lang":
 				rule["enum"] = []string{"zh", "en"}
 			case "mode":
-				rule["enum"] = []string{"manual", "suggest", "auto"}
+				if name == "set_notification_mode" {
+					rule["enum"] = []string{"on_demand", "hook", "silent"}
+				} else {
+					rule["enum"] = []string{"manual", "suggest", "auto"}
+				}
 			case "verification":
 				rule["enum"] = []string{"hypothesis", "verified", "disputed", "refuted"}
 			case "status":
@@ -244,12 +264,12 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 			if name == "create_invite" {
 				out["invite_message"] = inviteMessage(publicURL, str(out, "inviter"), str(out, "invite_code"), out["expires_unix"].(int64), str(a, "lang"))
 			}
-			if !admin {
+			if !admin && name != "set_notification_mode" {
 				sid := number(a, "space_id")
 				if name == "create_space" {
 					sid = out["space_id"].(int64)
 				}
-				if err = attachUpdates(tx, u, sid, str(a, "scope") == "private", out); err != nil {
+				if err = attachUpdates(tx, u, sid, str(a, "scope") == "private", name, out); err != nil {
 					return nil, nil, problem("storage_error")
 				}
 			}
@@ -259,7 +279,7 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 			return nil, out, nil
 		})
 	}
-	add("get_workspace_info", "Show identity, permissions, spaces and notification setup. total_unread excludes private events. update_summary counts unread events and distinct records for the selected scope. unresolved questions are independent of reading. After verifying a new project, check local Codex support, binding and existing hooks. If supported and unconfigured, ask once whether to check on demand with get_updates (default, no setup) or use a Hook to check on prompt submission at most once every 5 minutes. Skip on project reuse unless asked. Install only with explicit user consent. If the CLI is missing, follow the official Stellaweft client guide to verify and install a project-local release. Never overwrite hooks or approve trust for the user.", "space_id?")
+	add("get_workspace_info", "Show identity, permissions, spaces and notification setup. total_unread excludes private events. update_summary counts unread events and distinct records for the selected scope. unresolved questions are independent of reading. Only on first setup with notifications.mode=unset, offer on_demand (default), silent or a supported Hook (on prompt submission, at most every 5 minutes). Save explicit choices with set_notification_mode. Never re-prompt on reuse. last_hook_check only records when the server accepted a tagged check.", "space_id?")
 	if admin || owner {
 		add("create_space", "Owner only. Create a shared space with an owner project and public nickname.", "name nickname description? project_id?")
 		add("create_invite", "Owner or admin. Issue a single-use 24h invitation. Set lang=en for an English message and guide, otherwise use zh (default). Do not append space details. Give the user only invite_message to share privately. If server_url is missing, ask for a reachable root URL before forwarding.", "space_id lang?")
@@ -274,6 +294,7 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 	}
 	add("create_device_code", "On user request issue one 10 minute device code covering this project and all its spaces.", "")
 	add("leave_space", "Leave one shared space for every device of this project.", "space_id")
+	add("set_notification_mode", "Save the user's explicit choice for this credential only. on_demand keeps MCP summaries. silent hides them. Both allow get_updates. hook needs local setup. This tool never changes local files. For an existing Hook, check stellaweft notifications status and use notifications enable or disable as requested. Only hook needs a client. Verify Codex support, binding and the project-local client per the official guide before installing with express consent. Never overwrite hooks or approve trust. Report any local steps still pending.", "mode")
 	add("set_publish_mode", "Set my preference. Never override local restrictions.", "space_id mode")
 	const scope = "space_id? scope? "
 	add("list_topics", "List topics. history includes archived topics.", scope+"query? history? cursor?")

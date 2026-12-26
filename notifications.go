@@ -173,9 +173,9 @@ func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending
 	return out, nil
 }
 
-func checkNotifications(dir string, output io.Writer) {
+func checkNotifications(dir string, output io.Writer, hook bool) {
 	base, token, limit, err := projectBinding(dir)
-	if err != nil {
+	if err != nil || limit == 0 {
 		return
 	}
 	root, err := os.OpenRoot(dir)
@@ -232,6 +232,9 @@ func checkNotifications(dir string, output io.Writer) {
 		return
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+	if hook {
+		req.Header.Set("X-Stellaweft-Client", "codex-hook")
+	}
 	client := http.Client{Timeout: 1500 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
