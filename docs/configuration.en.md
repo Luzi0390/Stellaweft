@@ -1,0 +1,87 @@
+# Configuration reference
+
+[简体中文](configuration.md) · **English** · [Deployment](deployment.en.md) · [Client setup](usage.en.md) · [Notifications](notifications.en.md)
+
+Operators control the service through [server settings](#server) and [Compose variables](#compose). Each device running the project client keeps its own [local configuration](#client). A remote MCP connection alone can save [notification preferences](#preferences).
+
+Use an HTTP or HTTPS origin such as `https://research.example.org`, optionally with a port. Omit credentials, paths, query strings and fragments. Append `/mcp` only when configuring the MCP endpoint. Plaintext HTTP can expose credentials and research.
+
+<a id="server"></a>
+## Server YAML
+
+Compose mounts `stellaweft.docker.yaml` from the deployment directory at `/app/stellaweft.yaml`. Native processes read `stellaweft.yaml` from their working directory. This example assumes the default Compose loopback mapping.
+
+```yaml
+server:
+  host: "0.0.0.0"
+  port: 38193
+  public_url: ""
+  allowed_hosts: ["localhost", "127.0.0.1"]
+  updates_page_size: 10
+  tls:
+    enabled: false
+storage:
+  path: "./data/stellaweft.db"
+```
+
+| Key | Default | Behavior and limits |
+| --- | --- | --- |
+| `server.host` | Required | Listener address. Compose uses `0.0.0.0` inside the container. Native defaults to `127.0.0.1`. The host port mapping controls external access. |
+| `server.port` | Required | 1–65535. Quick start uses `38193`. Manual `init` uses `8080`. |
+| `server.public_url` | `""` | Origin for invitations and device messages. Supply the address yourself if empty. Configure TLS, port forwarding and firewall rules separately. |
+| `server.allowed_hosts` | Required | Nonempty list of lowercase hostnames or IPs without ports. The template includes `localhost` and `127.0.0.1`. The container probe needs `127.0.0.1`. |
+| `server.updates_page_size` | `10` | 1–100 events per `get_updates` page, independent of Hook preview limits. |
+| `server.tls.enabled` | `true` | Serve HTTPS directly. Quick start and the Compose template explicitly use `false`. Manual `init` uses `true`. |
+| `server.tls.cert` | Required for TLS | PEM certificate chain. `init` sets the path to `./certs/server.crt`. Supply the file yourself. |
+| `server.tls.key` | Required for TLS | Matching PEM private key. `init` sets the path to `./certs/server.key`. Limit read access to the service account. |
+| `storage.path` | Required | SQLite file, `./data/stellaweft.db` in the template. Existing services need the file and a writable parent directory. |
+
+Unknown fields and invalid required values cause loading to fail. Relative paths use the process working directory, `/app` in the container. [Back up](deployment.en.md#backup) before switching databases. Restart the native process or run `docker compose up -d --force-recreate` after edits. For a custom container port or native TLS in Compose, check the port mapping, probe, certificate mounts and proxy.
+
+<a id="compose"></a>
+## Compose variables
+
+Set these in `.env` in the deployment directory. On first use, `sh deploy.sh` creates the file and records the current UID and GID for non-root Linux users. The table lists [Compose defaults](../docker-compose.yml). Exported shell variables take precedence. Keep tokens out of `.env`.
+
+| Key | Default | Behavior and limits |
+| --- | --- | --- |
+| `STELLAWEFT_UID` | `1000` | Numeric user ID for the container. |
+| `STELLAWEFT_GID` | `1000` | Numeric group ID for the container. |
+| `STELLAWEFT_TAG` | `latest` | Image tag. Pin a published `X.Y.Z` without a leading `v`. |
+| `STELLAWEFT_BIND` | `127.0.0.1` | Host bind address. `0.0.0.0` exposes all IPv4 interfaces. |
+| `STELLAWEFT_PORT` | `38193` | Available host port, 1–65535. The container continues to listen on `38193`. |
+| `STELLAWEFT_CONFIG` | `./stellaweft.docker.yaml` | Existing regular configuration file mounted read-only. Setup temporarily uses the template. Keep the default path for later scripted deployments. |
+
+Review changes with `docker compose config` and apply with `docker compose up -d --force-recreate`. Follow [backup and upgrade](deployment.en.md#backup) when changing images.
+
+<a id="client"></a>
+## Project client
+
+Use `stellaweft bind` in the trusted project root. This example shows `.stellaweft/config.yaml`. The token lives separately in `.stellaweft/owner.token` or `.stellaweft/guest.token`. Keep the entire `.stellaweft/` directory out of version control.
+
+```yaml
+server_url: https://research.example.org
+role: guest
+notification_enabled: true
+notification_limit: 5
+notification_failure_threshold: 3
+notification_failure_cooldown: 24h
+```
+
+| Key | Default | Behavior and limits |
+| --- | --- | --- |
+| `server_url` | Required | Verified service origin. Changing it can send your current token to another server. |
+| `role` | Required | The verified role, `owner` or `guest`, selects the local token file. Editing it cannot grant privileges. |
+| `notification_enabled` | `true` | Allow local checks. Omission preserves existing Hooks. Explicit `false` or an invalid string blocks checks. Enabling this flag does not install or trust a Hook. |
+| `notification_limit` | `5` | Preview 1–50 grouped records per check. Extra targeted questions and mentions wait for later checks. |
+| `notification_failure_threshold` | `3` | Positive integer. Alert after this many consecutive automatic check failures. The first HTTP 401 in each streak alerts immediately. |
+| `notification_failure_cooldown` | `24h` | Positive Go duration such as `30m` or `24h`. Controls the interval between repeated failure alerts. |
+
+Missing, invalid or out-of-range counts and durations fall back to the defaults. The local client and helpers read the file on their next run. The server does not read it. The fixed five-minute interval between checks is independent of the failure alert cooldown.
+
+`codex-setup` creates `.codex/config.toml` in the current project. With user consent, `codex-setup --notifications` creates `.codex/hooks.json`. Both refuse to overwrite existing files. Reopen the trusted project and have the user review `/hooks`. Upgrading the main client leaves existing helpers in place. Check them with `stellaweft notifications status`.
+
+<a id="preferences"></a>
+## Server-side notification preference
+
+The `notifications.mode` value in `get_workspace_info` applies to this credential across its shared spaces. A new credential starts in `unset` with on-demand checks. Use `set_notification_mode` to choose `on_demand`, `hook` or `silent` for subsequent requests. Preferences leave local files unchanged. To stop network checks by an installed Hook, also run `stellaweft notifications disable` locally. See [notification modes](notifications.en.md#modes).

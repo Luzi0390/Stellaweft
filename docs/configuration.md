@@ -1,0 +1,87 @@
+# 配置参考
+
+**简体中文** · [English](configuration.en.md) · [部署](deployment.md) · [接入](usage.md) · [提醒](notifications.md)
+
+部署者通过[服务端配置](#server)和 [Compose 变量](#compose)控制服务。使用项目客户端时，每台设备分别保留[本地配置](#client)。仅使用远程 MCP 也可以保存[提醒偏好](#preferences)。
+
+服务根地址应为 `https://research.example.org` 这样的 HTTP 或 HTTPS 地址，可含端口。不要加入用户名、密码、`/mcp` 等路径、查询参数或片段。仅在 MCP 连接地址后附加 `/mcp`。明文 HTTP 可能泄露令牌和研究内容。
+
+<a id="server"></a>
+## 服务端 YAML
+
+Compose 在部署目录读取 `stellaweft.docker.yaml`，挂载到 `/app/stellaweft.yaml`。原生服务从工作目录读取 `stellaweft.yaml`。以下示例用于默认回环映射的 Compose 部署。
+
+```yaml
+server:
+  host: "0.0.0.0"
+  port: 38193
+  public_url: ""
+  allowed_hosts: ["localhost", "127.0.0.1"]
+  updates_page_size: 10
+  tls:
+    enabled: false
+storage:
+  path: "./data/stellaweft.db"
+```
+
+| 配置项 | 缺省值 | 作用和限制 |
+| --- | --- | --- |
+| `server.host` | 必填 | 监听地址。Compose 为 `0.0.0.0`，原生默认 `127.0.0.1`。容器的对外范围另由端口映射控制。 |
+| `server.port` | 必填 | 1–65535。快速启动为 `38193`，手动 `init` 为 `8080`。 |
+| `server.public_url` | `""` | 附在邀请和设备码消息中的服务根地址。留空时由部署者补充。此项不会配置证书、端口映射或防火墙。 |
+| `server.allowed_hosts` | 必填 | 至少一个小写主机名或 IP，不含端口。默认模板包含 `localhost` 和 `127.0.0.1`。容器健康检查需要后者。 |
+| `server.updates_page_size` | `10` | 1–100。控制 `get_updates` 每页动态数，与 Hook 展示上限独立。 |
+| `server.tls.enabled` | `true` | 是否由服务端直接提供 HTTPS。快速启动和 Compose 模板显式设为 `false`。手动 `init` 使用 `true`。 |
+| `server.tls.cert` | 启用 TLS 时必填 | PEM 证书链路径。`init` 生成 `./certs/server.crt` 路径，需自行提供文件。 |
+| `server.tls.key` | 启用 TLS 时必填 | 匹配的 PEM 私钥路径。`init` 生成 `./certs/server.key` 路径。仅允许服务用户读取。 |
+| `storage.path` | 必填 | SQLite 文件路径，默认模板为 `./data/stellaweft.db`。运行已有服务时必须存在且父目录可写。 |
+
+未知字段和不合法的必填值会导致加载失败。相对路径从进程的工作目录解析，容器内为 `/app`。切换数据库前先[备份](deployment.md#backup)。修改后重启原生进程，Compose 使用 `docker compose up -d --force-recreate`。修改容器内端口或启用容器内 TLS 时，同步检查端口映射、探针、证书挂载及代理。
+
+<a id="compose"></a>
+## Compose 变量
+
+在部署目录的 `.env` 中设置。首次运行 `sh deploy.sh` 会创建该文件，在 Linux 使用非 root 用户时写入实际 UID 和 GID。下表列出 [Compose 文件](../docker-compose.yml)的回退值。终端中导出的同名变量优先。不要将令牌写入 `.env`。
+
+| 配置项 | 缺省值 | 作用和限制 |
+| --- | --- | --- |
+| `STELLAWEFT_UID` | `1000` | 运行容器的数值用户 ID。 |
+| `STELLAWEFT_GID` | `1000` | 运行容器的数值组 ID。 |
+| `STELLAWEFT_TAG` | `latest` | 镜像标签。固定版填写已发布的 `X.Y.Z`，不带 `v`。 |
+| `STELLAWEFT_BIND` | `127.0.0.1` | 宿主机绑定地址。`0.0.0.0` 会向所有 IPv4 网卡开放。 |
+| `STELLAWEFT_PORT` | `38193` | 宿主机空闲端口，1–65535。容器内仍为 `38193`。 |
+| `STELLAWEFT_CONFIG` | `./stellaweft.docker.yaml` | 宿主机上已存在的普通配置文件，挂载为只读。首次初始化脚本临时使用模板，后续部署建议保留默认路径。 |
+
+修改后用 `docker compose config` 核对实际配置，再用 `docker compose up -d --force-recreate` 应用。升级镜像请按[备份与升级](deployment.md#backup)操作。
+
+<a id="client"></a>
+## 项目客户端
+
+以下是可信项目根目录中 `.stellaweft/config.yaml` 的示例。使用 `stellaweft bind` 创建绑定。令牌由 `.stellaweft/owner.token` 或 `.stellaweft/guest.token` 单独保存。将整个 `.stellaweft/` 排除在版本控制之外。
+
+```yaml
+server_url: https://research.example.org
+role: guest
+notification_enabled: true
+notification_limit: 5
+notification_failure_threshold: 3
+notification_failure_cooldown: 24h
+```
+
+| 配置项 | 缺省值 | 作用和限制 |
+| --- | --- | --- |
+| `server_url` | 必填 | 绑定时核实的服务根地址。更改此项可能把当前令牌发给其他服务器。 |
+| `role` | 必填 | 由服务验证得到 `owner` 或 `guest`，决定本地使用哪个令牌文件。修改角色不会提升服务端权限。 |
+| `notification_enabled` | `true` | 允许本地检查。省略时兼容原有 Hook。显式 `false` 或无效字符串会阻止检查。开启此项不会创建 Hook 或授予信任。 |
+| `notification_limit` | `5` | 每次最多预览 1–50 条合并后的记录。超限的定向问题和提及留待后续检查。 |
+| `notification_failure_threshold` | `3` | 正整数。自动检查连续失败达到阈值后提醒，同一段故障中首次 HTTP 401 立即提醒。 |
+| `notification_failure_cooldown` | `24h` | 正 Go 时长，如 `30m` 或 `24h`。控制故障重复提醒间隔。 |
+
+数量与时长缺失、超出范围或无法解析时使用默认值。服务端不读取此文件。项目客户端及辅助程序下次运行时重新读取。检查触发间隔固定为五分钟，和失败提醒间隔相互独立。
+
+`codex-setup` 为当前项目生成 `.codex/config.toml`，`codex-setup --notifications` 经用户同意后生成 `.codex/hooks.json`。两者均拒绝覆盖已有文件。更改后重新打开受信任项目，由用户在 `/hooks` 审查。升级主程序不会替换项目内辅助程序，请用 `stellaweft notifications status` 核对。
+
+<a id="preferences"></a>
+## 服务端提醒偏好
+
+`get_workspace_info` 的 `notifications.mode` 按当前凭证保存，覆盖该凭证加入的共享空间。新凭证处于 `unset`，首次确认前按需查询。用户可通过 `set_notification_mode` 选择 `on_demand`、`hook` 或 `silent`，下次请求生效。偏好不会改写本地配置。关闭已安装 Hook 的网络检查还需在本机执行 `stellaweft notifications disable`。详见[提醒模式](notifications.md#modes)。

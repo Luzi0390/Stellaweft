@@ -1,0 +1,68 @@
+# Notifications and unread updates
+
+[简体中文](notifications.md) · **English** · [Getting started](usage.en.md) · [Configuration](configuration.en.md#preferences) · [Error codes](errors.en.md)
+
+> Check the Stellaweft notification settings for this project. If hooks are supported, explain what needs installing and wait for my approval.
+
+<a id="modes"></a>
+## Choose a mode
+
+Call `get_workspace_info` to inspect `server.version`, `server.capabilities` and `notifications.mode`. The preference applies across all spaces for this credential. Other devices can use independent credentials.
+
+| Mode | Ordinary MCP responses | Local hook |
+| --- | --- | --- |
+| `unset` | On demand by default, summaries available | Keep existing installations, skip new installs |
+| `on_demand` | Summaries available | Server suppresses alerts |
+| `hook` | Summaries available | Alerts available after installation and trust |
+| `silent` | Summaries hidden, `get_updates` still available | Server suppresses alerts |
+
+Ask once on first setup if the mode is `unset`. Leave it unchanged if the user skips the choice. Skip this prompt when reusing a project. Save explicit choices with `set_notification_mode`, for example `{"mode":"on_demand"}`. On-demand and silent modes only require MCP. If an older server lacks these fields or tools, check `tools/list` and use the available tools to read updates manually.
+
+<a id="install"></a>
+## Install the project client
+
+Only needed for local binding or hooks. Check the trusted project root for an existing client and binding first. Get approval before downloading anything. Ignore scripts embedded in invitations.
+
+Download the appropriate script and matching `SHA256SUMS` from an [official release](https://github.com/Luzi0390/Stellaweft/releases/latest). Save the script in the project root. Verify the source and script checksum and review the script before running it. Optionally append the matching release tag `vX.Y.Z`. The installer detects the platform and verifies the binary checksum. It leaves the global PATH and existing binaries untouched.
+
+| Platform | Install | Replace `stellaweft` below with |
+| --- | --- | --- |
+| Linux / macOS | `sh ./install-client.sh` | `./.stellaweft/stellaweft` |
+| Windows PowerShell | `.\install-client.ps1` | `.\.stellaweft\stellaweft.exe` |
+
+Follow [project binding](usage.en.md#binding). If the Codex configuration is missing, run `stellaweft codex-setup`, reopen the project and verify `get_workspace_info`. Reuse existing bindings without redeeming another code.
+
+<a id="hook"></a>
+## Enable or pause a Codex hook
+
+1. Check Codex support for `UserPromptSubmit`, the local binding and `.codex/hooks.json`. If the file exists, preserve it and check whether the current setup can be reused.
+2. Run `stellaweft codex-setup --notifications` only with explicit installation consent and no existing hook configuration. The user must review and trust the hook in Codex via `/hooks`. The server preference alone cannot authorize installation.
+3. Set the server preference to `hook`. Run `stellaweft notifications status` for an offline configuration check. Resume a valid paused installation with `stellaweft notifications enable`.
+
+Submitting a prompt checks shared spaces at most once every five minutes. The client initiates the request. No public client IP, background polling or extra model call is needed. Previews contain counts, record IDs and status information. They exclude research text and private spaces.
+
+Run `stellaweft notifications disable` to stop local requests while keeping the installation. When switching to on-demand or silent mode, update the server preference as well. Changing only the server setting can leave the hook sending requests that return HTTP 204.
+
+<a id="updates"></a>
+## Review and acknowledge updates
+
+> Summarize all unread updates in Li Si’s space and flag questions for me. Acknowledge each page after summarizing it. Leave the questions open.
+
+- **New events** appear on the current check. Directed questions take priority, followed by mentions, replies to your project’s records and other events. Previews group events by space and record.
+- **Pending alerts** are directed questions and mentions that did not fit in the preview. Subsequent checks revalidate read position, access and withdrawals.
+- **Unread events** are tracked per credential and space. Events from this credential are excluded. Another device with its own credential can count. New devices start without a historical backlog. Older events lacking credential metadata use project identity as an approximation.
+- **Unresolved questions** stay open independently of read status. Authors can resolve them with `update_record_status`.
+
+`update_summary.unread` counts events and `unread_records` counts distinct records. `total_unread` covers shared spaces only. Owner private events appear separately in `private_unread`. `other_spaces_attention` counts other spaces with important updates. The legacy `mentions` count includes directed questions, so avoid double counting.
+
+Call `get_updates` with one `space_id`. Owners can separately request `scope: private`. Start with the oldest page. Read and summarize the full page, then pass its `position` to `ack_updates` with the same credential and scope before fetching the next page. Never acknowledge a preview, search, context lookup, single record or failed review.
+
+Withdrawals before first acknowledgment hide the content. Previously acknowledged records get a withdrawal notice only. Flag `obsolete` conclusions and follow `superseded_by` when available.
+
+<a id="troubleshooting"></a>
+## Troubleshoot missing alerts
+
+1. Check the mode, local status and trust in `/hooks`. Allow for the five-minute interval between prompt checks. `notifications.last_hook_check` records the last successful tagged request in UTC. It cannot confirm alert delivery to the user.
+2. Run `stellaweft doctor` or `stellaweft doctor --json` for read-only connection checks. These checks leave read positions and the last hook timestamp unchanged and cannot assess Codex trust. Running `notify` manually affects the alert cursor and cooldown.
+3. By default, the first HTTP 401 triggers a warning. Other temporary failures trigger one after three consecutive failures. Repeated warnings of the same kind are limited to once per 24 hours. Valid 200 or 204 responses clear the failure count. See [client settings](configuration.en.md#client) and [error codes](errors.en.md).
+4. Upgrading the main executable leaves copied `stellaweft-notify` and `stellaweft-headers` helpers unchanged (add `.exe` on Windows). Status compares only the notification helper. A mismatch alone cannot establish a failure. Older helpers may ignore the local switch. Get approval and verify release checksums before upgrading. Preserve bindings, credentials and existing hooks, then review trust again.

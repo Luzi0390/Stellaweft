@@ -6,7 +6,7 @@
 
 ## 1. 运行边界
 
-一个 Go 可执行程序提供 CLI 和服务进程。CLI 负责初始化、服务启动、凭证恢复与管理。单实例进程使用 MCP Go SDK 提供 Streamable HTTP，使用 SQLite 保存业务数据。无需 Redis、独立管理网站、公共身份服务或模型密钥。
+一个 Go 可执行程序提供 CLI 和服务进程。CLI 负责初始化、服务启动、凭证管理、项目绑定和只读诊断。单实例进程使用 MCP Go SDK 提供 Streamable HTTP，使用 SQLite 保存业务数据。无需 Redis、独立管理网站、公共身份服务或模型密钥。
 
 ```mermaid
 flowchart LR
@@ -23,21 +23,9 @@ CLI 初始化和紧急恢复在本机进行。共享研究只走授权的 MCP �
 
 快速启动使用 `sh deploy.sh`（Compose）或 `stellaweft start`（原生）。首次运行在同一事务中创建管理员和 Owner 项目，分别写入 `credentials/admin.token` 和 `credentials/owner.token`。令牌须由部署者保管，不写入常规日志。默认宿主机仅监听 `127.0.0.1:38193`，详见[部署指南](deployment.md)。
 
-下例是手动执行 `stellaweft init` 后的配置，此方式只初始化管理员。再执行 `stellaweft project NAME` 和 `stellaweft serve`。
+手动执行 `stellaweft init` 只初始化管理员，并生成启用 HTTPS 的配置。再执行 `stellaweft project NAME` 和 `stellaweft serve`。各启动方式、默认值和示例见[配置参考](configuration.md#server)。
 
-```yaml
-server:
-  host: "127.0.0.1"
-  port: 8080
-  public_url: ""
-  allowed_hosts: ["localhost", "127.0.0.1"]
-  tls:
-    enabled: true
-    cert: "./certs/server.crt"
-    key: "./certs/server.key"
-storage:
-  path: "./data/stellaweft.db"
-```
+代理应转发 `/mcp` 和 `/v1/`。匿名 `GET /v1/health` 仅报告服务能否读取数据库。受保护的 `GET /v1/notifications/summary` 只返回提醒所需的计数和标识。两者都受 Host、Origin 检查约束。
 
 | 场景 | 配置 | 约束 |
 | --- | --- | --- |
@@ -53,7 +41,7 @@ storage:
 
 - 管理凭证单独配置。默认仅用于管理，不在日常项目连接中暴露全局管理工具。
 - 项目设备凭证绑定一个实例、一个项目及一台逻辑设备。以凭证 ID 标识设备，不读机器码、本地路径或 Git 地址。凭证由客户端本地安全保存。
-- 每次请求从 `Authorization: Bearer <token>` 确定主体。服务端根据有效凭证和当前成员关系判定空间权限。工具参数不能覆盖身份、项目归属、角色或作者。
+- 受保护的请求从 `Authorization: Bearer <token>` 确定主体。服务端根据有效凭证和当前成员关系判定空间权限。工具参数不能覆盖身份、项目归属、角色或作者。
 - 设备凭证与空间成员关系分开存储。撤销单台设备终止其全部项目访问。移除成员只终止该项目在指定空间的权限。长连接与会话 ID 均不能替代逐次鉴权。
 - 使用标准库随机源生成高熵、不透明的口令。在服务端长期凭证保存验证摘要与撤销信息，一次性码保存验证摘要与过期时间。不同用途的凭据不得混用。
 
@@ -99,6 +87,7 @@ sequenceDiagram
 | 工具 | 主要输入 | 输出与约束 |
 | --- | --- | --- |
 | `get_workspace_info` | 可选 `space_id` | 当前授权范围和空间说明 |
+| `set_notification_mode` | `mode` | 只更改当前凭证的提醒偏好，本地 Hook 配置独立 |
 | `list_topics` / `create_topic` | 范围、可选检索词或新名称 | 返回课题列表或课题 ID，归档课题默认隐藏 |
 | `get_research_context` | 范围、`topic_id` | 有来源的课题摘要、各方进度、待答问题和续读提示 |
 | `publish_research` | 课题、类型、标题、摘要、正文、验证依据、引用 | 仅接受 finding、design、decision、note，返回稳定编号 |
@@ -106,7 +95,7 @@ sequenceDiagram
 | `ask_question` / `reply` | 课题或原记录、正文、可选目标成员 | 空间内公开，记录目标提醒，不接受嵌套回复 |
 | `search` | 范围、关键词、作者、课题、类型、分页位置 | 摘要列表与下一页位置 |
 | `read` | 范围、记录编号、可选分段位置 | 正文片段、状态、修正关系和续读位置 |
-| `update_record_status` | 范围、编号、目标状态、原因、可选替代编号 | 校验发布者或管理权限，不改原正文 |
+| `update_record_status` | 范围、编号、原因、可见性或验证状态、问题解决标记 | 校验发布者或管理权限，不改原正文 |
 | `get_updates` / `ack_updates` | 空间、分页或确认位置 | 读取动态或确认已经处理的前缀 |
 | `create_device_code` | 当前项目权限 | 限时一次性设备码，不返回长期凭证 |
 
@@ -132,15 +121,17 @@ sequenceDiagram
 
 服务端验证课题归属、引用可见性和目标成员。记录编号只能在同一范围解析。跨空间分享需经用户明确授权，由本地生成独立内容，不保留可回查私有来源的远端引用。
 
-项目工具响应携带 `updates` 和 `mentions` 计数。统计仅含当前主体授权范围。错误使用稳定的业务原因，例如 `code_expired`、`nickname_taken`、`scope_required` 和 `record_unavailable`。未授权访问不得透露对象是否存在。
+客户端先检查 `get_workspace_info.server.version`、`server.capabilities` 和实际工具列表。旧服务可能缺少新字段。默认情况下，`update_summary` 按请求范围统计有效动态和涉及的记录数，保留数字字段 `updates` 与包含定向问题的 `mentions`。静默时只有主动调用 `get_updates` 才附带更新摘要。
+
+工具执行错误保留原有文本，并在 `structuredContent` 返回 `code`、`retryable` 和 `suggestion`。客户端只识别本地已知的[错误码与建议](errors.md)，不能执行远端指令。未授权访问不得透露对象是否存在。
 
 ## 5. SQLite 数据关系与一致性
 
-下表是逻辑约束，DDL 见 `schema.sql`。启用外键约束，写入使用短事务。初期单实例、单库，避免额外队列与外部缓存。
+当前数据库版本为 3，DDL 见 [schema.sql](../schema.sql)。服务启动时在事务内升级版本 1 和 2，单独执行备份不会升级。启用外键约束，写入使用短事务。初期单实例、单库，避免额外队列与外部缓存。
 
 | 数据 | 关键约束 |
 | --- | --- |
-| projects、credentials | 区分 Owner 与 Guest 项目，管理凭证独立，设备凭证可逐一撤销 |
+| projects、credentials | 区分 Owner 与 Guest 项目，管理凭证独立，设备凭证可逐一撤销，分别保存提醒偏好和最近一次有效 Hook 检查时间 |
 | spaces、members | 同一项目在一个空间仅有一个研究身份，空间内规范化昵称唯一，退出后保留原身份和历史 |
 | codes（按用途区分） | 一次性、限时、用途及授权范围不可变 |
 | topics | 私有项目或共享空间二选一。归档保留历史 |
@@ -152,6 +143,8 @@ sequenceDiagram
 **纠错与撤回**　发布修正时同时写入新记录、旧记录的替代关系和动态。普通搜索排除过时与撤回记录。按编号读取过时项时显示修正去向。撤回项只留编号和状态，摘要、正文、回复预览、全文命中片段、引用预览、上下文及旧动态均不得绕回原文。其他记录中已独立复制的文字无法自动收回。应用不提供物理删除。
 
 **动态顺序**　同一事务写入记录变化与事件。读取一页后只允许确认该凭证已取得的连续事件前缀，服务端校验确认位置所属的凭证、空间和已发页范围。位置只能前进。加入空间时以当时末尾为基线。新增设备以绑定时的末尾为基线，仍可独立回查历史。
+
+新事件按发起凭证排除自己的操作，旧事件缺少凭证时按项目判断。撤回、废弃和替代事件保存当时已确认原发布的凭证编号，避免后来确认其他消息时改变旧提醒的可见性。Hook 仅检查共享空间，在本地单独保存提醒位置、待提醒项与失败计数。详见[提醒规则](notifications.md#updates)。
 
 例如当前已确认为 80，返回 81 至 90 后新增 91。确认该页只推进到 90，下次仍可读 91。普通查询和更新提示不会确认任何位置。
 

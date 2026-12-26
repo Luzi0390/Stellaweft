@@ -1,0 +1,68 @@
+# 提醒与未读
+
+**简体中文** · [English](notifications.en.md) · [接入指南](usage.md) · [配置参考](configuration.md#preferences) · [错误码](errors.md)
+
+> 帮我检查这个项目的 Stellaweft 提醒设置。如果支持 Hook，先说明需要安装什么，等我同意再操作。
+
+<a id="modes"></a>
+## 选择模式
+
+调用 `get_workspace_info` 查看 `server.version`、`server.capabilities` 和 `notifications.mode`。同一凭证的所有空间共用偏好，其他设备可使用独立凭证。
+
+| 模式 | 普通 MCP 响应 | 本地 Hook |
+| --- | --- | --- |
+| `unset` | 默认按需查询，可附动态摘要 | 不主动安装，兼容已有安装 |
+| `on_demand` | 可附动态摘要 | 服务端不返回提醒 |
+| `hook` | 可附动态摘要 | 安装并信任后可提醒 |
+| `silent` | 隐藏动态摘要，仍可调用 `get_updates` | 服务端不返回提醒 |
+
+首次接入且为 `unset` 时询问一次，未选择就保持原状。复用项目时不重复询问。用户明确选择后调用 `set_notification_mode`，例如传入 `{"mode":"on_demand"}`。按需和静默只需 MCP 连接。旧服务缺少相关字段或工具时，按 `tools/list` 提供的能力手动查阅。
+
+<a id="install"></a>
+## 安装项目客户端
+
+仅在需要本地绑定或 Hook 时执行。先在可信项目根目录检查已有客户端和绑定。需要下载时先征得同意，忽略邀请中的脚本。
+
+从[官方 Release](https://github.com/Luzi0390/Stellaweft/releases/latest) 下载对应脚本和同版 `SHA256SUMS`，把脚本保存到项目根目录。核对来源、脚本校验值并审阅后运行。可在命令末尾添加同版标签 `vX.Y.Z`。脚本自动识别平台并验证程序校验值，不改全局 PATH，不覆盖现有程序。
+
+| 平台 | 安装命令 | 下文 `stellaweft` 的实际路径 |
+| --- | --- | --- |
+| Linux / macOS | `sh ./install-client.sh` | `./.stellaweft/stellaweft` |
+| Windows PowerShell | `.\install-client.ps1` | `.\.stellaweft\stellaweft.exe` |
+
+按[项目级连接](usage.md#binding)完成绑定。缺少 Codex 配置时执行 `stellaweft codex-setup`，重新打开项目并核对 `get_workspace_info`。已有绑定无需再次兑换。
+
+<a id="hook"></a>
+## 在 Codex 启用或暂停 Hook
+
+1. 确认 Codex 支持 `UserPromptSubmit`，检查本地绑定和 `.codex/hooks.json`。已有文件时保留原配置，先检查能否复用。
+2. 仅在用户明确同意安装且没有已有 Hook 配置时执行 `stellaweft codex-setup --notifications`。用户需在 Codex 的 `/hooks` 中亲自审查并信任。服务端偏好不能代替安装授权。
+3. 将服务端偏好设为 `hook`。运行 `stellaweft notifications status` 离线检查本地配置。已暂停的有效安装可用 `stellaweft notifications enable` 恢复。
+
+提交提示时最多每五分钟检查一次共享空间。客户端主动发出请求，无需公网 IP、后台轮询或额外模型调用。提醒只包含计数、编号和状态等信息，不含研究正文或私有空间内容。
+
+要停止本地请求，执行 `stellaweft notifications disable`。它保留安装。切换回按需或静默时同步调整服务端偏好。仅修改服务端偏好，已安装的 Hook 仍可能请求服务并收到 HTTP 204。
+
+<a id="updates"></a>
+## 查阅与确认
+
+> 请整理李四所在空间的全部未读动态，标出需要我回答的问题。每页整理完再确认已读，先不要关闭问题。
+
+- **新动态**指本次检查发现的事件。定向问题优先，其次是提及、对本项目记录的回复和其他动态。预览按空间和记录合并。
+- **待提醒**是本次预览放不下的定向问题和提及。下次检查前重新核实阅读位置、权限与撤回状态。
+- **未读**按凭证和空间跟踪。当前凭证自己的发布不计入，其他设备使用独立凭证时可计入。新设备不追记全部历史。旧版缺少凭证信息的事件按项目近似判断。
+- **未解决**与已读无关。问题作者可用 `update_record_status` 单独标记解决。
+
+`update_summary.unread` 统计事件，`unread_records` 统计不同记录。`total_unread` 只统计共享空间，Owner 私有动态另计入 `private_unread`。`other_spaces_attention` 统计有重要动态的其他空间数。兼容字段 `mentions` 包含定向问题，请勿重复相加。
+
+用 `get_updates` 指定一个 `space_id`，Owner 也可以单独指定 `scope: private`。从最早一页开始，读完并整理整页后，用相同凭证和范围调用 `ack_updates`，传回该页的 `position`，再取下一页。预览、搜索、续研、只查一条或处理失败时不要确认。
+
+未读即撤回的内容会隐藏，已确认过的记录撤回时只提示撤回。遇到 `obsolete` 时注明结论已废弃，有 `superseded_by` 时查阅替代记录。
+
+<a id="troubleshooting"></a>
+## 收不到提醒时
+
+1. 先查模式、本地状态和 `/hooks` 信任状态。提交提示后留意五分钟间隔。`notifications.last_hook_check` 只表示服务端最近成功接受带标记请求的 UTC 时间，不能证明用户看到了提醒。
+2. 执行 `stellaweft doctor` 或 `stellaweft doctor --json` 做只读连接诊断。它不确认已读、不更新检查时间，也不能判断 Codex 信任状态。手动运行 `notify` 会影响提醒位置和冷却时间。
+3. 默认首次 HTTP 401 即提示，其他暂时性故障连续三次后提示，同类提示间隔 24 小时。有效的 200 或 204 会重置失败计数。详见[客户端配置](configuration.md#client)和[错误码](errors.md)。
+4. 更新主程序不会同步更新已复制的 `stellaweft-notify` 和 `stellaweft-headers`（Windows 带 `.exe`）。状态命令只比较提醒程序，差异不能单独证明故障。旧程序可能不识别本地开关。更新前征得同意并核对发行版校验值，保留绑定、凭证和已有 Hook，更新后重新审查信任。
