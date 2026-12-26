@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest a change to the research workflow
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the workflow without sharing credentials or private research.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should change?
+      description: Include a concrete example and the expected result.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Alternatives and impact
+      description: Mention workarounds and any effects on existing projects, permissions or privacy.

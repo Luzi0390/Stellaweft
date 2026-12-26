@@ -71,6 +71,8 @@ Checks are on demand by default. Choose silent mode or enable the optional Hook 
 
 ## Contributing and license
 
+[Changelog](CHANGELOG.en.md) · [Contributing](CONTRIBUTING.en.md) · [Security policy](SECURITY.en.md)
+
 [Requirements](docs/PRD.md) · [Technical design](docs/DESIGN.md) (Chinese)　GPT assisted with design, implementation, testing and documentation through Codex.
 
 Copyright (c) 2026 Stellaweft contributors

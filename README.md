@@ -71,6 +71,8 @@ sh deploy.sh --project Alpha --public-url https://research.example.org
 
 ## 贡献与许可
 
+[更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [安全说明](SECURITY.md)
+
 [产品需求](docs/PRD.md) · [技术设计](docs/DESIGN.md)　感谢 GPT 通过 Codex 协助设计、实现、测试和文档整理。
 
 Copyright (c) 2026 Stellaweft contributors

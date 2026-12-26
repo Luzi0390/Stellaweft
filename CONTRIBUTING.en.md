@@ -1,0 +1,32 @@
+# Contributing to Stellaweft
+
+[简体中文](CONTRIBUTING.md) · **English**
+
+Start with the [quick start](README.en.md) and [technical design](docs/DESIGN.md). The design document is in Chinese. Use the [security policy](SECURITY.en.md) for sensitive reports.
+
+## Run the checks
+
+Use Go 1.26 or later. Run these commands from the repository root.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go build -o stellaweft .
+```
+
+On Windows, name the executable `stellaweft.exe`. Format changed Go files with `gofmt`. Use a clean temporary deployment directory and synthetic data for manual checks. Keep local bindings, databases, dumps, logs and credentials out of commits.
+
+## Change a tool or client
+
+- For an MCP tool, check its schema in [server.go](server.go), the authorization path in [workspace.go](workspace.go) and the relevant storage transaction. Keep the project identity tied to the credential. Test allowed and denied requests, including a different space.
+- For a new client, use Streamable HTTP and project-scoped credentials. Respect the user's reminder choice. Never install hooks or grant trust without their participation. Check behavior when a feature is unavailable.
+- When adding an error, choose a stable code and local suggestion in [errors.go](errors.go). Update both [English](docs/errors.en.md) and [Chinese](docs/errors.md) references.
+- Update both versions of affected user guides. Preserve existing invitation anchors. Include migration and rollback details in the [changelog](CHANGELOG.en.md) if settings or stored data change.
+
+## Submit a change
+
+Keep each commit focused and use a short imperative subject. Include the problem, expected behavior and the checks you actually ran in the pull request. Describe any changes to storage, permissions or privacy. Use redacted examples.
+
+## License
+
+Stellaweft uses the source-available [MITNC-1.0 license](LICENSE) (`LicenseRef-MITNC-1.0`). Section 2 excludes Anthropic and other specified parties. Review its grant, restrictions and notice requirements before contributing or redistributing. Include any necessary [third-party notices](THIRD_PARTY_NOTICES).

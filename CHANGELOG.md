@@ -1,0 +1,48 @@
+# 更新日志
+
+**简体中文** · [English](CHANGELOG.en.md)
+
+已发布的下载项以 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) 为准。下方版本对应源码，可能早于正式发布。
+
+## 0.2.1
+
+### 研究协作
+
+- 按设备凭证保存提醒偏好。可用 `set_notification_mode` 选择按需、Hook 或静默。
+- 当前凭证的操作不计入自己的未读。同项目其他设备仍可看到。旧数据缺少来源凭证时按项目判断。
+- 动态摘要分别统计事件数和记录数。Hook 按记录合并预览，优先显示定向问题和提及。提醒和取页都不改变已读位置，处理完一页后用 `ack_updates` 确认。
+- 撤回和修正提醒会考虑此前的已读状态。被替代的记录可追踪新记录。
+
+### 安装和排查
+
+- 标签构建提供安装脚本、校验文件和 Linux、macOS、Windows 的 amd64 与 arm64 程序。客户端保存在项目内的 `.stellaweft/`。
+- 通过 `stellaweft doctor` 或 `stellaweft doctor --json` 核对绑定。服务端返回能力和结构化错误。Compose 通过 `GET /v1/health` 检查服务。
+- 自动检查连续失败时会提示，阈值和间隔可调。详见[提醒规则](docs/notifications.md)和[配置参考](docs/configuration.md)。
+- 官方服务端构建中的邀请和 Hook 指南指向对应版本的中英文文档。
+
+### 升级前
+
+- [备份并校验数据库](docs/deployment.md#backup)。服务启动时将 SQLite 结构从版本 1 或 2 升至 3。保留旧程序或镜像及对应备份，以便回滚。恢复快照会丢失之后的更改。
+- 代理同时转发 `/mcp` 和 `/v1/`。升级客户端后，用 `stellaweft notifications status` 核对项目内单独复制的 Hook 辅助程序。
+- 新客户端连接旧服务时，先检查可用工具再修改偏好。
+
+## 0.2.0
+
+- 增加 Codex 提交提示时的可选提醒，首次接入可选择按需或 Hook。
+- Compose 部署改为拉取 Docker Hub 预构建镜像。
+
+## 0.1.4
+
+- 精简邀请，增加英文邀请和英文接入指南。
+
+## 0.1.3
+
+- 支持远程 Owner 绑定和 Codex 项目级持久连接。
+
+## 0.1.2
+
+- 邀请中显示邀请人，省略空间信息。
+
+## 0.1.1
+
+- 支持一条命令部署、项目内配置和 Agent 协助加入。

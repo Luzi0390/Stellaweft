@@ -1,0 +1,34 @@
+name: Bug report
+description: Report a reproducible problem with Stellaweft
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security issues, follow [SECURITY.en.md](https://github.com/Luzi0390/Stellaweft/blob/main/SECURITY.en.md).
+        Remove tokens, codes, private addresses, headers, paths and research data before posting.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include server and client versions, OS, agent and deployment method. Use "unknown" where needed.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Use a minimal example with synthetic data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Redacted diagnostics
+      description: If the client is installed, review stellaweft doctor --json and share only relevant checks.
+      render: json

@@ -1,0 +1,48 @@
+# Changelog
+
+[简体中文](CHANGELOG.md) · **English**
+
+[GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) lists published downloads. A version heading below describes the source tree and may precede a release.
+
+## 0.2.1
+
+### Collaboration
+
+- Device credentials now have individual notification preferences. Choose on-demand checks, Hook reminders or silent mode. Set the preference with `set_notification_mode`.
+- New events exclude the sending credential from its own unread count. Other devices on the project can see them. Events from older databases use the project identity when the sending device is unknown.
+- Updates count both events and distinct records. Hook previews group replies by record and prioritize targeted questions and mentions. Reminders and reading a page leave the read position unchanged until `ack_updates`.
+- Withdrawals and corrections take prior acknowledgements into account. Superseded records point to their replacement.
+
+### Installation and diagnostics
+
+- Tagged builds provide checksums, installation scripts and binaries for Linux, macOS and Windows on amd64 and arm64. Project clients stay in `.stellaweft/`.
+- Use `stellaweft doctor` or `stellaweft doctor --json` to check a binding. The server advertises capabilities and structured error details. Compose checks `GET /v1/health`.
+- Automatic checks report repeated failures with a configurable threshold and cooldown. Review the [notification guide](docs/notifications.en.md) and [configuration reference](docs/configuration.en.md).
+- Official server builds link to the matching documentation in Chinese and English.
+
+### Before upgrading
+
+- [Back up and verify the database](docs/deployment.en.md#backup). Starting the server migrates SQLite schema 1 or 2 to 3. Keep the previous executable or image and the corresponding backup together for rollback. Restoring a snapshot loses later changes.
+- Forward both `/mcp` and `/v1/` through your proxy. Existing project helpers are separate copies. Use `stellaweft notifications status` to check the Hook helper after upgrading the client.
+- Newer clients can encounter older servers. Check available tools before changing preferences.
+
+## 0.2.0
+
+- Added optional Codex prompt-time reminders and a choice of on-demand or Hook checks during onboarding.
+- Switched the Compose deployment to a prebuilt Docker Hub image.
+
+## 0.1.4
+
+- Shortened invitations and added an English invitation and setup guide.
+
+## 0.1.3
+
+- Added remote owner pairing and persistent Codex project connections.
+
+## 0.1.2
+
+- Invitations identify the inviter and omit space details.
+
+## 0.1.1
+
+- Added one-command setup, project-local files and agent-assisted invitations.
