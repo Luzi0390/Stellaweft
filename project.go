@@ -29,11 +29,25 @@ func bindProject(args []string) error {
 	origin := opts.String("url", "", "trusted service root URL without /mcp")
 	file := opts.String("token-file", "", "project device token file or - for stdin")
 	device := opts.Bool("device-code", false, "read device code from stdin")
+	invite := opts.Bool("invite", false, "read an invitation from stdin for a new Guest project")
+	nickname := opts.String("nickname", "", "public nickname")
+	project := opts.String("project", "", "new Guest project name")
 	resume := opts.Bool("resume", false, "resume the pending binding")
 	stale := opts.Bool("confirm-stale", false, "confirm a pending binding older than 24 hours")
 	allowHTTP := opts.Bool("allow-http", false, "accept plaintext HTTP outside loopback")
-	if opts.Parse(args) != nil || opts.NArg() != 0 || *device && *file != "" || *resume && (*device || *file != "") || *stale && !*resume {
+	if opts.Parse(args) != nil || opts.NArg() != 0 {
 		return errors.New("invalid bind arguments; supply credentials only via file or stdin")
+	}
+	activate := *device || *invite
+	if *device && *invite || activate && *file != "" || *resume && (activate || *file != "") || *stale && !*resume {
+		return errors.New("choose one binding method")
+	}
+	if *invite {
+		if !validName(*nickname) || !validName(*project) {
+			return errors.New("--invite requires a valid --nickname and --project")
+		}
+	} else if *nickname != "" || *project != "" {
+		return errors.New("--nickname and --project require --invite")
 	}
 	if *origin == "" {
 		if *resume {
@@ -73,9 +87,13 @@ func bindProject(args []string) error {
 	if err = checkBindingDir(); err != nil {
 		return err
 	}
-	if *device {
+	method := "device"
+	if *invite {
+		method = "invitation"
+	}
+	if activate {
 		*file = "-"
-		supported, err := activationSupport(client, base, "device")
+		supported, err := activationSupport(client, base, method)
 		if err != nil {
 			return err
 		}
@@ -110,11 +128,20 @@ func bindProject(args []string) error {
 	value := strings.TrimSpace(line)
 	p := pendingBinding{Format: "stellaweft-binding-v1", Origin: base, Created: time.Now().UTC(), Method: "token", Token: value}
 	var info data
-	if *device {
-		if !strings.HasPrefix(value, "dev_") || len(value) != 47 {
-			return errors.New("expected a device code on stdin")
+	var fields map[string]string
+	if activate {
+		if *invite {
+			if !strings.HasPrefix(value, "inv_") || len(value) != 47 {
+				return errors.New("expected an invitation code on stdin")
+			}
+			fields = map[string]string{"invite_code": value, "nickname": strings.TrimSpace(*nickname), "project_name": strings.TrimSpace(*project)}
+		} else {
+			if !strings.HasPrefix(value, "dev_") || len(value) != 47 {
+				return errors.New("expected a device code on stdin")
+			}
+			fields = map[string]string{"device_code": value}
 		}
-		p.Method = "device"
+		p.Method = method
 		p.Token = secret("sw")
 	} else {
 		if !validBindingToken(value) {
@@ -135,8 +162,8 @@ func bindProject(args []string) error {
 	if err = stageBinding(p); err != nil {
 		return err
 	}
-	if *device {
-		result, err := activateBinding(client, p, map[string]string{"device_code": value})
+	if activate {
+		result, err := activateBinding(client, p, fields)
 		if err != nil {
 			return err
 		}
@@ -144,6 +171,9 @@ func bindProject(args []string) error {
 		info, code = verifyWorkspace(client, base, p.Token)
 		if code != "" {
 			return clientError("activation pending; use bind --resume --url ORIGIN", code)
+		}
+		if *invite && !joinedSpaceIDs(info)[number(result, "space_id")] {
+			return clientError("invited space unavailable", "invalid_response")
 		}
 		if number(info, "project_id") != number(result, "project_id") || number(info, "credential_id") != number(result, "credential_id") {
 			return clientError("activation identity mismatch", "invalid_response")

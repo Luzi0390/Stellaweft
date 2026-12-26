@@ -48,7 +48,7 @@ func readPending() (pendingBinding, error) {
 		return p, errors.New("invalid pending file")
 	}
 	raw, err := os.ReadFile(pendingFile)
-	if err != nil || json.Unmarshal(raw, &p) != nil || p.Format != "stellaweft-binding-v1" || !validBindingToken(p.Token) || p.Created.IsZero() || (p.Method != "device" && p.Method != "token") {
+	if err != nil || json.Unmarshal(raw, &p) != nil || p.Format != "stellaweft-binding-v1" || !validBindingToken(p.Token) || p.Created.IsZero() || (p.Method != "device" && p.Method != "invitation" && p.Method != "token") {
 		return p, errors.New("invalid pending binding")
 	}
 	canonical, _ := json.Marshal(p)
@@ -103,6 +103,9 @@ func clearPending(p pendingBinding) error {
 
 func finishBinding(p pendingBinding, info data) error {
 	role := str(info, "role")
+	if p.Method == "invitation" && role != "guest" {
+		return clientError("expected Guest project", "invalid_response")
+	}
 	config, err := yaml.Marshal(map[string]any{
 		"server_url": p.Origin, "role": role, "notification_limit": defaultNoticeLimit,
 		"notification_failure_threshold": defaultFailureThreshold, "notification_failure_cooldown": defaultFailureCooldown.String(),
@@ -165,6 +168,9 @@ func activateBinding(client *http.Client, p pendingBinding, fields map[string]st
 	fields["token_digest"] = fmt.Sprintf("%x", digest(p.Token))
 	payload, _ := json.Marshal(fields)
 	path := "/v1/devices/activate"
+	if p.Method == "invitation" {
+		path = "/v1/invitations/activate"
+	}
 	resp, err := client.Post(p.Origin+path, "application/json", bytes.NewReader(payload))
 	if err != nil {
 		return nil, clientError("activation", networkCode(err))
