@@ -38,13 +38,13 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 			host = strings.Trim(r.Host, "[]")
 		}
 		if !slices.Contains(hosts, strings.ToLower(host)) {
-			http.Error(w, "invalid host", 403)
+			httpError(w, "invalid_host", 403)
 			return
 		}
 		if origin := r.Header.Get("Origin"); origin != "" {
 			u, e := url.Parse(origin)
 			if e != nil || !strings.EqualFold(u.Host, r.Host) || u.User != nil || (u.Scheme != "https" && (r.TLS != nil || u.Scheme != "http")) {
-				http.Error(w, "invalid origin", 403)
+				httpError(w, "invalid_origin", 403)
 				return
 			}
 		}
@@ -54,7 +54,7 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 		case "/v1/notifications/summary":
 			if r.Method != http.MethodGet {
 				w.Header().Set("Allow", "GET")
-				http.Error(w, "GET required", 405)
+				httpError(w, "method_not_allowed", 405)
 				return
 			}
 			query := r.URL.Query()
@@ -63,7 +63,7 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 				var err error
 				limit, err = strconv.Atoi(v)
 				if err != nil || limit < 1 || limit > maxNoticeLimit {
-					http.Error(w, "invalid limit", 400)
+					httpError(w, "invalid_limit", 400)
 					return
 				}
 			}
@@ -72,39 +72,39 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 				var err error
 				after, err = strconv.ParseInt(v, 10, 64)
 				if err != nil || after < 0 {
-					http.Error(w, "invalid cursor", 400)
+					httpError(w, "invalid_cursor", 400)
 					return
 				}
 			}
 			tx, err := db.BeginTx(r.Context(), nil)
 			if err != nil {
-				http.Error(w, "storage_error", 500)
+				httpError(w, "storage_error", 500)
 				return
 			}
 			defer tx.Rollback()
 			u, err := authenticate(tx, token)
 			if err != nil || u.project == 0 {
 				w.Header().Set("WWW-Authenticate", "Bearer")
-				http.Error(w, "project credential required", 401)
+				httpError(w, "unauthorized", 401)
 				return
 			}
 			summary, err := notificationSummary(tx, u, after, limit, query.Get("pending"))
 			if err == problem("invalid_cursor") {
-				http.Error(w, "invalid cursor", 400)
+				httpError(w, "invalid_cursor", 400)
 				return
 			}
 			if err != nil {
-				http.Error(w, "storage_error", 500)
+				httpError(w, "storage_error", 500)
 				return
 			}
 			var mode string
 			if err = tx.QueryRow("SELECT notification_mode FROM credentials WHERE id=?", u.id).Scan(&mode); err != nil {
-				http.Error(w, "storage_error", 500)
+				httpError(w, "storage_error", 500)
 				return
 			}
 			if r.Header.Get("X-Stellaweft-Client") == "codex-hook" {
 				if _, err = tx.Exec("UPDATE credentials SET last_hook_check=? WHERE id=?", time.Now().UTC().Format(time.RFC3339), u.id); err != nil || tx.Commit() != nil {
-					http.Error(w, "storage_error", 500)
+					httpError(w, "storage_error", 500)
 					return
 				}
 			}
@@ -120,7 +120,7 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 			if token == "" || db.QueryRow(`SELECT c.project IS NULL,coalesce(p.owner,0) FROM credentials c
  LEFT JOIN projects p ON p.id=c.project WHERE c.digest=? AND c.revoked=0`, digest(token)).Scan(&isAdmin, &isOwner) != nil {
 				w.Header().Set("WWW-Authenticate", "Bearer")
-				http.Error(w, "unauthorized", 401)
+				httpError(w, "unauthorized", 401)
 				return
 			}
 			switch {
@@ -133,32 +133,32 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 			}
 		case "/v1/invitations/redeem", "/v1/devices/redeem":
 			if r.Method != "POST" {
-				http.Error(w, "POST required", 405)
+				httpError(w, "method_not_allowed", 405)
 				return
 			}
 			if len(r.Header.Values("Authorization")) > 0 && token == "" {
-				http.Error(w, "unauthorized", 401)
+				httpError(w, "unauthorized", 401)
 				return
 			}
 			a := map[string]string{}
 			dec := json.NewDecoder(r.Body)
 			if dec.Decode(&a) != nil || dec.Decode(new(any)) != io.EOF {
-				http.Error(w, "invalid_request", 400)
+				httpError(w, "invalid_request", 400)
 				return
 			}
 			tx, e := db.BeginTx(r.Context(), nil)
 			if e != nil {
-				http.Error(w, "storage_error", 500)
+				httpError(w, "storage_error", 500)
 				return
 			}
 			defer tx.Rollback()
 			out, e := redeem(tx, r.URL.Path == "/v1/devices/redeem", a, token)
 			if e != nil {
-				http.Error(w, message(e), 400)
+				httpError(w, message(e), 400)
 				return
 			}
 			if tx.Commit() != nil {
-				http.Error(w, "storage_error", 500)
+				httpError(w, "storage_error", 500)
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -247,16 +247,16 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 		mcp.AddTool(srv, &mcp.Tool{Name: name, Description: desc, InputSchema: schema}, func(ctx context.Context, req *mcp.CallToolRequest, a map[string]any) (*mcp.CallToolResult, any, error) {
 			tx, err := db.BeginTx(ctx, nil)
 			if err != nil {
-				return nil, nil, problem("storage_error")
+				return toolError("storage_error")
 			}
 			defer tx.Rollback()
 			u, err := authenticate(tx, bearer(req.Extra.Header))
 			if err != nil || admin != (u.project == 0) || owner != u.owner {
-				return nil, nil, problem("unauthorized")
+				return toolError("unauthorized")
 			}
 			out, err := execute(tx, u, name, a, pageSize)
 			if err != nil {
-				return nil, nil, problem(message(err))
+				return toolError(message(err))
 			}
 			if publicURL != "" && (name == "create_invite" || name == "create_device_code" || name == "create_project") {
 				out["server_url"] = publicURL
@@ -270,16 +270,16 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 					sid = out["space_id"].(int64)
 				}
 				if err = attachUpdates(tx, u, sid, str(a, "scope") == "private", name, out); err != nil {
-					return nil, nil, problem("storage_error")
+					return toolError("storage_error")
 				}
 			}
 			if tx.Commit() != nil {
-				return nil, nil, problem("storage_error")
+				return toolError("storage_error")
 			}
 			return nil, out, nil
 		})
 	}
-	add("get_workspace_info", "Show identity, permissions, spaces and notification setup. total_unread excludes private events. update_summary counts unread events and distinct records for the selected scope. unresolved questions are independent of reading. Only on first setup with notifications.mode=unset, offer on_demand (default), silent or a supported Hook (on prompt submission, at most every 5 minutes). Save explicit choices with set_notification_mode. Never re-prompt on reuse. last_hook_check only records when the server accepted a tagged check.", "space_id?")
+	add("get_workspace_info", "Show identity, permissions, spaces, server version, capabilities and notification setup. total_unread excludes private events. update_summary counts unread events and distinct records for the selected scope. unresolved questions are independent of reading. Only on first setup with notifications.mode=unset, offer on_demand (default), silent or a supported Hook (on prompt submission, at most every 5 minutes). Save explicit choices with set_notification_mode. Never re-prompt on reuse. last_hook_check only records when the server accepted a tagged check.", "space_id?")
 	if admin || owner {
 		add("create_space", "Owner only. Create a shared space with an owner project and public nickname.", "name nickname description? project_id?")
 		add("create_invite", "Owner or admin. Issue a single-use 24h invitation. Set lang=en for an English message and guide, otherwise use zh (default). Do not append space details. Give the user only invite_message to share privately. If server_url is missing, ask for a reachable root URL before forwarding.", "space_id lang?")

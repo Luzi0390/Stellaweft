@@ -104,12 +104,15 @@ func bindProject(args []string) error {
 		payload, _ := json.Marshal(map[string]string{"device_code": token})
 		resp, err := client.Post(base+"/v1/devices/redeem", "application/json", strings.NewReader(string(payload)))
 		if err != nil {
-			return err
+			return clientError("device redemption", networkCode(err))
 		}
 		defer resp.Body.Close()
 		var result struct{ Token string }
-		if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result) != nil {
-			return fmt.Errorf("device redemption failed (HTTP %d)", resp.StatusCode)
+		if resp.StatusCode != http.StatusOK {
+			return clientError("device redemption", responseCode(resp))
+		}
+		if json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result) != nil {
+			return clientError("device redemption", "invalid_response")
 		}
 		token = result.Token
 	}
@@ -126,11 +129,11 @@ func bindProject(args []string) error {
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return clientError("project verification", networkCode(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("project verification failed (HTTP %d)", resp.StatusCode)
+		return clientError("project verification", responseCode(resp))
 	}
 	var reply struct {
 		Result struct {
@@ -139,7 +142,7 @@ func bindProject(args []string) error {
 		}
 	}
 	if err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&reply); err != nil || reply.Result.IsError || len(reply.Result.Content) == 0 {
-		return errors.New("invalid workspace response")
+		return clientError("project verification", "invalid_response")
 	}
 	var info struct {
 		Role string

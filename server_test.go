@@ -219,6 +219,39 @@ func TestInvitation(t *testing.T) {
 	}
 }
 
+func TestDiagnosticErrors(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	g := f.guest(sid)
+	info := f.ok(g, "get_workspace_info", data{})["server"].(data)
+	if info["version"] != version || !strings.Contains(fmt.Sprint(info["capabilities"]), "error_details") {
+		t.Fatal(info)
+	}
+	_, body := f.post(g, "/mcp", data{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": data{"name": "read", "arguments": data{"space_id": sid, "record_id": "R999"}}})
+	var r struct {
+		Result struct {
+			IsError           bool
+			StructuredContent data
+			Content           []struct{ Text string }
+		}
+	}
+	if json.Unmarshal([]byte(body), &r) != nil || !r.Result.IsError || len(r.Result.Content) != 1 || r.Result.Content[0].Text != "record_unavailable" ||
+		r.Result.StructuredContent["code"] != "record_unavailable" || r.Result.StructuredContent["retryable"] != false || r.Result.StructuredContent["suggestion"] != "check_scope" {
+		t.Fatal("missing compatible MCP error")
+	}
+	w := httptest.NewRecorder()
+	httpError(w, "code_expired", 400)
+	if responseCode(w.Result()) != "code_expired" || w.Header().Get("Stellaweft-Suggestion") != "request_new_code" || w.Header().Get("Stellaweft-Retryable") != "false" {
+		t.Fatal("redemption error")
+	}
+	for _, v := range []string{"code_expired", "untrusted-proxy-body"} {
+		resp := &http.Response{StatusCode: 400, Body: io.NopCloser(strings.NewReader(v))}
+		if got := responseCode(resp); got != "code_expired" && got != "invalid_request" {
+			t.Fatal("unsafe HTTP fallback")
+		}
+	}
+}
+
 func TestIsolation(t *testing.T) {
 	f := setup(t)
 	s1, s2 := f.space(), f.space()

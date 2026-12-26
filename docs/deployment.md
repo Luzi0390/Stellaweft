@@ -180,6 +180,8 @@ Compose 用户在下列命令前加 `docker compose exec -T stellaweft`。先核
 <a id="troubleshooting"></a>
 ## 故障排查 · Troubleshooting
 
+[错误码与处理建议 · Error reference](errors.md) · [Wiki 排查页 · Troubleshooting](../wiki/Troubleshooting.md)
+
 | 现象 / Symptom | 检查 / Check |
 | --- | --- |
 | 检测到已有配置或部分数据 / Existing or partial installation | 先核对已有配置、数据库和凭证。不要删除或覆盖现有数据。在独立空目录首次部署，或按原配置恢复 / Inspect the configuration, database and credentials. Preserve existing state and use a fresh directory or resume the original deployment |

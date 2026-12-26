@@ -8,6 +8,10 @@ import (
 func str(a data, k string) string   { v, _ := a[k].(string); return v }
 func number(a data, k string) int64 { v, _ := a[k].(float64); return int64(v) }
 
+func serverInfo() data {
+	return data{"version": version, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details"}}
+}
+
 func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
 	if u.project == 0 {
 		spaces, err := query(tx, "SELECT id space_id,name,description FROM spaces WHERE private_project IS NULL AND (?=0 OR id=?)", sid, sid)
@@ -15,7 +19,7 @@ func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
 			return nil, err
 		}
 		devices, err := query(tx, `SELECT c.id credential_id,c.project project_id,p.name,p.owner FROM credentials c JOIN projects p ON c.project=p.id WHERE revoked=0`)
-		return data{"role": "admin", "spaces": spaces, "devices": devices}, err
+		return data{"server": serverInfo(), "role": "admin", "spaces": spaces, "devices": devices}, err
 	}
 	var name string
 	if err := tx.QueryRow("SELECT name FROM projects WHERE id=?", u.project).Scan(&name); err != nil {
@@ -35,7 +39,7 @@ func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
 	if u.owner {
 		role = "owner"
 	}
-	out := data{"role": role, "project_id": u.project, "project_name": name, "credential_id": u.id, "spaces": spaces, "private": u.owner, "can_invite": u.owner}
+	out := data{"server": serverInfo(), "role": role, "project_id": u.project, "project_name": name, "credential_id": u.id, "spaces": spaces, "private": u.owner, "can_invite": u.owner}
 	out["notification_hook"] = data{
 		"client": "Codex", "event": "UserPromptSubmit", "cooldown_seconds": 300,
 		"optional": true, "local_status": "unknown", "requires_user_consent": true,
