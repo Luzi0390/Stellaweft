@@ -16,6 +16,8 @@ go build -o stellaweft .
 
 Windows 的输出文件名用 `stellaweft.exe`。用 `gofmt` 格式化修改过的 Go 文件。手动验证使用独立临时目录和虚构数据。请勿提交绑定、数据库、快照、日志或凭证。
 
+仅检查文档时运行 `go test -count=1 -run '^TestDocumentation' .`。离线检查覆盖仓库内行内链接、显式锚点、语言切换、YAML 示例、错误码表和更新日志首个版本。供链接跳转的章节使用稳定的 `<a id="…"></a>` 锚点。
+
 ## 修改工具和客户端
 
 - 修改 MCP 工具时检查 [server.go](server.go) 的参数定义、[workspace.go](workspace.go) 的授权逻辑和相关存储事务。由凭证决定项目身份。验证正常请求、拒绝请求和跨空间访问。

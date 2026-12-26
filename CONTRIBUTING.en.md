@@ -16,6 +16,8 @@ go build -o stellaweft .
 
 On Windows, name the executable `stellaweft.exe`. Format changed Go files with `gofmt`. Use a clean temporary deployment directory and synthetic data for manual checks. Keep local bindings, databases, dumps, logs and credentials out of commits.
 
+Run `go test -count=1 -run '^TestDocumentation' .` for the offline documentation checks. They check inline repository links, explicit anchors, language switches, YAML examples, error tables and the latest changelog version. Use stable `<a id="…"></a>` targets for linked sections.
+
 ## Change a tool or client
 
 - For an MCP tool, check its schema in [server.go](server.go), the authorization path in [workspace.go](workspace.go) and the relevant storage transaction. Keep the project identity tied to the credential. Test allowed and denied requests, including a different space.
