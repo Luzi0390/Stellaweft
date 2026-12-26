@@ -33,13 +33,20 @@ func bindProject(args []string) error {
 	nickname := opts.String("nickname", "", "public nickname")
 	project := opts.String("project", "", "new Guest project name")
 	resume := opts.Bool("resume", false, "resume the pending binding")
+	cancel := opts.Bool("cancel", false, "cancel a pending binding after checking its credential")
+	localOnly := opts.Bool("local-only", false, "allow local cancellation if the service cannot be reached")
+	legacy := opts.Bool("legacy", false, "confirm the Owner verified a legacy server and accept one-time redemption")
 	stale := opts.Bool("confirm-stale", false, "confirm a pending binding older than 24 hours")
 	allowHTTP := opts.Bool("allow-http", false, "accept plaintext HTTP outside loopback")
 	if opts.Parse(args) != nil || opts.NArg() != 0 {
 		return errors.New("invalid bind arguments; supply credentials only via file or stdin")
 	}
 	activate := *device || *invite
-	if *device && *invite || activate && *file != "" || *resume && (activate || *file != "") || *stale && !*resume {
+	recovering := *resume || *cancel
+	if *resume && *cancel || *localOnly && !*cancel || *stale && !*resume || *legacy && !activate {
+		return errors.New("invalid recovery or legacy flags")
+	}
+	if *device && *invite || activate && *file != "" || recovering && (activate || *file != "") {
 		return errors.New("choose one binding method")
 	}
 	if *invite {
@@ -50,7 +57,7 @@ func bindProject(args []string) error {
 		return errors.New("--nickname and --project require --invite")
 	}
 	if *origin == "" {
-		if *resume {
+		if recovering {
 			return errors.New("confirm the original server using --url ORIGIN")
 		}
 		*origin = local
@@ -64,13 +71,16 @@ func bindProject(args []string) error {
 	}
 	base := strings.TrimSuffix(*origin, "/")
 	client := &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if *resume {
+	if recovering {
 		p, err := readPending()
 		if err != nil {
 			return err
 		}
 		if p.Origin != base {
 			return errors.New("--url must match the original pending server")
+		}
+		if *cancel {
+			return cancelPending(client, p, *localOnly)
 		}
 		if time.Since(p.Created) >= 24*time.Hour && !*stale {
 			return errors.New("pending for at least 24 hours; verify the original project and server before passing --confirm-stale")
@@ -97,8 +107,11 @@ func bindProject(args []string) error {
 		if err != nil {
 			return err
 		}
-		if !supported {
-			return clientError("cannot confirm activation support; check proxy and server with Owner", "unsupported_feature")
+		if supported && *legacy {
+			return errors.New("server supports activation; remove --legacy")
+		}
+		if !supported && !*legacy {
+			return clientError("cannot confirm activation support; check proxy and confirm an old server with the Owner before opting into --legacy", "unsupported_feature")
 		}
 	}
 	if *file == "" {
@@ -159,11 +172,13 @@ func bindProject(args []string) error {
 	if err = localDir(".stellaweft"); err != nil {
 		return err
 	}
-	if err = stageBinding(p); err != nil {
-		return err
+	if !*legacy {
+		if err = stageBinding(p); err != nil {
+			return err
+		}
 	}
 	if activate {
-		result, err := activateBinding(client, p, fields)
+		result, err := activateBinding(client, &p, fields, *legacy)
 		if err != nil {
 			return err
 		}
@@ -175,7 +190,7 @@ func bindProject(args []string) error {
 		if *invite && !joinedSpaceIDs(info)[number(result, "space_id")] {
 			return clientError("invited space unavailable", "invalid_response")
 		}
-		if number(info, "project_id") != number(result, "project_id") || number(info, "credential_id") != number(result, "credential_id") {
+		if number(info, "project_id") != number(result, "project_id") || !*legacy && number(info, "credential_id") != number(result, "credential_id") {
 			return clientError("activation identity mismatch", "invalid_response")
 		}
 	}

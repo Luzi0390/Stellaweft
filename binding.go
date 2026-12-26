@@ -101,6 +101,26 @@ func clearPending(p pendingBinding) error {
 	return os.Remove(pendingDir)
 }
 
+func cancelPending(client *http.Client, p pendingBinding, localOnly bool) error {
+	for _, file := range []string{"config.yaml", "owner.token", "guest.token"} {
+		if _, err := os.Lstat(".stellaweft/" + file); !os.IsNotExist(err) {
+			return errors.New("existing binding files; refusing to cancel")
+		}
+	}
+	info, code := verifyWorkspace(client, p.Origin, p.Token)
+	if code == "" {
+		return fmt.Errorf("credential %d is active; revoke it before cancelling", number(info, "credential_id"))
+	}
+	if code != "unauthorized" && !localOnly {
+		return clientError("could not verify credential; use --local-only only if you accept leaving a possible active credential", code)
+	}
+	if err := clearPending(p); err != nil {
+		return err
+	}
+	fmt.Println("Local pending binding removed. No server credential was revoked.")
+	return nil
+}
+
 func finishBinding(p pendingBinding, info data) error {
 	role := str(info, "role")
 	if p.Method == "invitation" && role != "guest" {
@@ -113,26 +133,33 @@ func finishBinding(p pendingBinding, info data) error {
 	if err != nil {
 		return err
 	}
-	// Commit the config last. A retry can complete a matching partial write.
-	for _, file := range []struct {
-		name string
-		body []byte
-	}{
-		{role + ".token", []byte(p.Token + "\n")}, {"config.yaml", config},
-	} {
-		path := ".stellaweft/" + file.name
-		err = writeBindingFile(path, file.body)
-		if errors.Is(err, os.ErrExist) {
-			fi, e := os.Lstat(path)
-			if e == nil && fi.Mode().IsRegular() && fi.Size() == int64(len(file.body)) {
-				if raw, e := os.ReadFile(path); e == nil && bytes.Equal(raw, file.body) {
-					continue
-				}
-			}
-			return errors.New("conflicting local binding; keeping existing files")
+	// Verify all existing files before writing either one. Only an exact
+	// match can be left over from a previously interrupted commit.
+	current, err := readPending()
+	if err != nil || current != p {
+		return errors.New("pending binding changed; refusing to complete")
+	}
+	files := map[string][]byte{role + ".token": []byte(p.Token + "\n"), "config.yaml": config}
+	for _, name := range []string{"owner.token", "guest.token", "config.yaml"} {
+		path := ".stellaweft/" + name
+		fi, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
 		}
-		if err != nil {
-			return err
+		body, ok := files[name]
+		if err == nil && ok && fi.Mode().IsRegular() && fi.Size() == int64(len(body)) {
+			if raw, e := os.ReadFile(path); e == nil && bytes.Equal(raw, body) {
+				delete(files, name)
+				continue
+			}
+		}
+		return errors.New("conflicting local binding; keeping existing files")
+	}
+	for _, name := range []string{role + ".token", "config.yaml"} {
+		if body, ok := files[name]; ok {
+			if err := writeBindingFile(".stellaweft/"+name, body); err != nil {
+				return err
+			}
 		}
 	}
 	if err = clearPending(p); err != nil {
@@ -158,19 +185,30 @@ func activationSupport(client *http.Client, base, method string) (bool, error) {
 		Protocol int
 		Features []string
 	}
-	if json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&caps) != nil || caps.Protocol != 1 || caps.Features == nil {
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
+	if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &caps) != nil || caps.Protocol != 1 || caps.Features == nil {
 		return false, clientError("capabilities", "invalid_response")
 	}
 	return slices.Contains(caps.Features, method+"_activation"), nil
 }
 
-func activateBinding(client *http.Client, p pendingBinding, fields map[string]string) (data, error) {
-	fields["token_digest"] = fmt.Sprintf("%x", digest(p.Token))
-	payload, _ := json.Marshal(fields)
-	path := "/v1/devices/activate"
+func activateBinding(client *http.Client, p *pendingBinding, fields map[string]string, legacy bool) (data, error) {
+	path := "/v1/devices/"
 	if p.Method == "invitation" {
-		path = "/v1/invitations/activate"
+		path = "/v1/invitations/"
 	}
+	if legacy {
+		// Reserve the directory before redeeming. Old servers return the credential once.
+		if err := os.Mkdir(pendingDir, 0700); err != nil {
+			return nil, err
+		}
+		defer os.Remove(pendingDir) // only succeeds if still empty
+		path += "redeem"
+	} else {
+		fields["token_digest"] = fmt.Sprintf("%x", digest(p.Token))
+		path += "activate"
+	}
+	payload, _ := json.Marshal(fields)
 	resp, err := client.Post(p.Origin+path, "application/json", bytes.NewReader(payload))
 	if err != nil {
 		return nil, clientError("activation", networkCode(err))
@@ -180,16 +218,29 @@ func activateBinding(client *http.Client, p pendingBinding, fields map[string]st
 		code := responseCode(resp)
 		// A rejected code or invalid input rolled back. Never discard the
 		// credential on ambiguous proxy errors or a lost success response.
-		if resp.StatusCode == 400 && resp.Header.Get("Stellaweft-Error") == code {
+		if !legacy && resp.StatusCode == 400 && resp.Header.Get("Stellaweft-Error") == code {
 			switch code {
 			case "invalid_code", "code_expired", "invalid_project", "invalid_nickname", "nickname_taken":
-				return nil, errors.Join(clientError("activation", code), clearPending(p))
+				return nil, errors.Join(clientError("activation", code), clearPending(*p))
 			}
 		}
 		return nil, clientError("activation", code)
 	}
 	var result data
-	if json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result) != nil || number(result, "project_id") < 1 || number(result, "credential_id") < 1 || result["token"] != nil {
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
+	if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &result) != nil || number(result, "project_id") < 1 {
+		return nil, clientError("activation", "invalid_response")
+	}
+	if legacy {
+		p.Token = str(result, "token")
+		if !validBindingToken(p.Token) {
+			return nil, clientError("legacy redemption", "invalid_response")
+		}
+		record, _ := json.Marshal(p)
+		if err := writeBindingFile(pendingFile, record); err != nil {
+			return nil, fmt.Errorf("legacy credential could not be saved; ask Owner to revoke it: %w", err)
+		}
+	} else if number(result, "credential_id") < 1 || result["token"] != nil {
 		return nil, clientError("activation", "invalid_response")
 	}
 	return result, nil

@@ -248,7 +248,7 @@ func main() {
 }
 
 func run(args []string) error {
-	usage := errors.New("usage: stellaweft version | doctor [--json] | start [--project NAME] [--public-url URL] [--allow-http] | owner-code | bind [--url ORIGIN] [--token-file FILE|- | --device-code | --invite --nickname NAME --project NAME | --resume [--confirm-stale]] [--allow-http] | join --nickname NAME [--url ORIGIN] [--allow-http] | codex-setup [--notifications] | notifications enable|disable|status | notify | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
+	usage := errors.New("usage: stellaweft version | doctor [--json] | start [--project NAME] [--public-url URL] [--allow-http] | owner-code | bind [--url ORIGIN] [--token-file FILE|- | --device-code | --invite --nickname NAME --project NAME | --resume [--confirm-stale] | --cancel [--local-only]] [--legacy] [--allow-http] | join --nickname NAME [--url ORIGIN] [--allow-http] | codex-setup [--notifications] | notifications enable|disable|status | notify | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
 	if len(args) == 0 {
 		return usage
 	}

@@ -135,3 +135,104 @@ func TestBindInvite(t *testing.T) {
 		t.Fatal("overwrote bound project")
 	}
 }
+
+func TestBindingCancel(t *testing.T) {
+	f := setup(t)
+	cases := []string{"active", "revoked", "offline", "unknown-files", "bound"}
+	for _, mode := range cases {
+		t.Run(mode, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if err := localDir(".stellaweft"); err != nil {
+				t.Fatal(err)
+			}
+			token := f.second(f.owner)
+			origin := f.url
+			if mode == "offline" {
+				srv := httptest.NewServer(http.NotFoundHandler())
+				origin = srv.URL
+				srv.Close()
+			}
+			if mode == "revoked" {
+				if _, err := f.db.Exec("UPDATE credentials SET revoked=1 WHERE digest=?", digest(token)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			p := pendingBinding{Format: "stellaweft-binding-v1", Method: "device", Origin: origin, Created: time.Now().UTC(), Token: token}
+			if err := stageBinding(p); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "unknown-files" {
+				if err := writeNew(pendingDir+"/unknown", "preserve"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode == "bound" {
+				if err := writeNew(".stellaweft/config.yaml", "existing"); err != nil {
+					t.Fatal(err)
+				}
+				if err := bindProject([]string{"--resume", "--url", origin}); err == nil {
+					t.Fatal("overwrote existing config")
+				}
+				if _, err := os.Stat(".stellaweft/owner.token"); !os.IsNotExist(err) {
+					t.Fatal("wrote token despite conflicting config")
+				}
+			}
+			args := []string{"--cancel", "--url", origin}
+			if mode == "offline" {
+				if err := bindProject(args); err == nil {
+					t.Fatal("cleared without explicit local consent")
+				}
+			}
+			if mode != "revoked" {
+				args = append(args, "--local-only")
+			}
+			err := bindProject(args)
+			_, statErr := os.Stat(pendingFile)
+			allowed := mode == "revoked" || mode == "offline"
+			if (err == nil) != allowed || os.IsNotExist(statErr) != allowed {
+				t.Fatalf("unexpected cancel result: %v", err)
+			}
+		})
+	}
+}
+
+func TestBindingLegacyOptIn(t *testing.T) {
+	f := setup(t)
+	backend := handler(f.db, []string{"127.0.0.1"}, f.url, defaultUpdatesPageSize)
+	for _, status := range []int{404, 502, 200} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			var posts atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/capabilities" && status != 200 {
+					w.WriteHeader(status)
+					return
+				}
+				if r.URL.Path == devicePath {
+					posts.Add(1)
+				}
+				backend.ServeHTTP(w, r)
+			}))
+			defer srv.Close()
+			code := str(f.ok(f.owner, "create_device_code", data{}), "device_code")
+			args := []string{"--url", srv.URL, "--device-code"}
+			if status != 200 {
+				if err := runBinding(t, code, args...); err == nil || posts.Load() != 0 {
+					t.Fatal("automatic downgrade")
+				}
+			}
+			err := runBinding(t, code, append(args, "--legacy")...)
+			if status == 404 {
+				if err != nil || posts.Load() != 1 {
+					t.Fatal("explicit legacy redemption failed", err)
+				}
+				_, token, _, err := projectBinding(".stellaweft")
+				if err != nil || token == f.owner {
+					t.Fatal("wrong legacy credential")
+				}
+			} else if err == nil || posts.Load() != 0 {
+				t.Fatal("downgraded after proxy failure or on modern service")
+			}
+		})
+	}
+}
