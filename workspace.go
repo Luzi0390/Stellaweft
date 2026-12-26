@@ -39,6 +39,7 @@ func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
 	out["notification_hook"] = data{
 		"client": "Codex", "event": "UserPromptSubmit", "cooldown_seconds": 300,
 		"optional": true, "local_status": "unknown", "requires_user_consent": true,
+		"default_mode": "on_demand", "on_demand_tool": "get_updates",
 		"setup":  "stellaweft codex-setup --notifications",
 		"review": "/hooks",
 	}

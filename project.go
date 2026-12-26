@@ -336,7 +336,9 @@ func setupCodex(notify bool) error {
 	if notify {
 		fmt.Println("Review and trust the project's UserPromptSubmit hook in Codex (/hooks) to enable reminders.")
 	} else {
-		fmt.Println("Reopen this trusted project in Codex and verify get_workspace_info. Optional reminders: stellaweft codex-setup --notifications")
+		fmt.Println("Reopen this trusted project in Codex and verify get_workspace_info.")
+		fmt.Println("How should Codex check for updates? Ask on demand (default, no setup), or check when you send a prompt (at most once every 5 minutes).")
+		fmt.Println("Only if you choose automatic checks, run: stellaweft codex-setup --notifications")
 	}
 	return nil
 }

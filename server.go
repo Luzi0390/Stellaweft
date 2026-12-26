@@ -145,7 +145,7 @@ func inviteMessage(origin, inviter, code string, expires int64, lang string) str
 		if origin == "" {
 			origin = "[Replace with the service URL before sharing]"
 		}
-		return fmt.Sprintf(`Please follow the guide to join Stellaweft and configure MCP for this project.
+		return fmt.Sprintf(`Follow the guide to join Stellaweft and set up MCP for this project. On first setup, ask me to choose between Hook reminders and on-demand checks.
 
 Invited by: %s
 Server: %s
@@ -157,7 +157,7 @@ Guide: https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#invite`
 	if origin == "" {
 		origin = "[Owner 转发前请替换为受邀者可访问的服务根地址]"
 	}
-	return fmt.Sprintf(`请按接入指南帮我加入 Stellaweft，配置当前项目的 MCP。
+	return fmt.Sprintf(`请按指南帮我加入 Stellaweft 并配置当前项目的 MCP。首次接入后，请让我选择 Hook 自动提醒或按需查询。
 
 邀请人：%s
 服务地址：%s
@@ -248,7 +248,7 @@ func tools(db *sql.DB, admin, owner bool, publicURL string) *mcp.Server {
 			return nil, out, nil
 		})
 	}
-	add("get_workspace_info", "Show identity, permissions, spaces, publishing settings and optional notification setup. During onboarding or when asked about reminders, check local Codex support, project binding and existing hooks. Offer reminders without repeating the prompt. Install only with explicit user consent. Never overwrite hooks or approve trust for the user.", "space_id?")
+	add("get_workspace_info", "Show identity, permissions, spaces, publishing settings and optional notification setup. After verifying a new project, check local Codex support, binding and existing hooks. If supported and unconfigured, ask once whether to check on demand with get_updates (default, no setup) or use a Hook to check on prompt submission at most once every 5 minutes. Skip on project reuse unless asked. Install only with explicit user consent. Never overwrite hooks or approve trust for the user.", "space_id?")
 	if admin || owner {
 		add("create_space", "Owner only. Create a shared space with an owner project and public nickname.", "name nickname description? project_id?")
 		add("create_invite", "Owner or admin. Issue a single-use 24h invitation. Set lang=en for an English message and guide, otherwise use zh (default). Do not append space details. Give the user only invite_message to share privately. If server_url is missing, ask for a reachable root URL before forwarding.", "space_id lang?")
