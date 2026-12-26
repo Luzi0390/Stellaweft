@@ -6,30 +6,52 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
 )
 
+const (
+	defaultNoticeLimit = 5
+	maxNoticeLimit     = 50
+)
+
 type noticeRef struct {
+	id     int64
 	Space  int64  `json:"space_id"`
 	Record int64  `json:"record_no"`
 	Kind   string `json:"kind"`
 }
 
 type notifications struct {
-	Unread   int         `json:"unread"`
-	Mentions int         `json:"mentions"`
-	Replies  int         `json:"replies"`
-	Updates  int         `json:"updates"`
-	Latest   int64       `json:"latest_event_id"`
-	Direct   []noticeRef `json:"direct"`
+	Questions int         `json:"questions"`
+	Deferred  int         `json:"deferred,omitempty"`
+	Next      string      `json:"next,omitempty"`
+	Unread    int         `json:"unread"`
+	Mentions  int         `json:"mentions"`
+	Replies   int         `json:"replies"`
+	Updates   int         `json:"updates"`
+	Latest    int64       `json:"latest_event_id"`
+	Direct    []noticeRef `json:"direct"`
 }
 
 // Reply events and replies are appended together. Match their per-record tails
 // before filtering by sender or target so that a partial unread page still aligns.
-func notificationSummary(tx *sql.Tx, u identity, after int64) (notifications, error) {
+func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending string) (notifications, error) {
 	var out notifications
+	// A continuation revisits only undelivered questions and mentions in (floor, after].
+	floor := after
+	var rank int
+	var before int64
+	if pending != "" {
+		_, err := fmt.Sscanf(pending, "%d:%d:%d", &floor, &rank, &before)
+		if err != nil || floor < 0 || before <= floor || before > after || rank < 0 || rank > 1 ||
+			pending != fmt.Sprintf("%d:%d:%d", floor, rank, before) {
+			return out, problem("invalid_cursor")
+		}
+		out.Latest = after
+	}
 	rows, err := tx.Query(`WITH pending AS (
  SELECT e.id,e.space,e.no,e.action,e.target,m.nickname,r.id record,r.author
  FROM positions p JOIN members m ON m.space=p.space AND m.project=? AND m.active
@@ -44,45 +66,66 @@ func notificationSummary(tx *sql.Tx, u identity, after int64) (notifications, er
  SELECT record,author,row_number() OVER (PARTITION BY record ORDER BY id DESC) seq
  FROM replies WHERE record IN (SELECT record FROM reply_events)
  )
- SELECT p.id,p.space,p.no,p.action,p.target=p.nickname,p.author=?
+ SELECT p.id,p.space,p.no,
+ CASE WHEN p.target=p.nickname AND p.action='question' THEN 0
+      WHEN p.target=p.nickname THEN 1
+      WHEN p.action='reply' AND p.author=? THEN 2 ELSE 3 END priority
  FROM pending p LEFT JOIN reply_events e ON e.id=p.id
  LEFT JOIN senders a ON a.record=e.record AND a.seq=e.seq
  WHERE (CASE WHEN p.action='reply' THEN a.author ELSE p.author END) != ?
- ORDER BY p.id DESC`, u.project, after, u.id, u.project, u.project)
+ ORDER BY priority,p.id DESC`, u.project, floor, u.id, u.project, u.project)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id, space, no int64
-		var action string
-		var targeted, mine bool
-		if err := rows.Scan(&id, &space, &no, &action, &targeted, &mine); err != nil {
+		var ref noticeRef
+		var priority int
+		if err := rows.Scan(&ref.id, &ref.Space, &ref.Record, &priority); err != nil {
 			return out, err
 		}
-		out.Latest = max(out.Latest, id)
+		// Keep the full reply tail in SQL so new replies cannot shift sender matching.
+		if pending != "" && (ref.id > after || priority > 1 || priority < rank || (priority == rank && ref.id > before)) {
+			continue
+		}
+		out.Latest = max(out.Latest, ref.id)
 		out.Unread++
-		switch {
-		case targeted:
+		switch priority {
+		case 0:
+			out.Questions++
+			out.Mentions++ // Older clients count questions as mentions.
+			ref.Kind = "question"
+		case 1:
 			out.Mentions++
-			if action != "question" {
-				action = "mention"
-			}
-		case action == "reply" && mine:
+			ref.Kind = "mention"
+		case 2:
 			out.Replies++
+			ref.Kind = "reply"
 		default:
 			out.Updates++
 			continue
 		}
-		if len(out.Direct) < 3 {
-			out.Direct = append(out.Direct, noticeRef{space, no, action})
+		if len(out.Direct) < limit {
+			out.Direct = append(out.Direct, ref)
+		} else if priority < 2 {
+			out.Deferred++
+			if out.Next == "" {
+				out.Next = fmt.Sprintf("%d:%d:%d", floor, priority, ref.id)
+			}
 		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	if pending != "" && out.Unread == 0 {
+		// The remaining items may have been read, withdrawn or made inaccessible.
+		return notificationSummary(tx, u, after, limit, "")
+	}
+	return out, nil
 }
 
 func checkNotifications(dir string, output io.Writer) {
-	base, token, err := projectBinding(dir)
+	base, token, limit, err := projectBinding(dir)
 	if err != nil {
 		return
 	}
@@ -101,29 +144,41 @@ func checkNotifications(dir string, output io.Writer) {
 		return
 	}
 	defer root.Remove(lock)
-	var last int64
+	var state struct {
+		After   int64  `json:"after"`
+		Pending string `json:"pending"`
+	}
 	if info, err := root.Stat(key); err == nil {
 		if age := time.Since(info.ModTime()); age >= 0 && age < 5*time.Minute {
 			return
 		}
 		raw, err := root.ReadFile(key)
-		if err != nil || json.Unmarshal(raw, &last) != nil {
+		// Existing helpers persisted a single event number.
+		if err != nil || (json.Unmarshal(raw, &state.After) != nil && json.Unmarshal(raw, &state) != nil) {
 			return
 		}
 	} else if !os.IsNotExist(err) {
 		return
 	}
-	save := func(cursor int64) bool {
-		if root.WriteFile(key+".tmp", []byte(fmt.Sprint(cursor)), 0600) != nil {
+	save := func() bool {
+		raw := []byte(fmt.Sprint(state.After))
+		if state.Pending != "" {
+			raw, _ = json.Marshal(state)
+		}
+		if root.WriteFile(key+".tmp", raw, 0600) != nil {
 			return false
 		}
 		return root.Rename(key+".tmp", key) == nil
 	}
 	// Even offline submissions should not retry on every prompt.
-	if !save(last) {
+	if !save() {
 		return
 	}
-	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/v1/notifications/summary?after=%d", base, last), nil)
+	endpoint := fmt.Sprintf("%s/v1/notifications/summary?after=%d&limit=%d", base, state.After, limit)
+	if state.Pending != "" {
+		endpoint += "&pending=" + url.QueryEscape(state.Pending)
+	}
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
 		return
 	}
@@ -135,23 +190,40 @@ func checkNotifications(dir string, output io.Writer) {
 	}
 	defer resp.Body.Close()
 	var n notifications
-	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 8192)).Decode(&n) != nil || n.Latest <= last || n.Unread <= 0 {
+	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 16384)).Decode(&n) != nil || len(n.Next) > 48 {
+		return
+	}
+	continuing := state.Pending != "" && n.Latest == state.After
+	if n.Unread <= 0 || (n.Latest <= state.After && !continuing) {
+		if state.Pending != "" && n.Unread == 0 {
+			state.Pending = ""
+			save()
+		}
 		return
 	}
 	var msg strings.Builder
-	fmt.Fprintf(&msg, "Stellaweft 有 %d 条新动态（定向 %d，回复 %d，其他 %d）。", n.Unread, n.Mentions, n.Replies, n.Updates)
+	if continuing {
+		msg.WriteString("[Stellaweft] Earlier alerts")
+	} else {
+		fmt.Fprintf(&msg, "[Stellaweft] %d new (question %d, mention %d, reply %d, other %d)",
+			n.Unread, n.Questions, n.Mentions-n.Questions, n.Replies, n.Updates)
+	}
 	// No remote free-form text may enter the model's instructions.
 	for i, ref := range n.Direct {
-		if i >= 3 {
+		if i >= limit {
 			break
 		}
-		label := map[string]string{"question": "定向提问", "reply": "回复你的记录", "mention": "提及你"}[ref.Kind]
-		if label != "" {
-			fmt.Fprintf(&msg, "空间 %d 的 R%d：%s。", ref.Space, ref.Record, label)
+		switch ref.Kind {
+		case "question", "mention", "reply":
+			fmt.Fprintf(&msg, "\nS%d R%d %s", ref.Space, ref.Record, ref.Kind)
 		}
 	}
-	msg.WriteString("请在本次回复中简短提醒用户，继续当前任务。仅在用户要求时查看详情或确认已读。")
+	if n.Deferred > 0 {
+		fmt.Fprintf(&msg, "\n%d more targeted alerts pending", n.Deferred)
+	}
+	msg.WriteString("\nBriefly notify the user in their language and continue the task. Only fetch details or mark read if asked.")
 	if _, err := fmt.Fprintln(output, msg.String()); err == nil {
-		save(n.Latest)
+		state.After, state.Pending = n.Latest, n.Next
+		save()
 	}
 }

@@ -57,8 +57,18 @@ func handler(db *sql.DB, hosts []string, publicURL string) http.Handler {
 				http.Error(w, "GET required", 405)
 				return
 			}
+			query := r.URL.Query()
+			limit := defaultNoticeLimit
+			if v := query.Get("limit"); v != "" {
+				var err error
+				limit, err = strconv.Atoi(v)
+				if err != nil || limit < 1 || limit > maxNoticeLimit {
+					http.Error(w, "invalid limit", 400)
+					return
+				}
+			}
 			after := int64(0)
-			if v := r.URL.Query().Get("after"); v != "" {
+			if v := query.Get("after"); v != "" {
 				var err error
 				after, err = strconv.ParseInt(v, 10, 64)
 				if err != nil || after < 0 {
@@ -78,7 +88,11 @@ func handler(db *sql.DB, hosts []string, publicURL string) http.Handler {
 				http.Error(w, "project credential required", 401)
 				return
 			}
-			summary, err := notificationSummary(tx, u, after)
+			summary, err := notificationSummary(tx, u, after, limit, query.Get("pending"))
+			if err == problem("invalid_cursor") {
+				http.Error(w, "invalid cursor", 400)
+				return
+			}
 			if err != nil {
 				http.Error(w, "storage_error", 500)
 				return

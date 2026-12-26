@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -153,7 +154,7 @@ func bindProject(args []string) error {
 	if err := localDir(".stellaweft"); err != nil {
 		return err
 	}
-	config, err := yaml.Marshal(map[string]string{"server_url": base, "role": info.Role})
+	config, err := yaml.Marshal(map[string]any{"server_url": base, "role": info.Role, "notification_limit": defaultNoticeLimit})
 	if err != nil {
 		return err
 	}
@@ -225,44 +226,48 @@ func appendIgnore(rule string) error {
 	return nil
 }
 
-func projectBinding(dir string) (string, string, error) {
+func projectBinding(dir string) (string, string, int, error) {
 	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
-		return "", "", errors.New("run stellaweft bind in this directory first")
+		return "", "", 0, errors.New("run stellaweft bind in this directory first")
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return "", "", err
+		return "", "", 0, err
 	}
 	defer root.Close()
 	raw, err := root.ReadFile("config.yaml")
 	if err != nil {
-		return "", "", err
+		return "", "", 0, err
 	}
 	var cfg map[string]string
 	if err := yaml.Unmarshal(raw, &cfg); err != nil {
-		return "", "", errors.New("invalid project configuration")
+		return "", "", 0, errors.New("invalid project configuration")
 	}
 	role := cfg["role"]
 	if role != "owner" && role != "guest" {
-		return "", "", errors.New("expected an Owner or Guest project")
+		return "", "", 0, errors.New("expected an Owner or Guest project")
 	}
 	base := cfg["server_url"]
 	if _, err := parseOrigin(base); err != nil {
-		return "", "", err
+		return "", "", 0, err
 	}
 	raw, err = root.ReadFile(role + ".token")
 	if err != nil {
-		return "", "", err
+		return "", "", 0, err
 	}
 	token := strings.TrimSpace(string(raw))
 	if !strings.HasPrefix(token, "sw_") || len(token) != 46 {
-		return "", "", errors.New("invalid project token")
+		return "", "", 0, errors.New("invalid project token")
 	}
-	return base, token, nil
+	limit, err := strconv.Atoi(cfg["notification_limit"])
+	if err != nil || limit < 1 || limit > maxNoticeLimit {
+		limit = defaultNoticeLimit
+	}
+	return base, token, limit, nil
 }
 
 func launchCodex() error {
-	base, token, err := projectBinding(".stellaweft")
+	base, token, _, err := projectBinding(".stellaweft")
 	if err != nil {
 		return err
 	}
@@ -281,7 +286,7 @@ func codexHeaders(dir string) error {
 	if err != nil || out.Mode()&os.ModeNamedPipe == 0 {
 		return errors.New("only run as a Codex header helper")
 	}
-	_, token, err := projectBinding(dir)
+	_, token, _, err := projectBinding(dir)
 	if err != nil {
 		return err
 	}
@@ -289,7 +294,7 @@ func codexHeaders(dir string) error {
 }
 
 func setupCodex(notify bool) error {
-	base, _, err := projectBinding(".stellaweft")
+	base, _, _, err := projectBinding(".stellaweft")
 	if err != nil {
 		return err
 	}

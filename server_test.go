@@ -379,7 +379,7 @@ func TestNotificationHook(t *testing.T) {
 	}
 	expire()
 	msg := check()
-	for _, want := range []string{"4 条新动态", "定向 2", "回复 1", "其他 1", "R1", "R3", "提及你", "定向提问"} {
+	for _, want := range []string{"4 new", "question 1", "mention 1", "reply 1", "other 1", "R1 mention", "R3 question"} {
 		if !strings.Contains(msg, want) {
 			t.Fatal(msg)
 		}
@@ -402,7 +402,7 @@ func TestNotificationHook(t *testing.T) {
 	f.ok(g, "ack_updates", data{"space_id": sid, "position": page["position"]})
 	f.ok(f.owner, "reply", reply)
 	expire()
-	if !strings.Contains(check(), "1 条新动态") {
+	if !strings.Contains(check(), "1 new") {
 		t.Fatal("missing new batch")
 	}
 	f.ok(f.owner, "publish_research", a)
@@ -414,7 +414,7 @@ func TestNotificationHook(t *testing.T) {
 	if err := os.WriteFile(".stellaweft/guest.token", []byte(d), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(check(), "5 条新动态") {
+	if !strings.Contains(check(), "5 new") {
 		t.Fatal("device cursor isolation")
 	}
 	f.ok(g, "leave_space", data{"space_id": sid})
@@ -453,6 +453,73 @@ func TestNotificationHook(t *testing.T) {
 	}
 	if check() != "" {
 		t.Fatal("offline hook should be silent")
+	}
+}
+
+func TestNotificationBatches(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	g := f.guest(sid)
+	topic := f.ok(g, "create_topic", data{"space_id": sid, "name": "Batch"})["topic_id"]
+	dir := t.TempDir()
+	if err := writeNew(filepath.Join(dir, "guest.token"), g); err != nil {
+		t.Fatal(err)
+	}
+	config := "server_url: " + f.url + "\nrole: guest\n"
+	for _, value := range []string{"", "notification_limit: 0", "notification_limit: 1"} {
+		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(config+value), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, _, limit, err := projectBinding(dir)
+		if err != nil || (value != "notification_limit: 1" && limit != 5) {
+			t.Fatal(limit, err)
+		}
+	}
+	check := func() string {
+		t.Helper()
+		files, _ := filepath.Glob(filepath.Join(dir, "notice-*"))
+		for _, file := range files {
+			past := time.Now().Add(-6 * time.Minute)
+			if err := os.Chtimes(file, past, past); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var buf bytes.Buffer
+		checkNotifications(dir, &buf)
+		return buf.String()
+	}
+	question := data{"space_id": sid, "topic_id": topic, "title": "Q", "content": "test", "target": "Bob", "confirmed": true}
+	f.ok(g, "publish_research", data{"space_id": sid, "topic_id": topic, "type": "note", "title": "N", "content": "test", "confirmed": true})
+	f.ok(f.owner, "ask_question", question)
+	f.ok(f.owner, "ask_question", question)
+	f.ok(f.owner, "reply", data{"space_id": sid, "record_id": "R1", "content": "test", "target": "Bob", "confirmed": true})
+	if msg := check(); !strings.Contains(msg, "R3 question") || strings.Count(msg, "\nS") != 1 || !strings.Contains(msg, "2 more") {
+		t.Fatal(msg)
+	}
+	f.ok(f.owner, "update_record_status", data{"space_id": sid, "record_id": "R2", "status": "deleted", "reason": "withdraw"})
+	f.ok(f.owner, "ask_question", question)
+	if msg := check(); !strings.Contains(msg, "Earlier alerts") || !strings.Contains(msg, "R1 mention") || strings.Contains(msg, "R2") {
+		t.Fatal(msg)
+	}
+	if msg := check(); !strings.Contains(msg, "1 new") || !strings.Contains(msg, "R4 question") {
+		t.Fatal(msg)
+	}
+	f.ok(f.owner, "ask_question", question)
+	f.ok(f.owner, "ask_question", question)
+	if msg := check(); !strings.Contains(msg, "R6 question") {
+		t.Fatal(msg)
+	}
+	page := f.ok(g, "get_updates", data{"space_id": sid})
+	f.ok(g, "ack_updates", data{"space_id": sid, "position": page["position"]})
+	if msg := check(); msg != "" {
+		t.Fatal("already read", msg)
+	}
+	f.ok(f.owner, "ask_question", question)
+	f.ok(f.owner, "ask_question", question)
+	check()
+	f.ok(g, "leave_space", data{"space_id": sid})
+	if msg := check(); msg != "" {
+		t.Fatal("former member", msg)
 	}
 }
 
@@ -778,7 +845,7 @@ func TestLocalProjectBinding(t *testing.T) {
 	if err := bindProject([]string{"--url", f.url, "--device-code"}); err != nil {
 		t.Fatal(err)
 	}
-	base, newToken, err := projectBinding(".stellaweft")
+	base, newToken, _, err := projectBinding(".stellaweft")
 	if err != nil || newToken == f.owner || base != f.url || str(f.ok(newToken, "get_workspace_info", data{}), "role") != "owner" {
 		t.Fatal("wrong device identity")
 	}
