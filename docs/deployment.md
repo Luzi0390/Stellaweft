@@ -59,7 +59,7 @@ server {
     if ($http_host !~* "^research\.example\.org(:443)?$") { return 403; }
     if ($http_origin !~* "^(https://research\.example\.org(:443)?)?$") { return 403; }
 
-    location ~ ^/(mcp|v1/(invitations|devices)/redeem)$ {
+    location ~ ^/(mcp$|v1/) {
         proxy_pass http://127.0.0.1:38193;
         proxy_http_version 1.1;
         proxy_set_header Host 127.0.0.1:38193;
@@ -73,16 +73,22 @@ server {
 }
 ```
 
+代理仅转发 `/mcp` 和 `/v1/` 下的对外接口，包括 Hook 使用的 `/v1/notifications/summary`。内部接口应放在该前缀之外。服务端仍逐个校验请求凭证或一次性代码。
+
 入口拒绝未知 Host 和不匹配的 Origin，允许未携带 Origin 的客户端。校验后移除外部 Origin，避免与回环 Host 冲突。保留默认请求头转发，不记录授权头、请求正文或兑换结果。若更改映射端口，同步更新 `proxy_pass` 和上游 Host。执行 `nginx -t` 通过后重载代理，修改 Compose 配置后执行 `docker compose up -d --force-recreate`。
+
+The proxy forwards only `/mcp` and public endpoints under `/v1/`, including the Hook endpoint `/v1/notifications/summary`. Keep internal routes outside this prefix. The service checks credentials or single-use codes on each request.
 
 The proxy rejects unexpected Host and Origin values and accepts clients that omit Origin. It strips the validated external Origin before forwarding to the loopback Host. Keep request header forwarding enabled. Never log authorization headers, request bodies or redemption responses. If the host port changes, update both upstream addresses. Run `nginx -t` before reloading Nginx and `docker compose up -d --force-recreate` after Compose configuration changes.
 
 ```sh
 curl -i https://research.example.org/mcp
+curl -i https://research.example.org/v1/notifications/summary
+curl -i https://research.example.org/mcp/extra
 curl -i -H "Origin: https://other.example.org" https://research.example.org/mcp
 ```
 
-预期依次返回 `401`、`403`。 / Expect `401` and `403` respectively.
+预期依次返回 `401`、`401`、`404`、`403`。 / Expect `401`, `401`, `404` and `403` in that order.
 
 <a id="backup"></a>
 ## 备份、升级与恢复 · Backup, upgrade and restore
