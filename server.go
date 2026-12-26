@@ -185,6 +185,17 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 	})
 }
 
+// Published builds pin guides to the release tag or the image's source commit.
+var docsRef = "main"
+
+func usageURL(lang, anchor string) string {
+	file := "usage.md"
+	if lang == "en" {
+		file = "usage.en.md"
+	}
+	return "https://github.com/Luzi0390/Stellaweft/blob/" + docsRef + "/docs/" + file + "#" + anchor
+}
+
 func inviteMessage(origin, inviter, code string, expires int64, lang string) string {
 	deadline := time.Unix(expires, 0).UTC().Format(time.RFC3339)
 	if lang == "en" {
@@ -197,8 +208,8 @@ Invited by: %s
 Server: %s
 Single-use code: %s
 Expires: %s
-Guide: https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#invite`,
-			inviter, origin, code, deadline)
+Guide: %s`,
+			inviter, origin, code, deadline, usageURL(lang, "invite"))
 	}
 	if origin == "" {
 		origin = "[Owner 转发前请替换为受邀者可访问的服务根地址]"
@@ -209,8 +220,8 @@ Guide: https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#invite`
 服务地址：%s
 一次性邀请码：%s
 截止时间：%s
-接入指南：https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#invite`,
-		inviter, origin, code, deadline)
+接入指南：%s`,
+		inviter, origin, code, deadline, usageURL(lang, "invite"))
 }
 
 func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.Server {

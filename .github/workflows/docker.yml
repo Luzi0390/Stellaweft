@@ -35,12 +35,15 @@ jobs:
           version=$(go run . version)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid VERSION"; exit 1; }
           tag=latest
+          docs_ref="$GITHUB_SHA"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "::error::Tag does not match VERSION"; exit 1; }
             tag="$version"
+            docs_ref="$GITHUB_REF_NAME"
           fi
           image="luzi0390/stellaweft:$tag"
           docker build --platform linux/amd64 \
+            --build-arg "DOCS_REF=$docs_ref" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=$version" \
@@ -70,7 +73,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Build and verify release assets
-        run: sh scripts/build-release.sh
+        run: sh scripts/build-release.sh "$GITHUB_REF_NAME"
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

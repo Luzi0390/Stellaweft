@@ -45,7 +45,8 @@ func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
 		"optional": true, "local_status": "unknown", "requires_user_consent": true,
 		"default_mode": "on_demand", "on_demand_tool": "get_updates",
 		"setup":  "stellaweft codex-setup --notifications",
-		"guide":  "https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#notifications",
+		"guide":  usageURL("zh", "notifications"),
+		"guides": data{"zh": usageURL("zh", "notifications"), "en": usageURL("en", "notifications")},
 		"review": "/hooks",
 	}
 	if sid > 0 {

@@ -3,7 +3,9 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go schema.sql VERSION ./
-RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/stellaweft .
+ARG DOCS_REF=main
+RUN bash -ec '[[ "$DOCS_REF" =~ ^(main|[a-f0-9]{40}|v[0-9]+\.[0-9]+\.[0-9]+)$ ]]' && \
+    CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w -X main.docsRef=$DOCS_REF" -o /out/stellaweft .
 
 FROM alpine:3.25
 WORKDIR /app

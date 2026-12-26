@@ -172,7 +172,8 @@ func TestInvitation(t *testing.T) {
 	if strings.Count(msg, "\n") > 6 || strings.Count(msg, "github.com/") != 1 {
 		t.Fatal("expected a short invitation with one guide link")
 	}
-	for _, field := range []string{"https://example.org", str(invite, "invite_code"), "github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#invite", expiry, "邀请人：Alice"} {
+	base := "https://github.com/Luzi0390/Stellaweft/blob/" + docsRef + "/docs/"
+	for _, field := range []string{"https://example.org", str(invite, "invite_code"), base + "usage.md#invite", expiry, "邀请人：Alice"} {
 		if !strings.Contains(msg, field) {
 			t.Error("missing invite field")
 		}
@@ -185,7 +186,7 @@ func TestInvitation(t *testing.T) {
 	english := f.ok(f.owner, "create_invite", data{"space_id": sid, "lang": "en"})
 	en := str(english, "invite_message")
 	if !strings.Contains(en, "Invited by: Alice") || !strings.Contains(en, str(english, "invite_code")) ||
-		!strings.HasSuffix(en, "/docs/usage.en.md#invite") || strings.Contains(en, "联合研究") || strings.Count(en, "\n") > 6 {
+		!strings.HasSuffix(en, base+"usage.en.md#invite") || strings.Contains(en, "联合研究") || strings.Count(en, "\n") > 6 {
 		t.Fatal("unexpected English invitation")
 	}
 	f.denied(f.owner, "create_invite", data{"space_id": sid, "lang": "invalid"})
@@ -514,6 +515,11 @@ func TestNotificationHook(t *testing.T) {
 	for _, token := range []string{f.owner, g} {
 		info := f.ok(token, "get_workspace_info", data{})
 		hint, ok := info["notification_hook"].(map[string]any)
+		base := "https://github.com/Luzi0390/Stellaweft/blob/" + docsRef + "/docs/"
+		guides, _ := hint["guides"].(data)
+		if guides["zh"] != base+"usage.md#notifications" || guides["en"] != base+"usage.en.md#notifications" || hint["guide"] != guides["zh"] {
+			t.Fatal("unexpected localized notification guides")
+		}
 		if !ok || hint["optional"] != true || hint["requires_user_consent"] != true ||
 			hint["local_status"] != "unknown" || hint["setup"] != "stellaweft codex-setup --notifications" ||
 			hint["review"] != "/hooks" || hint["event"] != "UserPromptSubmit" || number(hint, "cooldown_seconds") != 300 {
