@@ -248,11 +248,16 @@ func main() {
 }
 
 func run(args []string) error {
-	usage := errors.New("usage: stellaweft version | start [--project NAME] [--public-url URL] [--allow-http] | owner-code | bind [--url ORIGIN] [--token-file FILE|- | --device-code] [--allow-http] | codex-setup [--notifications] | notifications enable|disable|status | notify | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
+	usage := errors.New("usage: stellaweft version | doctor [--json] | start [--project NAME] [--public-url URL] [--allow-http] | owner-code | bind [--url ORIGIN] [--token-file FILE|- | --device-code] [--allow-http] | codex-setup [--notifications] | notifications enable|disable|status | notify | codex | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]")
 	if len(args) == 0 {
 		return usage
 	}
 	switch args[0] {
+	case "doctor":
+		if len(args) > 2 || (len(args) == 2 && args[1] != "--json") {
+			return usage
+		}
+		return doctor(os.Stdout, len(args) == 2)
 	case "version":
 		if len(args) != 1 {
 			return usage

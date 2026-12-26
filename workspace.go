@@ -9,7 +9,7 @@ func str(a data, k string) string   { v, _ := a[k].(string); return v }
 func number(a data, k string) int64 { v, _ := a[k].(float64); return int64(v) }
 
 func serverInfo() data {
-	return data{"version": version, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details"}}
+	return data{"version": version, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details", "health"}}
 }
 
 func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {

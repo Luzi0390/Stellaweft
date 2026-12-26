@@ -252,6 +252,77 @@ func TestDiagnosticErrors(t *testing.T) {
 	}
 }
 
+func TestHealthAndDoctor(t *testing.T) {
+	f := setup(t)
+	sid := f.space()
+	g := f.guest(sid)
+	f.ok(g, "set_notification_mode", data{"mode": "hook"})
+	topic := f.ok(g, "create_topic", data{"space_id": sid, "name": "secret topic"})["topic_id"]
+	f.ok(f.owner, "ask_question", data{"space_id": sid, "topic_id": topic, "title": "private title", "content": "private body", "target": "Bob", "confirmed": true})
+	t.Chdir(t.TempDir())
+	var report bytes.Buffer
+	if err := doctor(&report, true); err == nil || !strings.Contains(report.String(), "binding_missing") {
+		t.Fatal("unbound doctor")
+	}
+	if err := writeNew("input.token", g); err != nil {
+		t.Fatal(err)
+	}
+	if err := bindProject([]string{"--url", f.url, "--token-file", "input.token"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, machine := range []bool{true, false} {
+		report.Reset()
+		if err := doctor(&report, machine); err != nil {
+			t.Fatal(err)
+		}
+		var result data
+		if machine && (json.Unmarshal(report.Bytes(), &result) != nil || result["status"] != "warning") {
+			t.Fatal("invalid diagnosis")
+		}
+		for _, want := range []string{"health", "notification_endpoint", "hook_missing", "mcp_auth", "plaintext_http", version} {
+			if !strings.Contains(report.String(), want) {
+				t.Fatal("missing check", want)
+			}
+		}
+		for _, secret := range []string{g, "Bob", "private title", "private body", "secret topic", f.url} {
+			if strings.Contains(report.String(), secret) {
+				t.Fatal("sensitive diagnostic output")
+			}
+		}
+	}
+	info := f.ok(g, "get_workspace_info", data{})
+	if info["notifications"].(data)["last_hook_check"] != nil || number(info, "total_unread") != 1 {
+		t.Fatal("diagnostic changed reminders")
+	}
+	if files, _ := filepath.Glob(".stellaweft/notice-*"); len(files) != 0 {
+		t.Fatal("diagnostic wrote a cursor")
+	}
+	var offered int
+	if err := f.db.QueryRow("SELECT offered FROM positions WHERE credential=? AND space=?", info["credential_id"], sid).Scan(&offered); err != nil || offered != 0 {
+		t.Fatal("diagnostic offered a page", err)
+	}
+	f.ok(f.admin, "revoke_device", data{"credential_id": info["credential_id"]})
+	report.Reset()
+	if err := doctor(&report, true); err == nil || !strings.Contains(report.String(), "unauthorized") {
+		t.Fatal("revoked credential accepted")
+	}
+
+	h := handler(f.db, []string{"127.0.0.1"}, "", 10)
+	check := func(method string, status int, body string) {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, "http://127.0.0.1/v1/health", nil))
+		if w.Code != status || w.Body.String() != body {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	check("GET", 200, `{"status":"ok"}`)
+	check("POST", 405, "GET required\n")
+	if err := f.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	check("GET", 503, `{"status":"unavailable"}`)
+}
+
 func TestIsolation(t *testing.T) {
 	f := setup(t)
 	s1, s2 := f.space(), f.space()

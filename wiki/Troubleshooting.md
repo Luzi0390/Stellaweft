@@ -1,5 +1,7 @@
 # Stellaweft 故障排查 · Troubleshooting
 
+已安装项目客户端时，可在当前项目运行 `stellaweft doctor`。Agent 可使用 `stellaweft doctor --json`。Owner 可在服务端执行 `curl http://127.0.0.1:38193/v1/health`，按实际部署修改协议与端口。200 表示数据库可读，503 表示检查失败。
+
 通过 Agent 调用 `get_workspace_info`，核对项目、设备、`server.version` 和 `server.capabilities`。已有远程 MCP 连接时不需要安装额外客户端。
 
 | 现象 | 先检查 |

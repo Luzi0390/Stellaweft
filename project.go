@@ -119,38 +119,11 @@ func bindProject(args []string) error {
 	if !strings.HasPrefix(token, "sw_") || len(token) != 46 {
 		return errors.New("invalid project token format")
 	}
-	// Verify the actual role before persisting anything. Never follow redirects.
-	req, err := http.NewRequest(http.MethodPost, base+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_workspace_info","arguments":{}}}`))
-	if err != nil {
-		return err
+	info, code := verifyWorkspace(&client, base, token)
+	if code != "" {
+		return clientError("project verification", code)
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := client.Do(req)
-	if err != nil {
-		return clientError("project verification", networkCode(err))
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return clientError("project verification", responseCode(resp))
-	}
-	var reply struct {
-		Result struct {
-			Content []struct{ Text string }
-			IsError bool
-		}
-	}
-	if err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&reply); err != nil || reply.Result.IsError || len(reply.Result.Content) == 0 {
-		return clientError("project verification", "invalid_response")
-	}
-	var info struct {
-		Role string
-		ID   int64 `json:"project_id"`
-	}
-	if json.Unmarshal([]byte(reply.Result.Content[0].Text), &info) != nil || (info.Role != "owner" && info.Role != "guest") || info.ID < 1 {
-		return errors.New("binding requires an Owner or Guest device token")
-	}
+	role := str(info, "role")
 	if !*device {
 		if err := ignoreLocal("/.stellaweft/"); err != nil {
 			return err
@@ -159,18 +132,55 @@ func bindProject(args []string) error {
 	if err := localDir(".stellaweft"); err != nil {
 		return err
 	}
-	config, err := yaml.Marshal(map[string]any{"server_url": base, "role": info.Role, "notification_limit": defaultNoticeLimit})
+	config, err := yaml.Marshal(map[string]any{"server_url": base, "role": role, "notification_limit": defaultNoticeLimit})
 	if err != nil {
 		return err
 	}
 	if err := writeNew(".stellaweft/config.yaml", string(config)); err != nil {
 		return err
 	}
-	if err := writeNew(".stellaweft/"+info.Role+".token", token+"\n"); err != nil {
+	if err := writeNew(".stellaweft/"+role+".token", token+"\n"); err != nil {
 		return err
 	}
-	fmt.Printf("Bound project %d (%s) in .stellaweft/\n", info.ID, info.Role)
+	fmt.Printf("Bound project %d (%s) in .stellaweft/\n", number(info, "project_id"), role)
 	return nil
+}
+
+func verifyWorkspace(client *http.Client, base, token string) (data, string) {
+	// Verify the actual role before persisting anything. Never follow redirects.
+	req, err := http.NewRequest(http.MethodPost, base+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_workspace_info","arguments":{}}}`))
+	if err != nil {
+		return nil, "invalid_response"
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, networkCode(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, responseCode(resp)
+	}
+	var reply struct {
+		Result struct {
+			Content []struct{ Text string }
+			IsError bool
+		}
+	}
+	if err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&reply); err != nil || len(reply.Result.Content) == 0 {
+		return nil, "invalid_response"
+	}
+	text := reply.Result.Content[0].Text
+	if reply.Result.IsError && suggestions[text] != "" {
+		return nil, text
+	}
+	var info data
+	if reply.Result.IsError || json.Unmarshal([]byte(text), &info) != nil || (info["role"] != "owner" && info["role"] != "guest") || number(info, "project_id") < 1 {
+		return nil, "invalid_response"
+	}
+	return info, ""
 }
 
 func ignoreLocal(rule string) error {
@@ -345,14 +355,22 @@ func clientHash(path string) []byte {
 }
 
 func localNotifications(action string, output io.Writer) error {
-	const dir = ".stellaweft"
-	_, _, limit, err := projectBinding(dir)
+	status, err := localHookStatus(action)
 	if err != nil {
 		return err
 	}
+	return json.NewEncoder(output).Encode(status)
+}
+
+func localHookStatus(action string) (data, error) {
+	const dir = ".stellaweft"
+	_, _, limit, err := projectBinding(dir)
+	if err != nil {
+		return nil, err
+	}
 	helper, err := filepath.Abs(filepath.Join(dir, "stellaweft-notify"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if runtime.GOOS == "windows" {
 		helper += ".exe"
@@ -363,11 +381,11 @@ func localNotifications(action string, output io.Writer) error {
 	enabled := limit > 0
 	if action != "status" {
 		if action == "enable" && (!present || !configured) {
-			return errors.New("missing project Hook or helper; check codex-setup --notifications and /hooks")
+			return nil, errors.New("missing project Hook or helper; check codex-setup --notifications and /hooks")
 		}
 		enabled = action == "enable"
 		if err := saveNotificationSwitch(dir, enabled); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	status := data{"checks_allowed": enabled, "hook_configured": configured, "helper_present": present, "trust": "unknown", "scope": "local", "server_mode": "unknown"}
@@ -380,7 +398,7 @@ func localNotifications(action string, output io.Writer) error {
 			status["warning"] = "Helper differs from this client and may ignore the switch. Verify or update the helper before relying on it."
 		}
 	}
-	return json.NewEncoder(output).Encode(status)
+	return status, nil
 }
 
 func saveNotificationSwitch(dir string, enabled bool) error {

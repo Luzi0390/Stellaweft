@@ -51,6 +51,22 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		token := bearer(r.Header)
 		switch r.URL.Path {
+		case "/v1/health":
+			if r.Method != http.MethodGet {
+				w.Header().Set("Allow", "GET")
+				httpError(w, "method_not_allowed", 405)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			var exists bool
+			if err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM credentials)").Scan(&exists); err != nil {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				io.WriteString(w, `{"status":"unavailable"}`)
+				return
+			}
+			io.WriteString(w, `{"status":"ok"}`)
 		case "/v1/notifications/summary":
 			if r.Method != http.MethodGet {
 				w.Header().Set("Allow", "GET")
