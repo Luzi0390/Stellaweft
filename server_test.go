@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -718,6 +719,18 @@ func TestLocalProjectBinding(t *testing.T) {
 			}
 			if err := writeNew("input.token", item.token); err != nil {
 				t.Fatal(err)
+			}
+			if item.role == "guest" {
+				if err := os.Mkdir(".stellaweft", 0700); err != nil {
+					t.Fatal(err)
+				}
+				client := ".stellaweft/stellaweft"
+				if runtime.GOOS == "windows" {
+					client += ".exe"
+				}
+				if err := writeNew(client, "installed"); err != nil {
+					t.Fatal(err)
+				}
 			}
 			args := []string{"bind", "--url", f.url, "--token-file", "input.token"}
 			if err := run(args); err != nil {

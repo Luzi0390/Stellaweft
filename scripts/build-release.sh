@@ -11,7 +11,7 @@ for os in linux darwin windows; do
         CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o "$out/$name" .
     done
 done
-cp LICENSE THIRD_PARTY_NOTICES "$out/"
+cp LICENSE THIRD_PARTY_NOTICES scripts/install-client.sh scripts/install-client.ps1 "$out/"
 cd "$out"
-sha256sum stellaweft-* LICENSE THIRD_PARTY_NOTICES > SHA256SUMS
+sha256sum stellaweft-* install-client.* LICENSE THIRD_PARTY_NOTICES > SHA256SUMS
 sha256sum -c SHA256SUMS

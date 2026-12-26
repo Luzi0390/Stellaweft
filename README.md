@@ -100,6 +100,8 @@ sh deploy.sh --public-url http://192.0.2.10:38193 --allow-http
 
 ## 在当前项目中连接 Codex
 
+缺少本地程序时可让 Agent [自动下载并校验项目客户端](docs/usage.md#notifications)。默认按需查询，选择 Hook 后才在发送提示时检查新动态。
+
 **远程 Owner 首次接入**可在服务器上生成一次性设备码，再在本机完成[设备绑定和桌面端配置](docs/usage.md#owner-device)。设备码只给本人使用，不发给协作者。
 
 **Codex 桌面端**在项目根目录完成 `bind` 后运行一次 `stellaweft codex-setup`，重新打开受信任的项目。下方的 `stellaweft codex` 仅供临时启动 CLI。

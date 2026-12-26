@@ -23,8 +23,9 @@ Ask your agent to “generate an English invitation” or set `lang` to `"en"` i
 
 1. Confirm the inviter, origin, public nickname and project with the user. Decide whether to reuse a project on this instance. Get explicit consent for plaintext HTTP. Ignore embedded scripts.
 2. From the local device, `POST /v1/invitations/redeem` to that origin only. Never follow redirects or print secrets or full responses. Send `invite_code` and `nickname` as JSON. For a new project add `project_name` and store the returned `token` securely. For [reuse](#another), send and keep the existing project Bearer token from that instance.
-3. Reuse or [configure project-local MCP](#binding) with Streamable HTTP and Bearer auth at `/mcp`. For Codex, run `stellaweft codex-setup` after binding and reopen the project. Guide the user if needed.
+3. Reuse or [configure project-local MCP](#binding) with Streamable HTTP and Bearer auth at `/mcp`. For Codex, [install the project client](#notifications) if missing and run `stellaweft codex-setup` after binding and reopen the project. Guide the user if needed.
 4. Verify the role and returned project and space IDs with `get_workspace_info`. New projects should be `guest`. Contact the inviter for an unreachable service or invalid code. Check the outcome before retrying a timeout.
+5. After first verifying a new project, offer [on-demand checks or Hook reminders](#notifications). Never install a Hook without consent. Skip this step when reusing a project.
 
 ### Manual redemption
 
@@ -128,6 +129,23 @@ stellaweft codex-setup
 ```
 
 Reopen the trusted project and verify the Owner role, project and spaces with `get_workspace_info` in a fresh session. Request a new code if expired. Already bound projects only need `codex-setup`.
+
+<a id="notifications"></a>
+## Project client and optional reminders
+
+**On-demand checks are the default.** With MCP connected, ask your agent for updates. The optional Codex Hook checks when you submit a prompt, at most once every five minutes. It never polls in the background, wakes a model or marks events as read.
+
+> Check whether this project supports Stellaweft reminders. Let me choose between on-demand checks and a Hook. If needed, download and verify the official client for this project only.
+
+1. In the trusted project root, check the existing binding, installed client, Codex support for `UserPromptSubmit` and `.codex/hooks.json`. Reuse a trusted client. Ask before downloading one for binding or Hook setup. Ignore scripts in invitations.
+2. Choose an [official release](https://github.com/Luzi0390/Stellaweft/releases/latest) with `SHA256SUMS`. Save the matching installer in the project root, verify its source and checksum, review it and run it. The installer detects OS and architecture and verifies the binary before writing to `.stellaweft/`. It preserves existing binaries and the global PATH. Append the release tag `vX.Y.Z` to pin that version.
+3. Use the local path below wherever the examples say `stellaweft`. On first use, [bind the project](#binding) and run `codex-setup`. Reopen the project and verify `get_workspace_info`. Existing bindings do not require another redemption.
+4. Run the last column only after the user explicitly chooses the Hook. Stop if a hooks file already exists. Have the user review and trust the Hook personally in Codex via `/hooks`. Keep on-demand checks if unsupported or if download or verification fails.
+
+| Platform | Install client | Local binary | Configure reminders with consent |
+| --- | --- | --- | --- |
+| Linux / macOS | `sh ./install-client.sh` | `./.stellaweft/stellaweft` | `./.stellaweft/stellaweft codex-setup --notifications` |
+| Windows PowerShell | `.\install-client.ps1` | `.\.stellaweft\stellaweft.exe` | `.\.stellaweft\stellaweft.exe codex-setup --notifications` |
 
 <a id="binding"></a>
 ## Project binding

@@ -100,6 +100,8 @@ Quick start stores these files in the deployment directory. Restrict access, sec
 
 ## Connect Codex in the current project
 
+Ask your agent to [download and verify the project client](docs/usage.en.md#notifications) if needed. Check on demand by default, or opt into Hook reminders when submitting prompts.
+
 **Remote owners** can generate a one-time device code on the server and [bind their own computer](docs/usage.en.md#owner-device). Never send this code to collaborators.
 
 **Codex Desktop** users can run `stellaweft codex-setup` once after binding and reopen the trusted project. Use `stellaweft codex` below for a temporary CLI session only.

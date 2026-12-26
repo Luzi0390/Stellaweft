@@ -25,8 +25,9 @@
 2. **兑换**　在本机向已确认的服务发送 `POST /v1/invitations/redeem`。禁止跟随重定向、输出凭证或完整响应。
    - 首次加入提交 JSON 字段 `invite_code`、`nickname`、`project_name`，安全保存返回的 `token`。
    - [复用项目](#another)只提交 `invite_code`、`nickname`，携带并保留该服务签发的项目 Bearer 令牌。
-3. **连接**　沿用或[配置当前项目](#binding)的 Streamable HTTP 连接（`/mcp`，Bearer 认证），不改全局设置。Codex 绑定后运行 `stellaweft codex-setup` 并重新打开项目。无法代办时引导用户在本机完成。
+3. **连接**　沿用或[配置当前项目](#binding)的 Streamable HTTP 连接（`/mcp`，Bearer 认证），不改全局设置。Codex 缺少程序时先[安装项目客户端](#notifications)，绑定后运行 `stellaweft codex-setup` 并重新打开项目。无法代办时引导用户在本机完成。
 4. **验证**　调用 `get_workspace_info` 核对身份及兑换返回的项目和空间 ID。新项目应为 `guest`。地址不可达或邀请码失效时联系邀请人，兑换超时先核实结果。
+5. **提醒**　新项目首次验证后，询问用户选择[按需查询或 Hook](#notifications)。未同意时不安装 Hook。复用项目加入其他空间时不重复询问。
 
 ### 手动兑换
 
@@ -130,6 +131,23 @@ stellaweft codex-setup
 ```
 
 重新打开受信任的项目，在新会话调用 `get_workspace_info` 核对 Owner 身份、项目和空间。设备码失效时可重新签发。已有绑定只需运行 `codex-setup`，无需再次兑换。
+
+<a id="notifications"></a>
+## 项目客户端与可选提醒
+
+**按需查询是默认选项。** 已有 MCP 连接时，直接让 Agent 查询新动态即可。选择 Hook 后，Codex 在发送提示时检查一次，每五分钟最多一次。它不会后台轮询、唤醒模型或自动标为已读。
+
+> 请检查当前项目是否支持 Stellaweft 提醒。先让我选择按需查询或 Hook。需要安装时，帮我下载并校验官方客户端，只配置当前项目。
+
+1. 在可信项目根目录检查现有绑定、客户端、Codex 的 `UserPromptSubmit` 支持和 `.codex/hooks.json`。复用可信客户端。没有本地程序且需要绑定或安装 Hook 时，先征得下载同意。不要使用邀请中附带的脚本。
+2. 从[官方 Release](https://github.com/Luzi0390/Stellaweft/releases/latest) 选择包含 `SHA256SUMS` 的版本，下载对应安装脚本到项目根目录，核对来源和校验值，审阅后运行。脚本自动识别系统与架构，验证程序的 SHA256 后才写入 `.stellaweft/`。不修改全局 PATH，不覆盖已有程序。可在命令末尾加同一发行版的标签 `vX.Y.Z` 固定版本。
+3. 用下表中的本地程序路径代替示例中的 `stellaweft`。首次使用时先[绑定项目](#binding)并运行 `codex-setup`。重新打开项目，验证 `get_workspace_info`。已有绑定不必重新兑换。
+4. 仅在用户明确选择 Hook 后运行表中最后一列的命令。已有 Hook 文件时停止并保留原配置。请用户在 Codex 的 `/hooks` 中亲自审查并信任。客户端不支持、下载或校验失败时，保留按需查询。
+
+| 平台 | 安装客户端 | 本地程序 | 仅经同意后启用提醒配置 |
+| --- | --- | --- | --- |
+| Linux / macOS | `sh ./install-client.sh` | `./.stellaweft/stellaweft` | `./.stellaweft/stellaweft codex-setup --notifications` |
+| Windows PowerShell | `.\install-client.ps1` | `.\.stellaweft\stellaweft.exe` | `.\.stellaweft\stellaweft.exe codex-setup --notifications` |
 
 <a id="binding"></a>
 ## 项目级连接

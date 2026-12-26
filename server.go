@@ -248,7 +248,7 @@ func tools(db *sql.DB, admin, owner bool, publicURL string) *mcp.Server {
 			return nil, out, nil
 		})
 	}
-	add("get_workspace_info", "Show identity, permissions, spaces, publishing settings and optional notification setup. After verifying a new project, check local Codex support, binding and existing hooks. If supported and unconfigured, ask once whether to check on demand with get_updates (default, no setup) or use a Hook to check on prompt submission at most once every 5 minutes. Skip on project reuse unless asked. Install only with explicit user consent. Never overwrite hooks or approve trust for the user.", "space_id?")
+	add("get_workspace_info", "Show identity, permissions, spaces, publishing settings and optional notification setup. After verifying a new project, check local Codex support, binding and existing hooks. If supported and unconfigured, ask once whether to check on demand with get_updates (default, no setup) or use a Hook to check on prompt submission at most once every 5 minutes. Skip on project reuse unless asked. Install only with explicit user consent. If the CLI is missing, follow the official Stellaweft client guide to verify and install a project-local release. Never overwrite hooks or approve trust for the user.", "space_id?")
 	if admin || owner {
 		add("create_space", "Owner only. Create a shared space with an owner project and public nickname.", "name nickname description? project_id?")
 		add("create_invite", "Owner or admin. Issue a single-use 24h invitation. Set lang=en for an English message and guide, otherwise use zh (default). Do not append space details. Give the user only invite_message to share privately. If server_url is missing, ask for a reachable root URL before forwarding.", "space_id lang?")

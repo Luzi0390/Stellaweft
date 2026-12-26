@@ -39,8 +39,24 @@ func bindProject(args []string) error {
 	if u.Scheme == "http" && u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" && u.Hostname() != "::1" && !*allowHTTP {
 		return errors.New("remote HTTP exposes credentials; use HTTPS or explicitly pass --allow-http")
 	}
-	if _, err := os.Lstat(".stellaweft"); !os.IsNotExist(err) {
-		return errors.New("existing .stellaweft directory; refusing to overwrite project binding")
+	// A project-local release can be installed before the first binding.
+	if dir, err := os.Lstat(".stellaweft"); err == nil {
+		if !dir.IsDir() || dir.Mode()&os.ModeSymlink != 0 {
+			return errors.New(".stellaweft must be a local directory")
+		}
+		files, err := os.ReadDir(".stellaweft")
+		if err != nil {
+			return err
+		}
+		client := "stellaweft"
+		if runtime.GOOS == "windows" {
+			client += ".exe"
+		}
+		if len(files) != 1 || files[0].Name() != client || !files[0].Type().IsRegular() {
+			return errors.New("existing .stellaweft directory; refusing to overwrite project binding")
+		}
+	} else if !os.IsNotExist(err) {
+		return err
 	}
 	base := strings.TrimSuffix(*origin, "/")
 	if *device {
@@ -134,7 +150,7 @@ func bindProject(args []string) error {
 			return err
 		}
 	}
-	if err := os.Mkdir(".stellaweft", 0700); err != nil {
+	if err := localDir(".stellaweft"); err != nil {
 		return err
 	}
 	config, err := yaml.Marshal(map[string]string{"server_url": base, "role": info.Role})
@@ -168,7 +184,12 @@ func ignoreLocal(rule string) error {
 	if inGit {
 		files := []string{path}
 		if path == ".stellaweft/" {
-			files = []string{path + "config.yaml", path + "owner.token", path + "guest.token", path + "stellaweft-headers", path + "stellaweft-headers.exe", path + "stellaweft-notify", path + "stellaweft-notify.exe"}
+			files = []string{
+				path + "config.yaml", path + "owner.token", path + "guest.token",
+				path + "stellaweft", path + "stellaweft.exe",
+				path + "stellaweft-headers", path + "stellaweft-headers.exe",
+				path + "stellaweft-notify", path + "stellaweft-notify.exe",
+			}
 		}
 		for _, file := range files {
 			if exec.Command("git", "check-ignore", "-q", "--", file).Run() != nil {
