@@ -63,7 +63,7 @@ sh deploy.sh --project Alpha --public-url https://research.example.org
 
 - [接入与日常协作](docs/usage.md) · [提醒与已读规则](docs/notifications.md) · [可选 Skill](skills/stellaweft/SKILL.md)
 - [部署与维护](docs/deployment.md) · [原生程序](docs/deployment.md#native) · [备份和升级](docs/deployment.md#backup) · [配置参考](docs/configuration.md)
-- [故障排查](docs/deployment.md#troubleshooting) · [错误码](docs/errors.md) · [源码版本](VERSION)
+- [Wiki 导航](wiki/Home.md) · [故障排查](docs/deployment.md#troubleshooting) · [错误码](docs/errors.md) · [源码版本](VERSION)
 
 默认按需查询。可选择静默，或在支持的 Codex 项目中启用 Hook。收不到提醒时，已安装客户端的用户可以让 Agent 运行 `stellaweft doctor --json`。
 

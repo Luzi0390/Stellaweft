@@ -24,8 +24,9 @@ func docText(t *testing.T, file string) string {
 	return strings.ReplaceAll(string(b), "\r\n", "\n")
 }
 
+const docsRepo = "https://github.com/Luzi0390/Stellaweft/blob/main/"
+
 func TestDocumentationLinks(t *testing.T) {
-	const repo = "https://github.com/Luzi0390/Stellaweft/blob/main/"
 	fences := regexp.MustCompile("(?ms)^```.*?^```[ \t]*$")
 	links := regexp.MustCompile(`\]\(([^)\s]+)\)`)
 	for _, pattern := range []string{"README*.md", "CHANGELOG*.md", "CONTRIBUTING*.md", "SECURITY*.md", "docs/*.md", "wiki/*.md", "skills/*/SKILL.md", ".github/PULL_REQUEST_TEMPLATE.md"} {
@@ -39,8 +40,8 @@ func TestDocumentationLinks(t *testing.T) {
 			for _, link := range links.FindAllStringSubmatch(body, -1) {
 				target, anchor, _ := strings.Cut(link[1], "#")
 				switch {
-				case strings.HasPrefix(target, repo):
-					target = strings.TrimPrefix(target, repo)
+				case strings.HasPrefix(target, docsRepo):
+					target = strings.TrimPrefix(target, docsRepo)
 				case strings.Contains(target, ":"):
 					continue
 				case target == "":
@@ -71,6 +72,7 @@ func TestDocumentationPairsAndAnchors(t *testing.T) {
 		"docs/configuration": "server compose client preferences",
 		"docs/notifications": "modes install hook updates troubleshooting",
 		"docs/errors":        "",
+		"wiki/Home":          "", "wiki/Troubleshooting": "",
 	}
 	for base, ids := range pages {
 		for _, suffix := range []string{".md", ".en.md"} {
@@ -79,6 +81,9 @@ func TestDocumentationPairsAndAnchors(t *testing.T) {
 			other := path.Base(base) + ".en.md"
 			if suffix == ".en.md" {
 				other = path.Base(base) + ".md"
+			}
+			if strings.HasPrefix(file, "wiki/") {
+				other = docsRepo + "wiki/" + other
 			}
 			if !strings.Contains(body, "]("+other+")") {
 				t.Errorf("%s: missing language switch to %s", file, other)

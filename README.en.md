@@ -63,7 +63,7 @@ In your research project, [connect to the local service](docs/usage.en.md#bindin
 
 - [Setup and collaboration](docs/usage.en.md) · [Reminders and read status](docs/notifications.en.md) · [Optional Skill](skills/stellaweft/SKILL.md)
 - [Deployment](docs/deployment.en.md) · [Native executable](docs/deployment.en.md#native) · [Backups and upgrades](docs/deployment.en.md#backup) · [Configuration](docs/configuration.en.md)
-- [Troubleshooting](docs/deployment.en.md#troubleshooting) · [Error codes](docs/errors.en.md) · [Source version](VERSION)
+- [Wiki index](wiki/Home.en.md) · [Troubleshooting](docs/deployment.en.md#troubleshooting) · [Error codes](docs/errors.en.md) · [Source version](VERSION)
 
 Checks are on demand by default. Choose silent mode or enable the optional Hook in a supported Codex project. If reminders stop, ask your agent to run `stellaweft doctor --json` with the installed client.
 
