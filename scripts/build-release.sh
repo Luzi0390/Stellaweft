@@ -20,7 +20,7 @@ bundle() {
 }
 
 bundle stellaweft-deploy '在当前目录运行 `sh deploy.sh` 或 Windows PowerShell `.\deploy.ps1`。需要 Docker 或 Podman 和 Compose。' 'Run `sh deploy.sh` or `.\deploy.ps1` in Windows PowerShell with Docker or Podman and Compose.'
-cp deploy.sh deploy.ps1 stellaweft.docker.example.yaml "$dir/"
+cp deploy.sh deploy.ps1 deploy/stellaweft.docker.example.yaml "$dir/"
 sed "s/STELLAWEFT_TAG:-latest/STELLAWEFT_TAG:-$version/g" docker-compose.yml > "$dir/docker-compose.yml"
 grep -Fq "STELLAWEFT_TAG:-$version}" "$dir/docker-compose.yml"
 (cd "$stage" && zip -qr ../stellaweft-deploy.zip "stellaweft-deploy-$tag")
@@ -33,11 +33,11 @@ for os in linux darwin windows; do
         if [ "$os" = windows ]; then suffix=".exe"; fi
         name="stellaweft-server-$os-$arch"
         echo "Building $os/$arch"
-        go build -tags client -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" \
-            -o "$out/stellaweft-client-$os-$arch$suffix" .
+        go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" \
+            -o "$out/stellaweft-client-$os-$arch$suffix" ./cmd/stellaweft-client
         bundle "$name" '在当前目录运行 `./stellaweft start`，Windows 使用 `.\stellaweft.exe start`。' 'Run `./stellaweft start` or `.\stellaweft.exe start` on Windows.'
-        go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.docsRef=$tag" \
-            -o "$dir/stellaweft$suffix" .
+        go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X stellaweft/internal/server.docsRef=$tag" \
+            -o "$dir/stellaweft$suffix" ./cmd/stellaweft
         if [ "$os" = windows ]; then
             (cd "$stage" && zip -qr "../$name.zip" "$name-$tag")
         else

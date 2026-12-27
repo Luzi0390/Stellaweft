@@ -52,8 +52,8 @@ jobs:
       - run: |
           go test -count=1 ./...
           go vet ./...
-          test "$(go run . version)" = "$(cat VERSION)"
-          go list -tags client -deps . > client-dependencies
+          test "$(go run ./cmd/stellaweft version)" = "$(cat VERSION)"
+          go list -deps ./cmd/stellaweft-client > client-dependencies
           if grep -E '^(database/sql|modernc.org/sqlite|github.com/modelcontextprotocol/)' client-dependencies; then exit 1; fi
           docker compose config -q
           sh -n deploy.sh
@@ -118,7 +118,7 @@ jobs:
             docker pull "$image"
             test "$(docker inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "${{ needs.tag.outputs.resume }}"
           else
-            docker build --platform linux/amd64 \
+            docker build -f deploy/Dockerfile --platform linux/amd64 \
             --build-arg "DOCS_REF=${TAG:-$GITHUB_SHA}" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \

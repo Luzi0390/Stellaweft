@@ -34,7 +34,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Check guides and bilingual navigation
-        run: go test -count=1 -run '^TestDocumentation' .
+        run: go test -count=1 -run '^TestDocumentation' ./tests/documentation
       - name: Prepare Wiki pages
         id: prepare
         run: |
