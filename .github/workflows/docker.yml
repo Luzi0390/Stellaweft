@@ -142,6 +142,9 @@ jobs:
           image="docker.io/luzi0390/stellaweft:${version:-latest}"
           if [[ -n "$RESUME" ]]; then
             docker pull --platform "linux/$ARCH" "$image"
+            mirror="ghcr.io/luzi0390/stellaweft:$version"
+            docker pull --platform "linux/$ARCH" "$mirror"
+            test "$(docker image inspect "$image" -f '{{.Id}}')" = "$(docker image inspect "$mirror" -f '{{.Id}}')"
           else
             docker build -f deploy/Dockerfile --platform "linux/$ARCH" --provenance=false \
               --build-arg "DOCS_REF=${TAG:-$GITHUB_SHA}" \
@@ -174,6 +177,9 @@ jobs:
     needs: [check, tag, image]
     if: >-
       !cancelled() && needs.image.result == 'success' && needs.tag.outputs.resume == ''
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -186,21 +192,28 @@ jobs:
       - name: Publish and verify the multi-platform image
         env:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -eo pipefail
           printf '%s' "$DOCKERHUB_TOKEN" | docker login --username luzi0390 --password-stdin
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           version=${TAG#v}
           version=${version:-latest}
-          repo=docker.io/luzi0390/stellaweft
-          staging="$repo:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          repos=(docker.io/luzi0390/stellaweft ghcr.io/luzi0390/stellaweft)
+          staging="build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           for arch in amd64 arm64; do
             docker load -i "linux-$arch.tar"
-            docker tag "$repo:$version" "$staging-$arch"
-            docker image rm "$repo:$version"
-            docker push "$staging-$arch"
+            for repo in "${repos[@]}"; do
+              docker tag "${repos[0]}:$version" "$repo:$staging-$arch"
+              docker push "$repo:$staging-$arch"
+            done
+            docker image rm "${repos[0]}:$version"
           done
-          docker buildx imagetools create -t "$repo:$version" "$staging-amd64" "$staging-arm64"
-          docker buildx imagetools inspect --raw "$repo:$version" |
-            jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64","linux/arm64"]'
+          for repo in "${repos[@]}"; do
+            docker buildx imagetools create -t "$repo:$version" "$repo:$staging-amd64" "$repo:$staging-arm64"
+            docker buildx imagetools inspect --raw "$repo:$version" |
+              jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64","linux/arm64"]'
+          done
 
   draft:
     needs: [check, tag, image]
@@ -235,7 +248,7 @@ jobs:
           name: release-${{ github.run_attempt }}
           path: dist/
           retention-days: 7
-      - name: Save draft independently of Docker Hub
+      - name: Save draft independently of image publication
         if: needs.tag.outputs.resume == ''
         env:
           GH_TOKEN: ${{ github.token }}
