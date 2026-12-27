@@ -27,33 +27,64 @@ func excerpt(s string, limit int) string {
 
 func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) (data, error) {
 	no := recordNo(str(a, "record_id"))
+	important := a["important"] == true
+	if (important || (name == "update_record_status" && a["important"] != nil)) && a["confirmed"] != true {
+		return nil, problem("confirmation_required")
+	}
 	if name == "update_record_status" {
 		var author int64
-		var kind string
-		if err := tx.QueryRow("SELECT author,kind FROM records WHERE space=? AND no=? AND status!='deleted'", sid, no).Scan(&author, &kind); err != nil {
+		var kind, status, verification string
+		var resolved, wasImportant bool
+		if err := tx.QueryRow(`SELECT author,kind,status,verification,resolved,important FROM records
+ WHERE space=? AND no=? AND status!='deleted'`, sid, no).Scan(&author, &kind, &status, &verification, &resolved, &wasImportant); err != nil {
 			return nil, err
 		}
-		if author != u.project && (!(u.owner || u.project == 0) || a["status"] != "deleted" || a["verification"] != nil || a["resolved"] != nil) {
+		if author != u.project && (!(u.owner || u.project == 0) || a["status"] != "deleted" || a["verification"] != nil || a["resolved"] != nil || a["important"] != nil) {
 			return nil, problem("forbidden")
 		}
 		if a["resolved"] != nil && kind != "question" {
 			return nil, problem("not_question")
 		}
-		if a["status"] == nil && a["verification"] == nil && a["resolved"] == nil {
+		if a["status"] == nil && a["verification"] == nil && a["resolved"] == nil && a["important"] == nil {
 			return nil, problem("missing_status")
 		}
+		var marker, before, after string
+		if a["important"] == nil {
+			important = wasImportant
+		}
+		if important != wasImportant {
+			marker = "removed"
+			if important {
+				// Important replies don't count as a promotion of the record.
+				if err := tx.QueryRow(`SELECT CASE WHEN EXISTS (
+ SELECT 1 FROM events WHERE space=? AND no=? AND action!='reply' AND important
+ ) THEN 'restored' ELSE 'promoted' END`, sid, no).Scan(&marker); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if v := str(a, "verification"); v != "" && v != verification {
+			before, after = verification, v
+		}
+		statusChanged := a["status"] != nil && a["status"] != status
+		resolvedChanged := a["resolved"] != nil && a["resolved"] != resolved
+		if !statusChanged && !resolvedChanged && after == "" && marker == "" {
+			return data{"record_id": fmt.Sprintf("R%d", no)}, nil
+		}
 		if err := change(tx, `UPDATE records SET status=coalesce(?,status),verification=coalesce(?,verification),
-   resolved=coalesce(?,resolved),reason=? WHERE space=? AND no=?`, a["status"], a["verification"], a["resolved"], a["reason"], sid, no); err != nil {
+   resolved=coalesce(?,resolved),important=?,reason=? WHERE space=? AND no=?`, a["status"], a["verification"], a["resolved"], important, a["reason"], sid, no); err != nil {
 			return nil, err
 		}
 		action := "status"
-		switch a["status"] {
-		case "deleted":
+		switch {
+		case a["status"] == "deleted":
 			action = "withdrawn"
-		case "obsolete":
+		case statusChanged:
 			action = "obsolete"
+		case !resolvedChanged && after == "":
+			action = "importance"
 		}
-		return event(tx, u.id, sid, no, action, "")
+		return event(tx, u.id, sid, no, action, "", important, marker, before, after)
 	}
 	target := str(a, "target")
 	if target != "" {
@@ -88,12 +119,12 @@ func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) 
 		}
 	}
 	if kind == "reply" {
-		err := change(tx, `INSERT INTO replies(record,author,content,target) SELECT r.id,?,?,?
-   FROM records r JOIN topics t ON t.id=r.topic WHERE r.space=? AND r.no=? AND r.status!='deleted' AND NOT t.archived`, u.project, body, target, sid, no)
+		err := change(tx, `INSERT INTO replies(record,author,content,target,important) SELECT r.id,?,?,?,?
+   FROM records r JOIN topics t ON t.id=r.topic WHERE r.space=? AND r.no=? AND r.status!='deleted' AND NOT t.archived`, u.project, body, target, important, sid, no)
 		if err != nil {
 			return nil, err
 		}
-		return event(tx, u.id, sid, no, "reply", target)
+		return event(tx, u.id, sid, no, "reply", target, important, "", "", "")
 	}
 	if tx.QueryRow("SELECT id FROM topics WHERE space=? AND id=? AND archived=0", sid, topic).Scan(&topic) != nil {
 		return nil, problem("topic_unavailable")
@@ -124,8 +155,8 @@ func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) 
 	if err = tx.QueryRow("UPDATE spaces SET last_no=last_no+1 WHERE id=? RETURNING last_no", sid).Scan(&no); err != nil {
 		return nil, err
 	}
-	_, err = tx.Exec(`INSERT INTO records(space,no,topic,author,kind,title,summary,content,evidence,refs,target,verification)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,coalesce(?,'hypothesis'))`, sid, no, topic, u.project, kind, title, summary, body, str(a, "evidence"), string(raw), target, a["verification"])
+	_, err = tx.Exec(`INSERT INTO records(space,no,topic,author,kind,title,summary,content,evidence,refs,target,verification,important)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,coalesce(?,'hypothesis'),?)`, sid, no, topic, u.project, kind, title, summary, body, str(a, "evidence"), string(raw), target, a["verification"], important)
 	if err != nil {
 		return nil, err
 	}
@@ -133,20 +164,23 @@ func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) 
 		if prev >= no {
 			return nil, problem("invalid_reference")
 		}
-		err = change(tx, "UPDATE records SET status='obsolete',replaced_by=?,reason='superseded' WHERE space=? AND no=? AND author=? AND topic=? AND status='active'", no, sid, prev, u.project, topic)
+		var prevImportant bool
+		err = tx.QueryRow(`UPDATE records SET status='obsolete',replaced_by=?,reason='superseded'
+ WHERE space=? AND no=? AND author=? AND topic=? AND status='active' RETURNING important`, no, sid, prev, u.project, topic).Scan(&prevImportant)
 		if err != nil {
 			return nil, err
 		}
-		if _, err = event(tx, u.id, sid, prev, "superseded", ""); err != nil {
+		if _, err = event(tx, u.id, sid, prev, "superseded", "", prevImportant, "", "", ""); err != nil {
 			return nil, err
 		}
 	}
-	return event(tx, u.id, sid, no, kind, target)
+	return event(tx, u.id, sid, no, kind, target, important, "", "", "")
 }
 
-func event(tx *sql.Tx, actor, sid, no int64, action, target string) (data, error) {
-	_, err := tx.Exec("INSERT INTO events(actor,space,no,action,target) VALUES(?,?,?,?,?)", actor, sid, no, action, target)
-	if err == nil && (action == "withdrawn" || action == "obsolete" || action == "superseded") {
+func event(tx *sql.Tx, actor, sid, no int64, action, target string, important bool, marker, before, after string) (data, error) {
+	_, err := tx.Exec(`INSERT INTO events(actor,space,no,action,target,important,important_change,verification_before,verification_after)
+ VALUES(?,?,?,?,?,?,nullif(?,''),nullif(?,''),nullif(?,''))`, actor, sid, no, action, target, important, marker, before, after)
+	if err == nil && (action == "withdrawn" || action == "obsolete" || action == "superseded" || after == "refuted") {
 		_, err = tx.Exec(snapshotReaders + "id=last_insert_rowid()")
 	}
 	return data{"record_id": fmt.Sprintf("R%d", no)}, err

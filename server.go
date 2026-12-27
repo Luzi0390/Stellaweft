@@ -292,8 +292,10 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 				rule = data{"type": "integer", "minimum": 1, "maximum": 9007199254740991}
 			case "references":
 				rule = data{"type": "array", "items": data{"type": "string", "pattern": "^R[1-9][0-9]{0,15}$"}, "maxItems": 32}
-			case "archive", "resolved", "history", "confirmed":
+			case "archive", "resolved", "history", "confirmed", "important_only":
 				rule = data{"type": "boolean"}
+			case "important":
+				rule = data{"type": "boolean", "description": "Defaults to false on publication. Mark important only when the user explicitly requests or separately authorizes it, even in auto mode. Set confirmed=true with that authorization."}
 			case "title":
 				rule["maxLength"] = 160
 			case "summary":
@@ -364,7 +366,7 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 		add("manage_topic", "Owner only. Rename or archive a topic.", "space_id? scope? topic_id name? archive?")
 		add("remove_member", "Owner only. Remove one project from a shared space.", "space_id nickname")
 	}
-	add("update_record_status", "Correct verification, resolve a question, mark obsolete or withdraw (deleted). Provide a reason.", "space_id? scope? record_id reason status? verification? resolved?")
+	add("update_record_status", "Correct verification, resolve a question, mark obsolete or withdraw (deleted). Only the author project may change importance. Include confirmed=true for such changes. Provide a reason.", "space_id? scope? record_id reason status? verification? resolved? important? confirmed?")
 	if admin {
 		add("create_project", "Create owner project and a short-lived initial device code.", "name")
 		add("revoke_device", "Revoke a project credential.", "credential_id")
@@ -378,12 +380,12 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 	add("list_topics", "List topics. history includes archived topics.", scope+"query? history? cursor?")
 	add("create_topic", "Create a topic after checking for similar existing names.", scope+"name")
 	add("get_research_context", "Resume this topic using latest progress per author, findings, decisions, exclusions and open questions.", scope+"topic_id")
-	const publish = "topic_id title content summary? references? confirmed? "
+	const publish = "topic_id title content summary? references? confirmed? important? "
 	add("publish_research", "Publish finding, design, decision or note. Optional supersedes corrects your own record. Set confirmed only after explicit user approval.", scope+publish+"type evidence? verification? supersedes?")
-	add("save_progress", "Append an individual progress snapshot with next steps.", scope+"topic_id completed current next references? confirmed?")
+	add("save_progress", "Append an individual progress snapshot with next steps.", scope+"topic_id completed current next references? confirmed? important?")
 	add("ask_question", "Public question to this shared space. target is an optional member nickname.", "space_id "+publish+"target?")
-	add("reply", "Single-level public reply. Use target to mention a nickname.", "space_id record_id content target? confirmed?")
-	add("search", "Literal search. Optional filters by nickname, topic, record type. history includes obsolete and archived.", "space_id? scope? query? author? topic_id? type? history? cursor?")
+	add("reply", "Single-level public reply. Use target to mention a nickname.", "space_id record_id content target? confirmed? important?")
+	add("search", "Literal search. Optional filters by nickname, topic, record type. history includes obsolete and archived. important_only selects records currently marked by the author.", "space_id? scope? query? author? topic_id? type? history? important_only? cursor?")
 	add("read", "Read one record by R number. Continue with its next_cursor. Use replies_cursor for more replies.", scope+"record_id cursor? replies_cursor?")
 	add("get_updates", "Fetch the next unread page without marking it read. For an inbox review, read and summarize the entire page, then call ack_updates with its position before continuing. Never acknowledge on failure, a preview, a count or a single-record lookup. Flag obsolete conclusions and follow superseded_by.", scope)
 	add("ack_updates", "Confirm only the position of a fully processed page offered to this credential in this space. Does not resolve questions.", scope+"position")

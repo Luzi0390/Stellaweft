@@ -9,7 +9,7 @@ func str(a data, k string) string   { v, _ := a[k].(string); return v }
 func number(a data, k string) int64 { v, _ := a[k].(float64); return int64(v) }
 
 func serverInfo() data {
-	return data{"version": version, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details", "health"}}
+	return data{"version": version, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details", "health", "research_importance"}}
 }
 
 func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
@@ -301,7 +301,11 @@ func updates(tx *sql.Tx, credential, sid, pos int64, pageSize int) (data, error)
  CASE WHEN e.status!='deleted' THEN e.target END target,
  CASE WHEN e.status!='deleted' THEN r.title END title,
  CASE WHEN e.status='obsolete' THEN 'R'||e.replaced_by END superseded_by,
- CASE WHEN e.status!='active' THEN e.was_read END previously_read
+ CASE WHEN e.status!='deleted' THEN e.important END important,
+ CASE WHEN e.status!='deleted' THEN e.important_change END important_change,
+ CASE WHEN e.status!='deleted' THEN e.verification_before END verification_before,
+ CASE WHEN e.status!='deleted' THEN e.verification_after END verification_after,
+ CASE WHEN e.status!='active' OR e.verification_after='refuted' THEN e.was_read END previously_read
  FROM visible e JOIN records r ON r.id=e.record
  ORDER BY e.id LIMIT ?5`, credential, sid, 0, false, pageSize)
 	if err != nil {

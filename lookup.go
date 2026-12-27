@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 )
 
-const recordFields = `'R'||r.no record_id,r.topic topic_id,m.nickname author,r.kind type,r.title,r.summary,r.status,r.verification,r.created,r.target,r.resolved`
+const recordFields = `'R'||r.no record_id,r.topic topic_id,m.nickname author,r.kind type,r.title,r.summary,r.status,r.verification,r.created,r.target,r.resolved,r.important`
 const fromRecords = ` FROM records r JOIN members m ON r.space=m.space AND r.author=m.project JOIN topics t ON r.topic=t.id `
 
 func cursorKey(sid int64, name string, a data) string {
@@ -61,6 +61,9 @@ func lookup(tx *sql.Tx, sid int64, name string, a data) (data, error) {
   AND (? OR (r.status='active' AND NOT t.archived AND r.verification!='refuted'))
   AND (?=0 OR r.no<?)`
 		args := []any{sid, history, pos, pos}
+		if a["important_only"] == true {
+			sqlText += " AND r.important"
+		}
 		if topic := number(a, "topic_id"); topic > 0 {
 			sqlText += " AND r.topic=?"
 			args = append(args, topic)
@@ -133,7 +136,7 @@ func readRecord(tx *sql.Tx, sid int64, a data, key string, pos int64) (data, err
 	if err != nil {
 		return nil, err
 	}
-	replies, err := query(tx, `SELECT p.id,m.nickname author,p.content,p.created,p.target FROM replies p
+	replies, err := query(tx, `SELECT p.id,m.nickname author,p.content,p.created,p.target,p.important FROM replies p
  JOIN members m ON m.space=? AND m.project=p.author WHERE p.record=? AND p.id>? ORDER BY p.id LIMIT 6`, sid, out["id"], replyPos)
 	if err != nil {
 		return nil, err
@@ -172,7 +175,7 @@ func researchContext(tx *sql.Tx, sid, topic int64) (data, error) {
 		}
 		out[label] = rows
 	}
-	recent, err := query(tx, `SELECT 'R'||e.no record_id,e.action,e.created FROM events e JOIN records r
+	recent, err := query(tx, `SELECT 'R'||e.no record_id,e.action,e.created,e.important FROM events e JOIN records r
  ON r.space=e.space AND r.no=e.no WHERE e.space=? AND r.topic=? AND r.status='active' ORDER BY e.id DESC LIMIT 5`, sid, topic)
 	out["recent"] = recent
 	return out, err

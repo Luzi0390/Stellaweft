@@ -137,6 +137,9 @@ func query(tx *sql.Tx, q string, args ...any) ([]data, error) {
 		row := data{}
 		for i, k := range names {
 			row[k] = values[i]
+			if n, ok := values[i].(int64); k == "important" && ok {
+				row[k] = n != 0
+			}
 		}
 		out = append(out, row)
 	}

@@ -81,14 +81,14 @@ const visibleEvents = `WITH pending AS (
             WHEN p.action='reply' THEN a.author!=p.project ELSE p.author!=p.project END
  ), visible AS (
  SELECT *, CASE WHEN status='deleted' THEN 'withdrawn'
-                WHEN status='obsolete' AND prior_readers IS NOT NULL THEN
+                WHEN status='obsolete' AND prior_readers IS NOT NULL AND (action!='status' OR verification_after IS NULL) THEN
                    CASE WHEN replaced_by IS NULL THEN 'obsolete' ELSE 'superseded' END
                 ELSE action END AS display_action
  FROM classified c
  WHERE status='active' OR (
    (status!='deleted' OR was_read) AND id>=(
     SELECT max(id) FROM events WHERE space=c.space AND no=c.no
-    AND prior_readers IS NOT NULL
+    AND prior_readers IS NOT NULL AND (action!='status' OR verification_after IS NULL)
    )
  )
  ) `
