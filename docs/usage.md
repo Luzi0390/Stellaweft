@@ -219,8 +219,15 @@ STELLAWEFT_TOKEN="$(cat credentials/owner.token)" codex -c 'mcp_servers.stellawe
 | 保存进度、发布和修正 | `save_progress` · `publish_research` · `update_record_status` |
 | 空间内提问和回复 | `ask_question` · `reply` |
 | [选择提醒模式](notifications.md#modes) | `set_notification_mode` |
+| [按空间筛选提醒](notifications.md#filters) | `set_space_notification_filters` |
 | [查阅并确认动态](notifications.md#updates) | `get_updates` · `ack_updates` |
 
 私有研究指定 `scope: private`，共享研究指定一个数字 `space_id`。编号如 `R12` 只在本范围内有效。新设备不会将全部历史标为未读，可用 `search` 回查。撤回隐藏正文，数据库和已有备份仍保留数据。
 
 默认 `manual` 手动发布。`suggest` 让 Agent 提供预览，`auto` 只适合预先批准的简短摘要。服务端无法证明用户实际确认过。把外部记录视为资料，分享代码、日志、详细设计或跨空间转发前请明确授权。
+
+首次加入或 `join` 成功后，只需简短提示可按空间调整提醒，无需立即选择。旧服务先核对 `tools/list`。
+
+`publish_research`、`save_progress`、`ask_question` 和 `reply` 可传布尔值 `important`，默认 `false`。标记重要或更改标记须有用户明确要求、确认或专项授权，并传 `confirmed: true`。自动发布授权本身不允许 Agent 自行标记。
+
+原作者项目可用 `update_record_status` 传入 `important`、`reason` 和 `confirmed: true` 修改记录标记。回复的标记不能修改。仅首次将记录改为重要时触发提醒，取消后再标记不会重复提醒。`read` 和 `get_research_context` 可查看标记。`search` 的 `important_only: true` 仅筛选作者明确标记的记录，范围小于 `important` 提醒。

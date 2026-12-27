@@ -7,7 +7,7 @@
 <a id="modes"></a>
 ## 选择模式
 
-调用 `get_workspace_info` 查看 `server.version`、`server.capabilities` 和 `notifications.mode`。同一凭证的所有空间共用偏好，其他设备可使用独立凭证。
+调用 `get_workspace_info` 查看 `server.version`、`server.capabilities` 和 `notifications.mode`。同一凭证的所有空间共用此模式，其他设备可使用独立凭证。
 
 | 模式 | 普通 MCP 响应 | 本地 Hook |
 | --- | --- | --- |
@@ -17,6 +17,26 @@
 | `silent` | 隐藏动态摘要，仍可调用 `get_updates` | 服务端不返回提醒 |
 
 首次接入且为 `unset` 时询问一次，未选择就保持原状。复用项目时不重复询问。用户明确选择后调用 `set_notification_mode`，例如传入 `{"mode":"on_demand"}`。按需和静默只需 MCP 连接。旧服务缺少相关字段或工具时，按 `tools/list` 提供的能力手动查阅。
+
+<a id="filters"></a>
+## 按共享空间筛选提醒
+
+首次加入或用 `join` 新增空间后，简短提示可以调整提醒即可，无需立即选择。用 `get_workspace_info` 查看 `spaces[].notification_filter`。不同凭证独立保存，新设备和重新加入的空间默认用 `all`。
+
+| 筛选值 | 提醒范围 |
+| --- | --- |
+| `all` | 全部有效动态。单独取消或恢复重要标记只记入历史 |
+| `direct` | 定向给本项目的问题、提及、对本项目记录的回复，以及本凭证此前已确认读过的研究被撤回、废弃、替代或反驳 |
+| `important` | 包含 `direct`，另加 `finding`、`design`、`decision`（含未验证）、重要研究的验证状态变化和[作者明确标记](usage.md#collaboration)的动态 |
+| `mute` | 不主动提醒 |
+
+用户选定后，调用服务端 MCP 工具 `set_space_notification_filters`。`preferences` 可包含 1 至 100 个不同的共享空间。任一项无效，整批都不保存。
+
+```json
+{"preferences":[{"space_id":3,"filter":"direct"},{"space_id":7,"filter":"mute"}]}
+```
+
+筛选同时作用于 Hook 和普通 MCP 摘要，凭证的 `silent` 模式优先。将空间从 `mute` 切换到其他筛选时，`preferences[].restored_unread` 一次性返回全部未读数 `unread` 和其中的定向问题数 `questions`。旧提醒不会补发，已读位置保持不变。
 
 <a id="install"></a>
 ## 安装项目客户端
@@ -53,7 +73,9 @@
 - **未读**按凭证和空间跟踪。当前凭证自己的发布不计入，其他设备使用独立凭证时可计入。新设备不追记全部历史。旧版缺少凭证信息的事件按项目近似判断。
 - **未解决**与已读无关。问题作者可用 `update_record_status` 单独标记解决。
 
-`update_summary.unread` 统计事件，`unread_records` 统计不同记录。`total_unread` 只统计共享空间，Owner 私有动态另计入 `private_unread`。`other_spaces_attention` 统计有重要动态的其他空间数。兼容字段 `mentions` 包含定向问题，请勿重复相加。
+普通摘要仅统计符合提醒条件的动态。要查看全部共享空间未读，调用 `get_workspace_info` 并传入 `{"include_all_unread":true}`，对照完整的 `total_unread` 与可提醒的 `notifiable_unread`。即使静默或过滤，`get_updates` 仍可逐页查阅全部未读。
+
+`update_summary.unread` 统计事件，`unread_records` 统计不同记录。`total_unread` 只统计共享空间，Owner 私有动态另计入 `private_unread`。`other_spaces_attention` 统计有符合 `direct` 条件且允许提醒的动态的其他空间数。兼容字段 `mentions` 包含定向问题，请勿重复相加。
 
 用 `get_updates` 指定一个 `space_id`，Owner 也可以单独指定 `scope: private`。从最早一页开始，读完并整理整页后，用相同凭证和范围调用 `ack_updates`，传回该页的 `position`，再取下一页。预览、搜索、续研、只查一条或处理失败时不要确认。
 
@@ -62,7 +84,7 @@
 <a id="troubleshooting"></a>
 ## 收不到提醒时
 
-1. 先查模式、本地状态和 `/hooks` 信任状态。提交提示后留意五分钟间隔。`notifications.last_hook_check` 只表示服务端最近成功接受带标记请求的 UTC 时间，不能证明用户看到了提醒。
+1. 先查模式、空间筛选、本地状态和 `/hooks` 信任状态。提交提示后留意五分钟间隔。`notifications.last_hook_check` 只表示服务端最近成功接受带标记请求的 UTC 时间，不能证明用户看到了提醒。
 2. 执行 `stellaweft doctor` 或 `stellaweft doctor --json` 做只读连接诊断。它不确认已读、不更新检查时间，也不能判断 Codex 信任状态。手动运行 `notify` 会影响提醒位置和冷却时间。
 3. 默认首次 HTTP 401 即提示，其他暂时性故障连续三次后提示，同类提示间隔 24 小时。有效的 200 或 204 会重置失败计数。详见[客户端配置](configuration.md#client)和[错误码](errors.md)。
 4. 更新主程序不会同步更新已复制的 `stellaweft-notify` 和 `stellaweft-headers`（Windows 带 `.exe`）。状态命令只比较提醒程序，差异不能单独证明故障。旧程序可能不识别本地开关。更新前征得同意并核对发行版校验值，保留绑定、凭证和已有 Hook，更新后重新审查信任。

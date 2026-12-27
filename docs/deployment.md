@@ -139,7 +139,7 @@ docker compose exec -T stellaweft stellaweft backup backup-01.db
 
 从源码构建版迁移时，先更新 `deploy.sh`、`docker-compose.yml` 和 `stellaweft.docker.example.yaml`。保留原有 `.env` 和本地数据。默认使用 `latest`，如需固定版本，将 `.env` 中 `STELLAWEFT_TAG=X.Y.Z` 的 `X.Y.Z` 换成 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 上已发布的数字标签。终端中已导出的同名变量优先。
 
-服务启动时会将 v1 或 v2 数据库自动升级到 v3。回滚时请使用升级前的快照和与其匹配的镜像及配置。升级服务不会替换客户端项目中的辅助程序，可执行 `stellaweft notifications status` 核对。
+升级前先备份并校验数据库。服务启动时会将 v1、v2 或 v3 数据库自动升级到 v4。回滚时请使用升级前的快照和与其匹配的镜像及配置。升级服务不会替换客户端项目中的辅助程序，可执行 `stellaweft notifications status` 核对。
 
 ```sh
 sh deploy.sh

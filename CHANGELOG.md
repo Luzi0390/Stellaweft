@@ -6,6 +6,9 @@
 
 ## 0.3.0
 
+- 升级前[备份并校验数据库](docs/deployment.md#backup)。服务启动时将 SQLite 结构从版本 1、2 或 3 升至 4。
+- 新增服务端 MCP 工具 `set_space_notification_filters`，按凭证和共享空间筛选 Hook 与 MCP 摘要。可[查看完整未读](docs/notifications.md#updates)，筛选不改变已读位置。
+- 支持[明确标记重要动态](docs/usage.md#collaboration)，可用 `search` 的 `important_only` 查找已标记记录。
 - 新客户端通过 `GET /v1/capabilities` 查询激活能力。设备绑定和首次接受邀请时，客户端先保存新凭证，激活请求仅提交凭证摘要。保留原有兑换接口。
 - 新 Guest 项目用 `bind --invite`，添加设备用 `bind --device-code`，已有项目加入空间用 `join`。一次性码从标准输入读取。
 - 绑定中断后用 `doctor` 检查。核对原始服务地址后可用 `bind --resume` 恢复或用 `bind --cancel` 取消。取消只清理本机暂存，已激活的凭证需单独撤销。
@@ -29,7 +32,7 @@
 
 ### 升级前
 
-- [备份并校验数据库](docs/deployment.md#backup)。服务启动时将 SQLite 结构从版本 1 或 2 升至 3。保留旧程序或镜像及对应备份，以便回滚。恢复快照会丢失之后的更改。
+- [备份并校验数据库](docs/deployment.md#backup)。0.2.1 开发版启动时将 SQLite 结构从版本 1 或 2 升至 3。保留旧程序或镜像及对应备份，以便回滚。恢复快照会丢失之后的更改。
 - 代理同时转发 `/mcp` 和 `/v1/`。升级客户端后，用 `stellaweft notifications status` 核对项目内单独复制的 Hook 辅助程序。
 - 新客户端连接旧服务时，先检查可用工具再修改偏好。
 

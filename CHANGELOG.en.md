@@ -6,6 +6,9 @@
 
 ## 0.3.0
 
+- [Back up and verify the database](docs/deployment.en.md#backup) before upgrading. Startup migrates SQLite schema 1, 2 or 3 to 4.
+- The new server MCP tool `set_space_notification_filters` filters hook alerts and MCP summaries per credential and shared space. [All unread updates](docs/notifications.en.md#updates) remain accessible and read positions stay unchanged.
+- Authors can [flag important updates](docs/usage.en.md#collaboration). Use `important_only` in `search` to find flagged records.
 - New clients discover activation support at `GET /v1/capabilities`. When pairing a device or accepting a first invitation, the client saves a new credential locally and submits only its digest for activation. Existing redemption endpoints remain available.
 - Use `bind --invite` for a new Guest project, `bind --device-code` for another device and `join` for an existing project. Enter codes through standard input.
 - After an interruption, run `doctor` and confirm the original server address before using `bind --resume` or `bind --cancel`. Cancellation only removes local pending data. Revoke any active credential separately.
@@ -29,7 +32,7 @@
 
 ### Before upgrading
 
-- [Back up and verify the database](docs/deployment.en.md#backup). Starting the server migrates SQLite schema 1 or 2 to 3. Keep the previous executable or image and the corresponding backup together for rollback. Restoring a snapshot loses later changes.
+- [Back up and verify the database](docs/deployment.en.md#backup). The 0.2.1 development build migrates SQLite schema 1 or 2 to 3. Keep the previous executable or image and the corresponding backup together for rollback. Restoring a snapshot loses later changes.
 - Forward both `/mcp` and `/v1/` through your proxy. Existing project helpers are separate copies. Use `stellaweft notifications status` to check the Hook helper after upgrading the client.
 - Newer clients can encounter older servers. Check available tools before changing preferences.
 

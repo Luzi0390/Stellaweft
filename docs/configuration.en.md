@@ -85,3 +85,5 @@ Missing, invalid or out-of-range counts and durations fall back to the defaults.
 ## Server-side notification preference
 
 The `notifications.mode` value in `get_workspace_info` applies to this credential across its shared spaces. A new credential starts in `unset` with on-demand checks. Use `set_notification_mode` to choose `on_demand`, `hook` or `silent` for subsequent requests. Preferences leave local files unchanged. To stop network checks by an installed Hook, also run `stellaweft notifications disable` locally. See [notification modes](notifications.en.md#modes).
+
+`get_workspace_info` reports `spaces[].notification_filter` per credential and shared space. Use `set_space_notification_filters` to set `all` (default), `direct`, `important` or `mute` in a batch. Credential-wide `silent` takes precedence. See [space filters and example request](notifications.en.md#filters).

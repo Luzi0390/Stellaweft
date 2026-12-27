@@ -7,7 +7,7 @@
 <a id="modes"></a>
 ## Choose a mode
 
-Call `get_workspace_info` to inspect `server.version`, `server.capabilities` and `notifications.mode`. The preference applies across all spaces for this credential. Other devices can use independent credentials.
+Call `get_workspace_info` to inspect `server.version`, `server.capabilities` and `notifications.mode`. The mode applies across all spaces for this credential. Other devices can use independent credentials.
 
 | Mode | Ordinary MCP responses | Local hook |
 | --- | --- | --- |
@@ -17,6 +17,26 @@ Call `get_workspace_info` to inspect `server.version`, `server.capabilities` and
 | `silent` | Summaries hidden, `get_updates` still available | Server suppresses alerts |
 
 Ask once on first setup if the mode is `unset`. Leave it unchanged if the user skips the choice. Skip this prompt when reusing a project. Save explicit choices with `set_notification_mode`, for example `{"mode":"on_demand"}`. On-demand and silent modes only require MCP. If an older server lacks these fields or tools, check `tools/list` and use the available tools to read updates manually.
+
+<a id="filters"></a>
+## Filter shared spaces
+
+After the first invitation or a successful `join`, briefly mention the option to filter alerts. No choice is required. Check `spaces[].notification_filter` in `get_workspace_info`. Each credential has its own settings. New devices and rejoined spaces start at `all`.
+
+| Filter | Alerts |
+| --- | --- |
+| `all` | All eligible updates. Removing or restoring an importance flag alone is history only. |
+| `direct` | Questions directed to your project, mentions, replies to records by your project and withdrawals, obsolescence, replacement or refutation of research previously acknowledged by this credential |
+| `important` | Everything in `direct`, plus `finding`, `design` and `decision` records (even if unverified), verification changes to important research and [updates explicitly flagged by authors](usage.en.md#collaboration) |
+| `mute` | No proactive alerts |
+
+Save explicit choices with the server MCP tool `set_space_notification_filters`. Pass 1–100 distinct shared spaces in `preferences`. If any entry is invalid, the entire batch stays unchanged.
+
+```json
+{"preferences":[{"space_id":3,"filter":"direct"},{"space_id":7,"filter":"mute"}]}
+```
+
+Filters apply to both hooks and ordinary MCP summaries. Credential-wide `silent` takes precedence. When switching a space from `mute` to another filter, `preferences[].restored_unread` returns the total `unread` count and the number of directed `questions` once. Earlier alerts are never replayed and read positions stay unchanged.
 
 <a id="install"></a>
 ## Install the project client
@@ -53,7 +73,9 @@ Run `stellaweft notifications disable` to stop local requests while keeping the 
 - **Unread events** are tracked per credential and space. Events from this credential are excluded. Another device with its own credential can count. New devices start without a historical backlog. Older events lacking credential metadata use project identity as an approximation.
 - **Unresolved questions** stay open independently of read status. Authors can resolve them with `update_record_status`.
 
-`update_summary.unread` counts events and `unread_records` counts distinct records. `total_unread` covers shared spaces only. Owner private events appear separately in `private_unread`. `other_spaces_attention` counts other spaces with important updates. The legacy `mentions` count includes directed questions, so avoid double counting.
+Ordinary summaries count only updates eligible for alerts. Call `get_workspace_info` with `{"include_all_unread":true}` to compare the full `total_unread` with `notifiable_unread`. Even in silent mode or with filters active, `get_updates` returns all unread updates in pages.
+
+`update_summary.unread` counts events and `unread_records` counts distinct records. `total_unread` covers shared spaces only. Owner private events appear separately in `private_unread`. `other_spaces_attention` counts other spaces with eligible alerts matching `direct`. The legacy `mentions` count includes directed questions, so avoid double counting.
 
 Call `get_updates` with one `space_id`. Owners can separately request `scope: private`. Start with the oldest page. Read and summarize the full page, then pass its `position` to `ack_updates` with the same credential and scope before fetching the next page. Never acknowledge a preview, search, context lookup, single record or failed review.
 
@@ -62,7 +84,7 @@ Withdrawals before first acknowledgment hide the content. Previously acknowledge
 <a id="troubleshooting"></a>
 ## Troubleshoot missing alerts
 
-1. Check the mode, local status and trust in `/hooks`. Allow for the five-minute interval between prompt checks. `notifications.last_hook_check` records the last successful tagged request in UTC. It cannot confirm alert delivery to the user.
+1. Check the mode, space filter, local status and trust in `/hooks`. Allow for the five-minute interval between prompt checks. `notifications.last_hook_check` records the last successful tagged request in UTC. It cannot confirm alert delivery to the user.
 2. Run `stellaweft doctor` or `stellaweft doctor --json` for read-only connection checks. These checks leave read positions and the last hook timestamp unchanged and cannot assess Codex trust. Running `notify` manually affects the alert cursor and cooldown.
 3. By default, the first HTTP 401 triggers a warning. Other temporary failures trigger one after three consecutive failures. Repeated warnings of the same kind are limited to once per 24 hours. Valid 200 or 204 responses clear the failure count. See [client settings](configuration.en.md#client) and [error codes](errors.en.md).
 4. Upgrading the main executable leaves copied `stellaweft-notify` and `stellaweft-headers` helpers unchanged (add `.exe` on Windows). Status compares only the notification helper. A mismatch alone cannot establish a failure. Older helpers may ignore the local switch. Get approval and verify release checksums before upgrading. Preserve bindings, credentials and existing hooks, then review trust again.

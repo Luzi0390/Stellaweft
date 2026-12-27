@@ -85,3 +85,5 @@ notification_failure_cooldown: 24h
 ## 服务端提醒偏好
 
 `get_workspace_info` 的 `notifications.mode` 按当前凭证保存，覆盖该凭证加入的共享空间。新凭证处于 `unset`，首次确认前按需查询。用户可通过 `set_notification_mode` 选择 `on_demand`、`hook` 或 `silent`，下次请求生效。偏好不会改写本地配置。关闭已安装 Hook 的网络检查还需在本机执行 `stellaweft notifications disable`。详见[提醒模式](notifications.md#modes)。
+
+`get_workspace_info` 的 `spaces[].notification_filter` 按凭证和共享空间保存。用 `set_space_notification_filters` 批量设置 `all`（默认）、`direct`、`important` 或 `mute`。凭证的 `silent` 优先。详见[空间筛选与请求示例](notifications.md#filters)。

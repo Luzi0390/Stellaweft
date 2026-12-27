@@ -139,7 +139,7 @@ Check the exit status. Copy the snapshot and local configuration to a separate p
 
 When migrating from a source build, update `deploy.sh`, `docker-compose.yml` and `stellaweft.docker.example.yaml` first. Keep the existing `.env` and local data. To pin a release instead of following `latest`, replace `X.Y.Z` in `STELLAWEFT_TAG=X.Y.Z` in `.env` with a published numeric tag from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags). An exported shell variable takes precedence.
 
-Startup migrates v1 and v2 databases to v3. To roll back, use the pre-upgrade snapshot with its matching image and configuration. Server upgrades leave project helpers unchanged. Check them with `stellaweft notifications status`.
+Back up and verify the database before upgrading. Startup migrates v1, v2 or v3 databases to v4. To roll back, use the pre-upgrade snapshot with its matching image and configuration. Server upgrades leave project helpers unchanged. Check them with `stellaweft notifications status`.
 
 ```sh
 sh deploy.sh
