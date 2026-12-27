@@ -223,7 +223,7 @@ if [ "$mode" = --status ] && [ "$existing" = false ]; then report missing; fi
 
 # Only hash the two fixed paths. Do not follow filenames supplied by a checksum file.
 verify_file() {
-    expected=$(awk -v file="$1" '$2==file {print $1}' SHA256SUMS)
+    expected=$(awk -v file="$1" '{sub(/^\*/, "", $2); sub(/\r$/, "", $2)} NF==2 && $2==file {print $1}' SHA256SUMS)
     if command -v sha256sum >/dev/null; then sum=$(sha256sum "$1")
     else sum=$(shasum -a 256 "$1"); fi
     [ "$expected" = "${sum%% *}" ] || fail "Invalid offline bundle checksum for $1"
