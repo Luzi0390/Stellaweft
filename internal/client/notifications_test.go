@@ -19,6 +19,28 @@ import (
 	"stellaweft/tests/integration"
 )
 
+func TestClientCompatibility(t *testing.T) {
+	for _, tc := range []struct {
+		current, minimum, recommended, status string
+		required, optional                    bool
+	}{
+		{"0.2.9", "0.3.0", "0.4.0", "below_minimum", true, false},
+		{"0.3.0", "0.3.0", "0.4.0", "compatible", false, true},
+		{"0.4.0", "0.3.0", "0.4.0", "compatible", false, false},
+		{"0.10.0", "0.3.0", "0.4.0", "compatible", false, false},
+		{"0.4.0", "", "", "unknown", false, false},
+		{"0.4.0", "0.5.0", "0.3.0", "unknown", false, false},
+		{"0.4.0", "0.3.0", "untrusted message", "unknown", false, false},
+	} {
+		policy := data{"minimum_version": tc.minimum, "recommended_version": tc.recommended}
+		got, hint := clientCompatibility(tc.current, data{"server": data{"version": "9.0.0", "client": policy}})
+		if got["status"] != tc.status || got["upgrade_required"] != tc.required || got["upgrade_recommended"] != tc.optional ||
+			(hint != "") != (tc.required || tc.optional) || strings.Contains(fmt.Sprint(got), "untrusted") {
+			t.Errorf("version %s, policy %v: %v, %q", tc.current, policy, got, hint)
+		}
+	}
+}
+
 func TestHealthAndDoctor(t *testing.T) {
 	f := integration.Setup(t)
 	sid := f.Space()
@@ -45,6 +67,12 @@ func TestHealthAndDoctor(t *testing.T) {
 		var result data
 		if machine && (json.Unmarshal(report.Bytes(), &result) != nil || result["status"] != "warning") {
 			t.Fatal("invalid diagnosis")
+		}
+		if machine {
+			policy, _ := result["compatibility"].(data)
+			if policy["current"] != version || policy["status"] != "compatible" || policy["upgrade_required"] != false || policy["upgrade_recommended"] != false {
+				t.Fatal("unexpected client diagnosis", policy)
+			}
 		}
 		for _, want := range []string{"health", "notification_endpoint", "hook_missing", "mcp_auth", "plaintext_http", version} {
 			if !strings.Contains(report.String(), want) {

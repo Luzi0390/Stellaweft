@@ -164,6 +164,9 @@ func finishBinding(p pendingBinding, info data) error {
 	}
 	spaces, _ := info["spaces"].([]any)
 	fmt.Printf("Bound project %d (%s) in .stellaweft/; visible spaces: %d\n", shared.Number(info, "project_id"), role, len(spaces))
+	if _, hint := clientCompatibility(version, info); hint != "" {
+		fmt.Println(hint)
+	}
 	if _, err := os.Lstat(".codex/config.toml"); os.IsNotExist(err) {
 		fmt.Println("For Codex, run stellaweft codex-setup if needed. Verify the connection with get_workspace_info.")
 	} else {

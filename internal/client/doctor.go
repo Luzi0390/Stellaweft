@@ -91,10 +91,39 @@ func inspectBinding() (string, string) {
 	return "", "bound"
 }
 
+// A version warning never disables an operation. Check the required capability
+// at the point of use, including when an older server has no version policy.
+func clientCompatibility(current string, info data) (data, string) {
+	result := data{
+		"current": current, "minimum": "", "recommended": "", "status": "unknown",
+		"upgrade_required": false, "upgrade_recommended": false,
+	}
+	server, _ := info["server"].(data)
+	policy, _ := server["client"].(data)
+	minimum, recommended := shared.Str(policy, "minimum_version"), shared.Str(policy, "recommended_version")
+	if len(minimum) > 26 || len(recommended) > 26 ||
+		!stableClientVersion.MatchString(minimum) || !stableClientVersion.MatchString(recommended) ||
+		goversion.Compare("go"+minimum, "go"+recommended) > 0 {
+		return result, ""
+	}
+	result["minimum"], result["recommended"] = minimum, recommended
+	if goversion.Compare("go"+current, "go"+minimum) < 0 {
+		result["status"], result["upgrade_required"] = "below_minimum", true
+		return result, "Below minimum client version " + minimum + ". Check support for the requested operation."
+	}
+	result["status"] = "compatible"
+	if goversion.Compare("go"+current, "go"+recommended) < 0 {
+		result["upgrade_recommended"] = true
+		return result, "Optional client update to " + recommended + ". Run update --check to see available releases."
+	}
+	return result, ""
+}
+
 // Probe only the bound origin. Never run a helper, mark alerts delivered,
 // acknowledge events, or identify a diagnostic request as a Hook check.
 func doctor(output io.Writer, asJSON bool) error {
 	checks := []data{}
+	compatibility, _ := clientCompatibility(version, nil)
 	overall := "ok"
 	add := func(id, status, code, detail string) {
 		row := data{}
@@ -152,12 +181,15 @@ func doctor(output io.Writer, asJSON bool) error {
 			} else {
 				add("server", "warning", "unsupported_feature", "")
 			}
-			clientInfo, _ := server["client"].(data)
-			minimum, recommended := shared.Str(clientInfo, "minimum_version"), shared.Str(clientInfo, "recommended_version")
-			if stableClientVersion.MatchString(minimum) && goversion.Compare("go"+version, "go"+minimum) < 0 {
-				add("compatibility", "error", "unsupported_feature", "minimum client "+minimum)
-			} else if stableClientVersion.MatchString(recommended) && goversion.Compare("go"+version, "go"+recommended) < 0 {
-				add("compatibility", "warning", "unsupported_feature", "recommended client "+recommended+"; run update --check")
+			var hint string
+			compatibility, hint = clientCompatibility(version, info)
+			switch {
+			case hint != "":
+				add("compatibility", "warning", "", hint)
+			case compatibility["status"] == "unknown":
+				add("compatibility", "unknown", "", "")
+			default:
+				add("compatibility", "ok", "", "")
 			}
 			switch mode {
 			case "unset", "hook", "on_demand", "silent":
@@ -238,7 +270,7 @@ func doctor(output io.Writer, asJSON bool) error {
 		}
 	}
 	if asJSON {
-		if err := json.NewEncoder(output).Encode(data{"status": overall, "checks": checks}); err != nil {
+		if err := json.NewEncoder(output).Encode(data{"status": overall, "checks": checks, "compatibility": compatibility}); err != nil {
 			return err
 		}
 	} else {
