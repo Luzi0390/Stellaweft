@@ -1,6 +1,4 @@
-//go:build !client
-
-package main
+package server
 
 import (
 	"database/sql"
@@ -10,7 +8,7 @@ import (
 )
 
 func serverInfo() data {
-	return data{"version": version, "client": data{"recommended_version": version, "minimum_version": "0.3.0", "check": "stellaweft-client update --check"}, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details", "health", "research_importance", "space_notification_filters"}}
+	return data{"version": shared.Version, "client": data{"recommended_version": shared.Version, "minimum_version": "0.3.0", "check": "stellaweft-client update --check"}, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details", "health", "research_importance", "space_notification_filters"}}
 }
 
 func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {

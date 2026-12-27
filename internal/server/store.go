@@ -1,6 +1,4 @@
-//go:build !client
-
-package main
+package server
 
 import (
 	"database/sql"
@@ -35,7 +33,7 @@ func message(err error) string {
 	return "storage_error"
 }
 
-func openStore(path string, initDB bool) (*sql.DB, error) {
+func OpenStore(path string, initDB bool) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate")
 	if err != nil {
 		return nil, err
@@ -63,7 +61,7 @@ const snapshotReaders = `UPDATE events SET prior_readers=(
  ) WHERE `
 
 // Upgrade only when starting the service so backup can still copy an older database.
-func upgradeStore(db *sql.DB) error {
+func UpgradeStore(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
@@ -312,4 +310,24 @@ func redeem(tx *sql.Tx, device bool, a map[string]string, bearer string, tokenDi
 		out["token"] = token
 	}
 	return out, nil
+}
+
+// InitOwner creates the schema and the first project in the caller's transaction.
+func InitOwner(tx *sql.Tx, project string) (string, string, error) {
+	if _, err := tx.Exec(schema); err != nil {
+		return "", "", err
+	}
+	admin, err := issue(tx, nil)
+	if err != nil {
+		return "", "", err
+	}
+	pid, err := createProject(tx, project, true)
+	if err != nil {
+		return "", "", err
+	}
+	owner, err := issue(tx, pid)
+	if err != nil {
+		return "", "", err
+	}
+	return admin, owner, nil
 }

@@ -1,6 +1,4 @@
-//go:build !client
-
-package main
+package server
 
 import (
 	"database/sql"

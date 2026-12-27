@@ -5,15 +5,11 @@ import (
 	"os"
 
 	"stellaweft/internal/client"
-	"stellaweft/internal/shared"
+	"stellaweft/internal/server"
 )
 
-type data = shared.Data
-
-const version = shared.Version
-
 func main() {
-	if err := client.Run(os.Args[1:], programName, serverUsage, runServer); err != nil {
+	if err := client.Run(os.Args[1:], "stellaweft", server.Usage, server.Run); err != nil {
 		log.Fatal(err)
 	}
 }

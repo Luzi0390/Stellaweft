@@ -1,6 +1,4 @@
-//go:build !client
-
-package main
+package server
 
 import (
 	"encoding/json"
@@ -22,8 +20,8 @@ import (
 	"stellaweft/internal/shared"
 )
 
-const defaultUpdatesPageSize = 10
-const configFile = "stellaweft.yaml"
+const DefaultUpdatesPageSize = 10
+const ConfigFile = "stellaweft.yaml"
 const defaultConfig = `server:
   host: "127.0.0.1"
   port: 8080
@@ -38,7 +36,7 @@ storage:
   path: "./data/stellaweft.db"
 `
 
-type config struct {
+type Config struct {
 	Server struct {
 		UpdatesPageSize int `yaml:"updates_page_size"`
 		Host            string
@@ -53,11 +51,11 @@ type config struct {
 	Storage struct{ Path string }
 }
 
-func loadConfig() (config, error) {
-	var c config
+func LoadConfig() (Config, error) {
+	var c Config
 	c.Server.TLS.Enabled = true
-	c.Server.UpdatesPageSize = defaultUpdatesPageSize
-	f, err := os.Open(configFile)
+	c.Server.UpdatesPageSize = DefaultUpdatesPageSize
+	f, err := os.Open(ConfigFile)
 	if err != nil {
 		return c, err
 	}
@@ -95,9 +93,9 @@ func setupOwner(args []string, compose bool) error {
 	if opts.NArg() != 0 || !shared.ValidName(*project) {
 		return errors.New("expected --project NAME, --public-url URL or --allow-http")
 	}
-	var cfg config
+	var cfg Config
 	s := &cfg.Server
-	s.UpdatesPageSize = defaultUpdatesPageSize
+	s.UpdatesPageSize = DefaultUpdatesPageSize
 	s.Host, s.Port = "127.0.0.1", 38193
 	s.AllowedHosts = []string{"localhost", "127.0.0.1"}
 	cfg.Storage.Path = "./data/stellaweft.db"
@@ -119,7 +117,7 @@ func setupOwner(args []string, compose bool) error {
 		return errors.New("--allow-http requires --public-url http://HOST:PORT")
 	}
 	bind := s.Host
-	path := configFile
+	path := ConfigFile
 	if compose {
 		s.Host = "0.0.0.0" // Compose controls host publication
 		path = "data/stellaweft.docker.yaml"
@@ -149,7 +147,7 @@ func setupOwner(args []string, compose bool) error {
 	if err := shared.WriteNew(path, string(raw)); err != nil {
 		return err
 	}
-	db, err := openStore(cfg.Storage.Path, true)
+	db, err := OpenStore(cfg.Storage.Path, true)
 	if err != nil {
 		return err
 	}
@@ -159,18 +157,7 @@ func setupOwner(args []string, compose bool) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec(schema); err != nil {
-		return err
-	}
-	admin, err := issue(tx, nil)
-	if err != nil {
-		return err
-	}
-	pid, err := createProject(tx, *project, true)
-	if err != nil {
-		return err
-	}
-	owner, err := issue(tx, pid)
+	admin, owner, err := InitOwner(tx, *project)
 	if err != nil {
 		return err
 	}
@@ -190,10 +177,12 @@ func setupOwner(args []string, compose bool) error {
 	return nil
 }
 
-const programName = "stellaweft"
-const serverUsage = " | start [--project NAME] [--public-url URL] [--allow-http] | owner-code | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]"
+const Usage = " | start [--project NAME] [--public-url URL] [--allow-http] | owner-code | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]"
 
-func runServer(args []string, usage error) error {
+func Run(args []string, usage error) error {
+	if len(args) == 0 {
+		return usage
+	}
 	switch args[0] {
 	case "start":
 		if err := setupOwner(args[1:], false); err != nil {
@@ -208,11 +197,11 @@ func runServer(args []string, usage error) error {
 		if _, err := os.Stat("data/stellaweft.db"); !os.IsNotExist(err) {
 			return errors.New("data/stellaweft.db already exists")
 		}
-		if err := shared.WriteNew(configFile, defaultConfig); err != nil {
+		if err := shared.WriteNew(ConfigFile, defaultConfig); err != nil {
 			return err
 		}
 	}
-	cfg, err := loadConfig()
+	cfg, err := LoadConfig()
 	if err != nil {
 		return err
 	}
@@ -223,7 +212,7 @@ func runServer(args []string, usage error) error {
 	} else if _, err = os.Stat(cfg.Storage.Path); err != nil {
 		return err
 	}
-	db, err := openStore(cfg.Storage.Path, initDB)
+	db, err := OpenStore(cfg.Storage.Path, initDB)
 	if err != nil {
 		return err
 	}
@@ -248,13 +237,13 @@ func runServer(args []string, usage error) error {
 			log.SetOutput(io.MultiWriter(previous, file))
 			defer log.SetOutput(previous)
 		}
-		if err := upgradeStore(db); err != nil {
+		if err := UpgradeStore(db); err != nil {
 			return err
 		}
 		s := cfg.Server
 		srv := http.Server{
 			Addr:              net.JoinHostPort(s.Host, strconv.Itoa(s.Port)),
-			Handler:           handler(db, s.AllowedHosts, s.PublicURL, s.UpdatesPageSize),
+			Handler:           Handler(db, s.AllowedHosts, s.PublicURL, s.UpdatesPageSize),
 			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
 			WriteTimeout: 60 * time.Second, IdleTimeout: 90 * time.Second,
 		}
