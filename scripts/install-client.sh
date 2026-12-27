@@ -6,13 +6,16 @@ fail() { echo "$*" >&2; exit 1; }
 
 base=https://github.com/Luzi0390/Stellaweft/releases
 case $# in
-    0) url=$base/latest/download ;;
-    1)
-        case $1 in ''|*[!v0-9.]*) fail "Expected a tag like v1.2.3" ;; esac
-        printf '%s\n' "$1" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || fail "Expected a tag like v1.2.3"
-        url=$base/download/$1 ;;
+    0)
+        release=$(curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 30 -o /dev/null -w '%{url_effective}' "$base/latest")
+        tag=${release##*/}
+        set -- "$tag" ;;
+    1) ;;
     *) fail "Usage: install-client.sh [vX.Y.Z]" ;;
 esac
+case $1 in ''|*[!v0-9.]*) fail "Expected a tag like v1.2.3" ;; esac
+printf '%s\n' "$1" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || fail "Expected a tag like v1.2.3"
+url=$base/download/$1
 
 case $(uname -s) in
     Linux) os=linux ;;
@@ -25,9 +28,9 @@ case $(uname -m) in
     *) fail "Unsupported architecture" ;;
 esac
 
-asset=stellaweft-$os-$arch
+asset=stellaweft-client-$os-$arch
 dir=.stellaweft
-target=$dir/stellaweft
+target=$dir/stellaweft-client
 [ ! -L "$dir" ] || fail "Refusing symlink: $dir"
 [ -d "$dir" ] || mkdir "$dir"
 [ ! -e "$target" ] && [ ! -L "$target" ] || fail "Already exists: $target"

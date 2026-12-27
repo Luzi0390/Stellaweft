@@ -8,7 +8,7 @@ import (
 )
 
 func serverInfo() data {
-	return data{"version": version, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details", "health", "research_importance", "space_notification_filters"}}
+	return data{"version": version, "client": data{"recommended_version": version, "minimum_version": "0.3.0", "check": "stellaweft-client update --check"}, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details", "health", "research_importance", "space_notification_filters"}}
 }
 
 func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
@@ -43,10 +43,11 @@ func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
 		"client": "Codex", "event": "UserPromptSubmit", "cooldown_seconds": 300,
 		"optional": true, "local_status": "unknown", "requires_user_consent": true,
 		"default_mode": "on_demand", "on_demand_tool": "get_updates",
-		"setup":  "stellaweft codex-setup --notifications",
-		"guide":  usageURL("zh", "notifications"),
-		"guides": data{"zh": usageURL("zh", "notifications"), "en": usageURL("en", "notifications")},
-		"review": "/hooks",
+		"setup":        "stellaweft codex-setup --notifications",
+		"client_setup": "stellaweft-client codex-setup --notifications",
+		"guide":        usageURL("zh", "notifications"),
+		"guides":       data{"zh": usageURL("zh", "notifications"), "en": usageURL("en", "notifications")},
+		"review":       "/hooks",
 	}
 	if sid > 0 {
 		out["members"], err = query(tx, `SELECT nickname FROM members WHERE space=? AND active ORDER BY nickname`, sid)

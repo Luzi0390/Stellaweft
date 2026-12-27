@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	goversion "go/version"
 	"io"
 	"net/http"
 	"os"
@@ -148,6 +149,13 @@ func doctor(output io.Writer, asJSON bool) error {
 				add("server", "ok", "", v)
 			} else {
 				add("server", "warning", "unsupported_feature", "")
+			}
+			clientInfo, _ := server["client"].(data)
+			minimum, recommended := str(clientInfo, "minimum_version"), str(clientInfo, "recommended_version")
+			if stableClientVersion.MatchString(minimum) && goversion.Compare("go"+version, "go"+minimum) < 0 {
+				add("compatibility", "error", "unsupported_feature", "minimum client "+minimum)
+			} else if stableClientVersion.MatchString(recommended) && goversion.Compare("go"+version, "go"+recommended) < 0 {
+				add("compatibility", "warning", "unsupported_feature", "recommended client "+recommended+"; run update --check")
 			}
 			switch mode {
 			case "unset", "hook", "on_demand", "silent":

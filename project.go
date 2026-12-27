@@ -602,17 +602,7 @@ func setupCodex(notify bool) error {
 		os.Remove(helper)
 		return err
 	}
-	command := "'" + helper + "'"
-	if runtime.GOOS == "windows" {
-		command = helper
-	}
-	config := fmt.Sprintf("[mcp_servers.stellaweft_project]\nurl = %q\nhttp_headers_helper = %q\n", base+"/mcp", command)
-	if notify {
-		command = hookCommand(helper)
-		hook := data{"type": "command", "command": command, "timeout": 3}
-		raw, _ := json.MarshalIndent(data{"hooks": data{"UserPromptSubmit": []data{{"hooks": []data{hook}}}}}, "", "  ")
-		config = string(raw) + "\n"
-	}
+	config := codexConfig(base, helper, notify)
 	if err := writeNew(path, config); err != nil {
 		os.Remove(helper)
 		return err
@@ -628,4 +618,43 @@ func setupCodex(notify bool) error {
 		fmt.Println("Only if you choose automatic checks, run: stellaweft codex-setup --notifications")
 	}
 	return nil
+}
+
+func codexConfig(base, helper string, notify bool) string {
+	command := "'" + helper + "'"
+	if runtime.GOOS == "windows" {
+		command = helper
+	}
+	config := fmt.Sprintf("[mcp_servers.stellaweft_project]\nurl = %q\nhttp_headers_helper = %q\n", base+"/mcp", command)
+	if notify {
+		command = hookCommand(helper)
+		hook := data{"type": "command", "command": command, "timeout": 3}
+		raw, _ := json.MarshalIndent(data{"hooks": data{"UserPromptSubmit": []data{{"hooks": []data{hook}}}}}, "", "  ")
+		config = string(raw) + "\n"
+	}
+	return config
+}
+
+func genericSetup() error {
+	base, _, _, err := projectBinding(".stellaweft")
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(".stellaweft")
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	cfg, err := projectConfig(root)
+	if err != nil {
+		return err
+	}
+	role := cfg["role"]
+	if role != "owner" && role != "guest" {
+		return errors.New("expected project role")
+	}
+	return json.NewEncoder(os.Stdout).Encode(data{
+		"transport": "streamable_http", "url": base + "/mcp", "authentication": "Bearer", "token_file": ".stellaweft/" + role + ".token",
+		"instructions": "Use the client's project-scoped secret storage. Never print the token. Verify with get_workspace_info. Ask before installing any hook.",
+	})
 }

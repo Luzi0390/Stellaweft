@@ -2,12 +2,12 @@ param([string]$Tag)
 
 $ErrorActionPreference = 'Stop'
 $base = 'https://github.com/Luzi0390/Stellaweft/releases'
-$url = "$base/latest/download"
 if ($args.Count) { throw 'Usage: install-client.ps1 [vX.Y.Z]' }
-if ($PSBoundParameters.ContainsKey('Tag')) {
-    if ($Tag -cnotmatch '\Av[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'Expected a tag like v1.2.3' }
-    $url = "$base/download/$Tag"
+if (!$PSBoundParameters.ContainsKey('Tag')) {
+    $Tag = (Invoke-RestMethod -Uri 'https://api.github.com/repos/Luzi0390/Stellaweft/releases/latest' -TimeoutSec 30).tag_name
 }
+if ($Tag -cnotmatch '\Av[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'Expected a tag like v1.2.3' }
+$url = "$base/download/$Tag"
 
 if ($env:OS -ne 'Windows_NT') { throw 'Use install-client.sh on Linux or macOS' }
 $cpu = $env:PROCESSOR_ARCHITEW6432
@@ -18,9 +18,9 @@ switch ($cpu) {
     default { throw 'Unsupported architecture' }
 }
 
-$asset = "stellaweft-windows-$arch.exe"
+$asset = "stellaweft-client-windows-$arch.exe"
 $dir = Join-Path (Get-Location).ProviderPath '.stellaweft'
-$target = Join-Path $dir 'stellaweft.exe'
+$target = Join-Path $dir 'stellaweft-client.exe'
 $folder = [IO.Directory]::CreateDirectory($dir)
 if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing reparse point: $dir" }
 if (Test-Path -LiteralPath $target) { throw "Already exists: $target" }

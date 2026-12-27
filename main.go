@@ -72,11 +72,35 @@ func main() {
 }
 
 func run(args []string) error {
-	usage := errors.New("usage: stellaweft version | doctor [--json] | bind [--url ORIGIN] [--token-file FILE|- | --device-code | --invite --nickname NAME --project NAME | --resume [--confirm-stale] | --cancel [--local-only]] [--legacy] [--allow-http] | join --nickname NAME [--url ORIGIN] [--allow-http] | codex-setup [--notifications] | notifications enable|disable|status | notify | codex" + serverUsage)
+	usage := errors.New("usage: " + programName + " version | update [--check] [--version X.Y.Z] | rollback | uninstall [--purge] | setup --client codex|generic | doctor [--json] | bind [--url ORIGIN] [--token-file FILE|- | --device-code | --invite --nickname NAME --project NAME | --resume [--confirm-stale] | --cancel [--local-only]] [--legacy] [--allow-http] | join --nickname NAME [--url ORIGIN] [--allow-http] | codex-setup [--notifications] | notifications enable|disable|status | notify | codex" + serverUsage)
 	if len(args) == 0 {
 		return usage
 	}
 	switch args[0] {
+	case "update":
+		return updateClient(args[1:])
+	case "rollback":
+		if len(args) != 1 {
+			return usage
+		}
+		return rollbackClient()
+	case "uninstall":
+		if len(args) > 2 || len(args) == 2 && args[1] != "--purge" {
+			return usage
+		}
+		return uninstallClient(len(args) == 2)
+	case "setup":
+		if len(args) != 3 || args[1] != "--client" {
+			return usage
+		}
+		switch args[2] {
+		case "codex":
+			return setupCodex(false)
+		case "generic":
+			return genericSetup()
+		default:
+			return usage
+		}
 	case "doctor":
 		if len(args) > 2 || (len(args) == 2 && args[1] != "--json") {
 			return usage

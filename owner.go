@@ -188,6 +188,7 @@ func setupOwner(args []string, compose bool) error {
 	return nil
 }
 
+const programName = "stellaweft"
 const serverUsage = " | start [--project NAME] [--public-url URL] [--allow-http] | owner-code | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]"
 
 func runServer(args []string, usage error) error {
