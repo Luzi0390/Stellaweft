@@ -1,4 +1,4 @@
-package main
+package docs
 
 import (
 	"maps"
@@ -14,8 +14,16 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"stellaweft/internal/server"
 	"stellaweft/internal/shared"
 )
+
+func TestMain(m *testing.M) {
+	if err := os.Chdir("../.."); err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
+}
 
 func docText(t *testing.T, file string) string {
 	t.Helper()
@@ -128,12 +136,12 @@ func TestDocumentationConfig(t *testing.T) {
 				t.Fatal("expected server and project examples")
 			}
 			t.Chdir(t.TempDir())
-			load := func(s string) config {
+			load := func(s string) server.Config {
 				t.Helper()
-				if err := os.WriteFile(configFile, []byte(s), 0600); err != nil {
+				if err := os.WriteFile(server.ConfigFile, []byte(s), 0600); err != nil {
 					t.Fatal(err)
 				}
-				c, err := loadConfig()
+				c, err := server.LoadConfig()
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -185,6 +193,10 @@ func TestDocumentationErrors(t *testing.T) {
 }
 
 func TestDocumentationVersion(t *testing.T) {
+	version := strings.TrimSpace(docText(t, "VERSION"))
+	if version != shared.Version {
+		t.Errorf("VERSION %s differs from the compiled version %s", version, shared.Version)
+	}
 	heading := regexp.MustCompile(`(?m)^## ([0-9]+\.[0-9]+\.[0-9]+)$`)
 	for _, file := range []string{"CHANGELOG.md", "CHANGELOG.en.md"} {
 		if got := heading.FindString(docText(t, file)); got != "## "+version {

@@ -1,4 +1,4 @@
-package main
+package client
 
 import (
 	"bytes"
@@ -12,18 +12,20 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"stellaweft/internal/server"
 	"stellaweft/internal/shared"
+	"stellaweft/tests/integration"
 )
 
 func TestJoinSpace(t *testing.T) {
 	for _, mode := range []string{"success", "lost", "redirect", "wrong_project"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			f := setup(t)
-			token := f.guest(f.space())
-			sid := f.space()
-			invite := f.invite(sid)
-			backend := handler(f.db, []string{"127.0.0.1"}, f.url, defaultUpdatesPageSize)
+			f := integration.Setup(t)
+			token := f.Guest(f.Space())
+			sid := f.Space()
+			invite := f.Invite(sid)
+			backend := server.Handler(f.DB, []string{"127.0.0.1"}, f.URL, server.DefaultUpdatesPageSize)
 			var attempts atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Header.Get("Authorization") != "Bearer "+token {
@@ -32,7 +34,7 @@ func TestJoinSpace(t *testing.T) {
 				switch r.URL.Path {
 				case "/mcp":
 					backend.ServeHTTP(w, r)
-				case invitePath:
+				case integration.InvitePath:
 					attempts.Add(1)
 					raw, _ := io.ReadAll(r.Body)
 					var fields data
@@ -75,7 +77,7 @@ func TestJoinSpace(t *testing.T) {
 			defer func() { os.Stdin = old }()
 			fmt.Fprintln(output, invite)
 			output.Close()
-			if err := joinSpace([]string{"--url", f.url, "--nickname", "李四"}); err == nil || !strings.Contains(err.Error(), "bound server") {
+			if err := joinSpace([]string{"--url", f.URL, "--nickname", "李四"}); err == nil || !strings.Contains(err.Error(), "bound server") {
 				t.Fatal("accepted a different origin")
 			}
 			err = joinSpace([]string{"--url", srv.URL + "/", "--nickname", "李四"})
@@ -90,7 +92,7 @@ func TestJoinSpace(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				f.ok(token, "get_workspace_info", data{"space_id": sid})
+				f.OK(token, "get_workspace_info", data{"space_id": sid})
 			case "lost":
 				if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("candidate space IDs [%d]", sid)) {
 					t.Fatal("missing unconfirmed space", err)
