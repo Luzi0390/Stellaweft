@@ -3,6 +3,10 @@ set -eu
 cd "$(dirname "$0")"
 umask 077
 
+# Avoid MSYS rewriting Linux paths passed to the container engine.
+export MSYS_NO_PATHCONV=1
+fail() { echo "$*" >&2; exit 1; }
+
 runtime=
 take_runtime=false
 for arg in "$@"; do
@@ -50,6 +54,13 @@ if [ "$existing" = true ] && [ -f .env ]; then
     fi
 fi
 
+# Podman Compose providers differ on service filters and --all.
+container_id() {
+    ids=$(compose ps -a -q stellaweft 2>/dev/null || compose ps -a -q 2>/dev/null || compose ps -q) || return 1
+    case "$ids" in *[!0-9a-f]*) return 1 ;; esac
+    printf '%s' "$ids"
+}
+
 standalone=false
 docker_ready=false
 podman_ready=false
@@ -72,8 +83,8 @@ compose() {
     fi
 }
 if [ "$docker_ready" = true ] && [ "$podman_ready" = true ]; then
-    docker_id=$(runtime=docker compose ps -q stellaweft)
-    podman_id=$(runtime=podman compose ps -q stellaweft)
+    docker_id=$(runtime=docker container_id) || fail "Cannot identify the Docker instance"
+    podman_id=$(runtime=podman container_id) || fail "Cannot identify the Podman instance"
     if [ -n "$docker_id" ] && [ -z "$podman_id" ]; then runtime=docker
     elif [ -n "$podman_id" ] && [ -z "$docker_id" ]; then runtime=podman
     else echo "Cannot identify existing instance. Specify --runtime docker|podman." >&2; exit 1
@@ -83,6 +94,19 @@ elif [ "$podman_ready" = true ]; then runtime=podman
 else echo "No working ${runtime:-Docker or Podman} Compose runtime." >&2; exit 1
 fi
 echo "Using $runtime Compose"
+
+# Do not let Compose resolve a mutable tag or recreate a stopped service.
+if [ "$existing" = true ]; then
+    cid=$(container_id) || fail "Cannot identify a single Stellaweft container"
+    [ -n "$cid" ] || fail "Container missing. Verify the original image before recreating."
+    state=$("$runtime" inspect --format '{{.State.Status}}' "$cid")
+    case "$state" in
+        running) echo "Already running" ;;
+        exited|stopped|created|configured) compose start stellaweft ;;
+        *) fail "Cannot start container in state $state" ;;
+    esac
+    exit
+fi
 
 uid=1000
 gid=1000
@@ -100,11 +124,6 @@ for dir in data credentials backups logs; do
 done
 pull_flag=
 if [ "$runtime" = docker ]; then pull_flag=--pull=never; fi
-if [ "$existing" = true ]; then
-    compose pull stellaweft
-    compose up -d ${pull_flag:+"$pull_flag"}
-    exit
-fi
 tag=$(sed -n 's/.*${STELLAWEFT_TAG:-\([^}]*\)}.*/\1/p' docker-compose.yml)
 export STELLAWEFT_TAG="${STELLAWEFT_TAG:-$tag}"
 case "$STELLAWEFT_TAG" in ''|*[!a-zA-Z0-9_.-]*) echo "Invalid image tag" >&2; exit 1 ;; esac
