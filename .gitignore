@@ -38,6 +38,8 @@
 # Builds and local workspace
 /stellaweft
 /stellaweft.exe
+/stellaweft-client
+/stellaweft-client.exe
 /bin/
 /dist/
 *.test
