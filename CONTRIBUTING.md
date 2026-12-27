@@ -25,6 +25,12 @@ Windows 的输出文件名用 `stellaweft.exe`。用 `gofmt` 格式化修改过�
 - 在 [errors.go](errors.go) 为错误定义稳定的错误码和本地建议标识，同步更新[中文](docs/errors.md)和[英文](docs/errors.en.md)参考。
 - 同步维护受影响的中英文使用指南，保留邀请入口的锚点。更改配置或存储时在[更新日志](CHANGELOG.md)中说明迁移和回滚方法。
 
+## 维护 Wiki
+
+[Wiki 导航](wiki/Home.md)和双语页面以仓库的 `wiki/` 为准。操作步骤和参数写在 `docs/`，Wiki 提供场景示例和入口。新增页面时同步更新两个首页、[共享侧栏](wiki/_Sidebar.md)和 `docs_test.go` 中的页面清单。
+
+GitHub Wiki 独立于主仓库。发布时先确认 `main` 上的目标页面可访问。维护者首次在 GitHub Wiki 创建 Home 后，手动将同一提交的 `wiki/` 中的 Markdown 文件同步到 Wiki 根目录，保留 `_Sidebar.md` 和语言后缀。提交前核对 Wiki 是否有独立改动，发布后检查侧栏、语言切换和指南锚点。导航链接指向主仓库的 `main` 分支。
+
 ## 提交修改
 
 每次提交聚焦一个目的，标题简短说明改动。拉取请求写明问题、预期行为和实际完成的验证，说明对存储、权限和隐私的影响。示例请先脱敏。

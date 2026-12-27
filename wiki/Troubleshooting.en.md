@@ -1,15 +1,26 @@
-# Stellaweft troubleshooting
+# Stellaweft · Troubleshooting
 
-[简体中文](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Troubleshooting.md) · **English** · [Guide index](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Home.en.md) · [Error codes, retries and recovery](https://github.com/Luzi0390/Stellaweft/blob/main/docs/errors.en.md)
+[简体中文](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Troubleshooting.md) · **English** · [Home](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Home.en.md)
 
-If MCP is available, use `get_workspace_info` to check your project, identity and server capabilities. If you have the client, run `stellaweft doctor --json` in the project directory.
+If connected, verify your identity and spaces with `get_workspace_info`. With the [0.3.0 client](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#compatibility), run `stellaweft doctor --json` in the project root for read-only diagnostics.
 
-| Symptom | Check first |
-| --- | --- |
-| Joining or pairing fails | Check whether you need an [invitation](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#invite) or a [device code](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#device). Request a new code if it expired |
-| MCP returns 401 | Check [project binding](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#binding) and ask the owner to [check for revocation](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.en.md#administration) |
-| MCP works but the Hook stays quiet | Check [mode, local settings and trust](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.en.md#troubleshooting), then [proxy routing](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.en.md#https) |
-| Repeated warnings | Check [failure thresholds and cooldown](https://github.com/Luzi0390/Stellaweft/blob/main/docs/configuration.en.md#client) and [server health](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.en.md#troubleshooting) |
-| Publishing timed out | Use [`search`](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#collaboration) to check the result before retrying |
+**MCP returns 401**　Verify the [project binding](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#binding) and ask the owner to [check device revocation](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.en.md#administration). Keep the token private.
 
-Share only the code and a redacted description. [Report vulnerabilities privately](https://github.com/Luzi0390/Stellaweft/blob/main/SECURITY.en.md).
+## Redemption or publishing timed out
+
+Check the outcome before retrying, even with `retryable: true`.
+
+- **First binding or device setup interrupted** — Keep pending files and independently verify the original server root URL. For `binding_pending`, follow the [recovery guide](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#recovery) to verify the credential with `bind --resume --url ORIGIN`. For a 401 or uncertain outcome, ask the owner to check activation and revocation before resending or removing files.
+- **Lost response during manual or legacy redemption** — Ask the owner to check whether the code was consumed and revoke any lost credential before deciding whether to request a new code.
+- **Joining with an existing project** — Use the original credential to [compare space lists before and after joining](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#another). Confirm with the inviter before retrying.
+- **Publishing timed out** — Use [`search`](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#collaboration) in the target space to check for the submission and avoid duplicates.
+
+## MCP works but Hook alerts are missing
+
+Check [mode and space filters](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Notifications.en.md), `stellaweft notifications status`, trust in Codex `/hooks`, the five-minute check interval and [proxy routing](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.en.md#https).
+
+For repeated check failures, review the [warning intervals](https://github.com/Luzi0390/Stellaweft/blob/main/docs/configuration.en.md#client) and [server health](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.en.md#troubleshooting).
+
+Updating the main program leaves existing copies of `stellaweft-notify` and `stellaweft-headers` untouched. Get approval and verify release files before updating helpers. Preserve the binding and existing Hooks, then have the user review trust again. See [client diagnostics](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.en.md#troubleshooting).
+
+Share only [error codes](https://github.com/Luzi0390/Stellaweft/blob/main/docs/errors.en.md) and redacted details when asking for help. [Report security issues privately](https://github.com/Luzi0390/Stellaweft/blob/main/SECURITY.en.md).

@@ -25,6 +25,12 @@ Run `go test -count=1 -run '^TestDocumentation' .` for the offline documentation
 - When adding an error, choose a stable code and local suggestion in [errors.go](errors.go). Update both [English](docs/errors.en.md) and [Chinese](docs/errors.md) references.
 - Update both versions of affected user guides. Preserve existing invitation anchors. Include migration and rollback details in the [changelog](CHANGELOG.en.md) if settings or stored data change.
 
+## Maintain the Wiki
+
+Keep the [Wiki index](wiki/Home.en.md) and bilingual pages in `wiki/`. Use `docs/` for detailed procedures and parameters. Use the Wiki for examples and navigation. When adding a page, update both home pages, the [shared sidebar](wiki/_Sidebar.md) and the page list in `docs_test.go`.
+
+GitHub Wiki has a separate repository. Verify the linked pages are live on `main` first. For initial setup, a maintainer creates Home in GitHub Wiki. Manually sync the Markdown files from `wiki/` at the same commit to the Wiki root, preserving `_Sidebar.md` and language suffixes. Review any independent Wiki edits before committing. Check the sidebar, language switches and guide anchors after publication. Navigation links point to the main repository's `main` branch.
+
 ## Submit a change
 
 Keep each commit focused and use a short imperative subject. Include the problem, expected behavior and the checks you actually ran in the pull request. Describe any changes to storage, permissions or privacy. Use redacted examples.
