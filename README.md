@@ -1,6 +1,6 @@
 # Stellaweft · 星纬
 
-**简体中文** · [English](README.en.md)　|　[收到邀请](#guest) · [部署服务](#owner) · [协作示例](#example) · [下载发行版](https://github.com/Luzi0390/Stellaweft/releases)
+**简体中文** · [English](README.en.md)　|　[收到邀请](#guest) · [部署服务](#owner) · [协作示例](#example) · [版本兼容性](docs/usage.md#compatibility) · [发行列表](https://github.com/Luzi0390/Stellaweft/releases)
 
 **换一台电脑，或换一个 Agent，继续上次的研究。** 星纬是一个自托管的 [MCP](https://modelcontextprotocol.io/) 服务。你可以在自己的设备间接续私有研究，也可以把选定的实验结果、设计决策和问题分享给其他项目。
 
@@ -21,7 +21,7 @@ flowchart LR
 <a id="guest"></a>
 ## 收到邀请
 
-无需部署服务端。核对邀请人和服务地址后，请可信的 Agent 按[接入指南](docs/usage.md#invite)协助加入。已有项目客户端时，首次加入用 `bind --invite`，复用项目用 `join`。邀请码在本机输入，避免进入聊天记录。[绑定中断时可继续](docs/usage.md#recovery)。
+无需部署服务端。核对邀请人和服务地址后，请可信的 Agent 按[接入指南](docs/usage.md#invite)协助加入。有 `0.3.0` 项目客户端时，首次加入用 `bind --invite`，复用项目用 `join`。没有客户端也可以[手动兑换](docs/usage.md#manual)。邀请码在本机输入，避免进入聊天记录。[绑定中断时可继续](docs/usage.md#recovery)。
 
 > 帮我加入这个空间。昵称用李四，项目名用 Beta。先检查能否复用当前项目，连接后告诉我身份和空间。不要在聊天里显示令牌。
 
@@ -40,6 +40,8 @@ sh deploy.sh
 
 脚本从 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 拉取 Linux amd64 镜像，创建 Owner 项目并启动服务。默认仅本机可访问 `http://127.0.0.1:38193/mcp`。数据库和凭证分别保存在部署目录的 `data/` 和 `credentials/`。
 
+要运行当前检出的源码，或找不到匹配的发行包时，可用 Go 1.26+ 在独立的源码目录[原生启动](docs/deployment.md#native)。
+
 **要邀请其他设备或项目？** 已有 [HTTPS 反向代理](docs/deployment.md#https) 时，首次部署用下面的命令替换最后一行。换成协作者可访问的根地址，末尾不加 `/mcp`。
 
 ```sh
@@ -57,15 +59,20 @@ sh deploy.sh --project Alpha --public-url https://research.example.org
 | 张三 | 在这个空间查找或创建“帧率偏差”课题。把“60 帧下未复现，30 帧待测”作为未验证的发现，先给我预览，确认后再发布。 |
 | 张三 | 给回放实验生成一次性邀请，只返回邀请正文。 |
 | 李四收到私发邀请并加入后 | 查找张三的发现，帮我拟一条回复，告诉他我会测试 30 帧。 |
+| 李四 | 这台设备上，回放实验只提醒重要动态。其他空间保持原样。 |
 | 张三换设备后 | 恢复帧率偏差课题，列出新回复、记录编号和待测项。 |
+
+## 查看新消息
+
+默认按需查询。可以让 Agent [按空间筛选提醒](docs/notifications.md#filters)，或在支持的 Codex 项目中启用[可选 Hook](docs/notifications.md#hook)。筛选不会改变已读位置。
+
+> 我加入的所有共享空间一共还有多少条未读？其中有多少条符合我的提醒条件？只告诉我数量，先别标为已读。
 
 ## 使用与维护
 
 - [接入与日常协作](docs/usage.md) · [提醒与已读规则](docs/notifications.md) · [可选 Skill](skills/stellaweft/SKILL.md)
 - [部署与维护](docs/deployment.md) · [原生程序](docs/deployment.md#native) · [备份和升级](docs/deployment.md#backup) · [配置参考](docs/configuration.md)
-- [Wiki 导航](wiki/Home.md) · [故障排查](docs/deployment.md#troubleshooting) · [错误码](docs/errors.md) · [源码版本](VERSION)
-
-默认按需查询。可选择静默，或在支持的 Codex 项目中启用 Hook。收不到提醒时，已安装客户端的用户可以让 Agent 运行 `stellaweft doctor --json`。
+- [Wiki 导航](wiki/Home.md) · [故障排查](wiki/Troubleshooting.md) · [错误码](docs/errors.md) · [源码版本](VERSION)
 
 **隐私与安全**　空间成员可以查看历史和定向问题。部署者可以读取提交内容与搜索词。敏感草稿留在本地，发布前核对目标和正文。明文 HTTP 可能泄露凭证，切勿分享整个部署目录。
 
