@@ -96,7 +96,7 @@ try {
         }
     }
     $semver = '^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$'
-    $repositoryPattern = '[a-z0-9][a-z0-9.-]*(?::[0-9]{1,5})?(?:/[a-z0-9][a-z0-9._-]*)+'
+    $repositoryPattern = '(?:[a-z0-9][a-z0-9.-]*(?::[0-9]{1,5})?/)?(?:[a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*'
     $tagPattern = '[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}'
     $referencePattern = "^($repositoryPattern)(?::($tagPattern)|@sha256:([0-9a-f]{64}))$"
     if (($json -and !$mode) -or ($seen['--status'] -and $seen['--check']) -or ($mode -and $setup.Count)) {
@@ -106,6 +106,7 @@ try {
         Stop-Deployment 'Expected either --version X.Y.Z or --image REGISTRY/IMAGE:TAG or REGISTRY/IMAGE@sha256:DIGEST.'
     }
 
+    if ($mode -eq 'status' -and ($version -or $image)) { Stop-Deployment 'Status reports the deployed image.' }
     $config = 'stellaweft.docker.yaml'
     $example = 'stellaweft.docker.example.yaml'
     if (Test-Path "deploy/$example" -PathType Leaf) { $example = "deploy/$example" }
@@ -130,7 +131,7 @@ try {
     } elseif ((Test-Path $config) -and ($setup.Count -or (Get-FileHash $config).Hash -ne (Get-FileHash $example).Hash)) {
         Stop-Deployment 'Preserving existing configuration. Use a clean directory for new settings.'
     } elseif ((Test-Path stellaweft.yaml) -or (Test-Path data/stellaweft.db) -or (Test-Path .env) -or
-              (Test-Path data/owner.token) -or (Test-Path data/admin.token) -or (Test-Path credentials/admin.token) -or (Test-Path credentials/owner.token)) {
+              (Test-Path data/stellaweft.docker.yaml) -or (Test-Path data/owner.token) -or (Test-Path data/admin.token) -or (Test-Path credentials/admin.token) -or (Test-Path credentials/owner.token)) {
         Stop-Deployment 'Existing data or settings detected. Check docs/deployment.md before setup.'
     }
     $port = $env:STELLAWEFT_PORT
@@ -178,6 +179,9 @@ try {
             if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Stop-Deployment "Unsafe directory $dir." }
         }
     }
+    if (!$existing) { $env:STELLAWEFT_CONFIG = "./$example" }
+    Invoke-StellaweftCompose config | Out-Null
+    if ($LASTEXITCODE) { Stop-Deployment 'Invalid Compose configuration.' }
     $id = Get-ContainerId
     if ($id -and !$existing) { Stop-Deployment 'Compose container exists without matching local settings. Check the project directory.' }
     $state = 'missing'
@@ -213,6 +217,7 @@ try {
             }
             $image = "$($saved.REPOSITORY):$($saved.TAG)"
         } elseif ($bundle) {
+            if ((Get-Item -Force image).Attributes -band [IO.FileAttributes]::ReparsePoint) { Stop-Deployment 'Unsafe image directory.' }
             foreach ($file in 'VERSION','SHA256SUMS','image/platform','image/stellaweft.tar') {
                 $item = Get-Item -Force -LiteralPath $file -ErrorAction SilentlyContinue
                 if (!$item.Length -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Stop-Deployment 'Incomplete offline bundle.' }
@@ -242,9 +247,14 @@ try {
         $digest = $Matches[3]
         $result.image = $image
         if ($mode -eq 'check') {
-            if ($existing -or ($offline -and !$bundle)) {
+            if ($bundle) { $result.version = $bundleVersion }
+            elseif ($existing -or $offline -or (Test-EngineCommand $runtime image inspect $image)) {
                 $localId = Get-LocalImageId
                 if ($existing -and $saved.IMAGE_ID -cne $localId) { Stop-Deployment 'Local image differs from the saved image.' }
+            } else {
+                $result.status = 'unknown'
+                Write-DeploymentStatus
+                return
             }
             $result.status = 'ready'
         }
