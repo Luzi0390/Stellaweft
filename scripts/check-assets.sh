@@ -2,8 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../dist"
 tag=$1
-test "$(wc -l < SHA256SUMS)" = 17
-sha256sum -c SHA256SUMS
+export LC_ALL=C
+test "$(wc -l < SHA256SUMS)" = 19
+cmp SHA256SUMS <(sha256sum stellaweft-* install-client.* LICENSE THIRD_PARTY_NOTICES)
 for file in install-client.ps1 install-client.sh LICENSE THIRD_PARTY_NOTICES; do test -s "$file"; done
 for os in windows linux darwin; do
     for arch in amd64 arm64; do
@@ -23,8 +24,32 @@ for os in windows linux darwin; do
 done
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-unzip -q stellaweft-deploy.zip -d "$tmp"
-cd "$tmp/stellaweft-deploy-$tag"
-for file in deploy.sh deploy.ps1 stellaweft.docker.example.yaml LICENSE THIRD_PARTY_NOTICES; do test -s "$file"; done
-test "$(cat VERSION)" = "${tag#v}"
-test "$(docker compose config --images)" = "docker.io/luzi0390/stellaweft:${tag#v}"
+for name in stellaweft-deploy stellaweft-offline-linux-amd64 stellaweft-offline-linux-arm64; do
+    unzip -q "$name.zip" -d "$tmp"
+    (
+        cd "$tmp/$name-$tag"
+        for file in deploy.sh deploy.ps1 stellaweft.docker.example.yaml LICENSE THIRD_PARTY_NOTICES README.md README.en.md; do test -s "$file"; done
+        test "$(tr -d '\r' < VERSION)" = "${tag#v}"
+        test "$(docker compose config --images)" = "docker.io/luzi0390/stellaweft:${tag#v}"
+        if [[ "$name" == stellaweft-deploy ]]; then
+            test ! -e image
+            exit 0
+        fi
+        arch=${name##*-}
+        cmp image/platform <(printf 'linux/%s\n' "$arch")
+        cmp SHA256SUMS <(sha256sum image/stellaweft.tar image/platform)
+        python3 - "${tag#v}" "$arch" <<'PY'
+import json, sys, tarfile
+
+version, arch = sys.argv[1:]
+with tarfile.open("image/stellaweft.tar") as archive:
+    image, = json.load(archive.extractfile("manifest.json"))
+    tags = [tag.removeprefix("docker.io/") for tag in image["RepoTags"]]
+    if tags != ["luzi0390/stellaweft:" + version]:
+        sys.exit(f"Unexpected image tags: {tags}")
+    config = json.load(archive.extractfile(image["Config"]))
+    if (config["os"], config["architecture"]) != ("linux", arch):
+        sys.exit(f"Expected linux/{arch} in saved image")
+PY
+    )
+done

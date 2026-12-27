@@ -42,7 +42,9 @@ echo '## 更新内容'
 changes CHANGELOG.md
 cat <<EOF
 
-**Owner** · [下载 Compose 部署包]($files/stellaweft-deploy.zip)，解压后运行 \`sh deploy.sh\` 或 Windows PowerShell \`.\\deploy.ps1\`。使用 Docker 或 Podman，默认仅本机可访问。镜像 \`luzi0390/stellaweft:$version\` 支持 Linux amd64。
+**Owner** · 下载[在线 Compose 部署包]($files/stellaweft-deploy.zip)，或按容器运行环境选择离线包 [Linux amd64]($files/stellaweft-offline-linux-amd64.zip) · [Linux arm64]($files/stellaweft-offline-linux-arm64.zip)。解压后运行 \`sh deploy.sh\` 或 Windows PowerShell \`.\\deploy.ps1\`。需要 Docker 或 Podman 和 Compose，默认仅本机可访问。
+
+两个镜像仓库均支持 Linux amd64 和 arm64。可使用 \`docker.io/luzi0390/stellaweft:$version\` 或 \`ghcr.io/luzi0390/stellaweft:$version\`。
 
 **Guest** · 将邀请交给可信的 Agent，按[接入指南]($docs/usage.md#invite)加入。无需部署服务端。可选客户端安装脚本 [Windows]($files/install-client.ps1) · [Linux / macOS]($files/install-client.sh)。
 
@@ -59,7 +61,9 @@ EOF
 changes CHANGELOG.en.md
 cat <<EOF
 
-**Owner** · Extract the [Compose bundle]($files/stellaweft-deploy.zip) and run \`sh deploy.sh\` or \`.\\deploy.ps1\` in Windows PowerShell. Requires Docker or Podman with Compose. Local access only by default. Image \`luzi0390/stellaweft:$version\` supports Linux amd64.
+**Owner** · Download the [online Compose bundle]($files/stellaweft-deploy.zip) or the offline bundle for your container runtime ([Linux amd64]($files/stellaweft-offline-linux-amd64.zip) · [Linux arm64]($files/stellaweft-offline-linux-arm64.zip)). Extract it and run \`sh deploy.sh\` or \`.\\deploy.ps1\` in Windows PowerShell. Requires Docker or Podman with Compose. Local access only by default.
+
+Both \`docker.io/luzi0390/stellaweft:$version\` and \`ghcr.io/luzi0390/stellaweft:$version\` support Linux amd64 and arm64.
 
 **Guest** · Ask a trusted agent to [join using your invitation]($docs/usage.en.md#invite). No server required. Optional installers for [Windows]($files/install-client.ps1) and [Linux / macOS]($files/install-client.sh).
 

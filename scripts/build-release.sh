@@ -4,6 +4,10 @@ cd "$(dirname "$0")/.."
 version=$(tr -d '\r' < VERSION)
 tag="v$version"
 [ "${1-$tag}" = "$tag" ] || { echo "Tag does not match VERSION" >&2; exit 1; }
+images=${2:-images}
+for arch in amd64 arm64; do
+    [ -s "$images/linux-$arch.tar" ] || { echo "Missing $images/linux-$arch.tar" >&2; exit 1; }
+done
 out=dist
 mkdir "$out"
 stage=$(mktemp -d "$out/.pack.XXXXXXXX")
@@ -24,6 +28,18 @@ cp deploy.sh deploy.ps1 deploy/stellaweft.docker.example.yaml "$dir/"
 sed "s/STELLAWEFT_TAG:-latest/STELLAWEFT_TAG:-$version/g" docker-compose.yml > "$dir/docker-compose.yml"
 grep -Fq "STELLAWEFT_TAG:-$version}" "$dir/docker-compose.yml"
 (cd "$stage" && zip -qr ../stellaweft-deploy.zip "stellaweft-deploy-$tag")
+
+online=$dir
+for arch in amd64 arm64; do
+    name="stellaweft-offline-linux-$arch"
+    dir="$stage/$name-$tag"
+    cp -R "$online" "$dir"
+    mkdir "$dir/image"
+    cp "$images/linux-$arch.tar" "$dir/image/stellaweft.tar"
+    printf 'linux/%s\n' "$arch" > "$dir/image/platform"
+    (cd "$dir" && sha256sum image/stellaweft.tar image/platform > SHA256SUMS)
+    (cd "$stage" && zip -qr "../$name.zip" "$name-$tag")
+done
 
 export CGO_ENABLED=0
 for os in linux darwin windows; do
@@ -46,4 +62,4 @@ for os in linux darwin windows; do
     done
 done
 cp LICENSE THIRD_PARTY_NOTICES scripts/install-client.sh scripts/install-client.ps1 "$out/"
-(cd "$out" && sha256sum stellaweft-* install-client.* LICENSE THIRD_PARTY_NOTICES > SHA256SUMS && sha256sum -c SHA256SUMS)
+(cd "$out" && export LC_ALL=C && sha256sum stellaweft-* install-client.* LICENSE THIRD_PARTY_NOTICES > SHA256SUMS && sha256sum -c SHA256SUMS)
