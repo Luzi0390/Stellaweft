@@ -29,7 +29,9 @@ Windows 的输出文件名用 `stellaweft.exe`。用 `gofmt` 格式化修改过�
 
 [Wiki 导航](wiki/Home.md)和双语页面以仓库的 `wiki/` 为准。操作步骤和参数写在 `docs/`，Wiki 提供场景示例和入口。新增页面时同步更新两个首页、[共享侧栏](wiki/_Sidebar.md)和 `docs_test.go` 中的页面清单。
 
-GitHub Wiki 独立于主仓库。发布时先确认 `main` 上的目标页面可访问。维护者首次在 GitHub Wiki 创建 Home 后，手动将同一提交的 `wiki/` 中的 Markdown 文件同步到 Wiki 根目录，保留 `_Sidebar.md` 和语言后缀。提交前核对 Wiki 是否有独立改动，发布后检查侧栏、语言切换和指南锚点。导航链接指向主仓库的 `main` 分支。
+首次启用时，维护者在 [GitHub Wiki](https://github.com/Luzi0390/Stellaweft/wiki) 创建并保存 `Home`。此后，首次建页和 `main` 上的 Wiki 变更会触发 [Publish GitHub Wiki](https://github.com/Luzi0390/Stellaweft/actions/workflows/wiki.yml)。需要重新同步时，在该工作流选择 `Run workflow` 和 `main`。
+
+工作流先检查文档，再把 `wiki/*.md` 发布到独立 Wiki，自动转换页面和侧栏中的站内链接。详细指南仍指向主仓库。请在主仓库编辑受管页面，直接在 Wiki 修改的同名页面会被下次同步覆盖。删除源文件时只清理带有同步标记的对应页面。
 
 ## 提交修改
 

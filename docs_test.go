@@ -111,7 +111,7 @@ func TestDocumentationPairsAndAnchors(t *testing.T) {
 }
 
 func TestDocumentationConfig(t *testing.T) {
-	for _, file := range []string{"docker-compose.yml", ".github/workflows/docker.yml", ".github/workflows/docs.yml", ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml"} {
+	for _, file := range []string{"docker-compose.yml", ".github/workflows/docker.yml", ".github/workflows/docs.yml", ".github/workflows/wiki.yml", ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml"} {
 		var content map[string]any
 		if err := yaml.Unmarshal([]byte(docText(t, file)), &content); err != nil {
 			t.Errorf("%s: %v", file, err)

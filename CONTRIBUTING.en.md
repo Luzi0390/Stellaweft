@@ -29,7 +29,9 @@ Run `go test -count=1 -run '^TestDocumentation' .` for the offline documentation
 
 Keep the [Wiki index](wiki/Home.en.md) and bilingual pages in `wiki/`. Use `docs/` for detailed procedures and parameters. Use the Wiki for examples and navigation. When adding a page, update both home pages, the [shared sidebar](wiki/_Sidebar.md) and the page list in `docs_test.go`.
 
-GitHub Wiki has a separate repository. Verify the linked pages are live on `main` first. For initial setup, a maintainer creates Home in GitHub Wiki. Manually sync the Markdown files from `wiki/` at the same commit to the Wiki root, preserving `_Sidebar.md` and language suffixes. Review any independent Wiki edits before committing. Check the sidebar, language switches and guide anchors after publication. Navigation links point to the main repository's `main` branch.
+To initialize the [GitHub Wiki](https://github.com/Luzi0390/Stellaweft/wiki), a maintainer creates and saves `Home` once. Creating that page and pushing Wiki changes to `main` trigger [Publish GitHub Wiki](https://github.com/Luzi0390/Stellaweft/actions/workflows/wiki.yml). To resync manually, select `Run workflow` on `main`.
+
+The workflow checks the guides, publishes `wiki/*.md` to the separate Wiki and converts page and sidebar links to native Wiki routes. Detailed guides still point to the main repository. Edit managed pages in the main repository. The next sync overwrites changes to matching pages made directly in the Wiki. Removing a source file retires only the corresponding page with the sync marker.
 
 ## Submit a change
 

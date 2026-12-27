@@ -72,7 +72,7 @@ Checks are on demand by default. Ask your agent to [filter alerts by space](docs
 
 - [Setup and collaboration](docs/usage.en.md) · [Reminders and read status](docs/notifications.en.md) · [Optional Skill](skills/stellaweft/SKILL.md)
 - [Deployment](docs/deployment.en.md) · [Native executable](docs/deployment.en.md#native) · [Backups and upgrades](docs/deployment.en.md#backup) · [Configuration](docs/configuration.en.md)
-- [Wiki index](wiki/Home.en.md) · [Troubleshooting](wiki/Troubleshooting.en.md) · [Error codes](docs/errors.en.md) · [Source version](VERSION)
+- [Project Wiki](https://github.com/Luzi0390/Stellaweft/wiki/Home.en) · [Guide index](wiki/Home.en.md) · [Troubleshooting](wiki/Troubleshooting.en.md) · [Error codes](docs/errors.en.md) · [Source version](VERSION)
 
 **Privacy and security**　Members can see space history and targeted questions. Operators can read submissions and search terms. Keep sensitive drafts local and review the destination and content before sharing. Plain HTTP can expose credentials. Never share the deployment directory.
 

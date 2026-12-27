@@ -72,7 +72,7 @@ sh deploy.sh --project Alpha --public-url https://research.example.org
 
 - [接入与日常协作](docs/usage.md) · [提醒与已读规则](docs/notifications.md) · [可选 Skill](skills/stellaweft/SKILL.md)
 - [部署与维护](docs/deployment.md) · [原生程序](docs/deployment.md#native) · [备份和升级](docs/deployment.md#backup) · [配置参考](docs/configuration.md)
-- [Wiki 导航](wiki/Home.md) · [故障排查](wiki/Troubleshooting.md) · [错误码](docs/errors.md) · [源码版本](VERSION)
+- [项目 Wiki](https://github.com/Luzi0390/Stellaweft/wiki) · [仓库内导航](wiki/Home.md) · [故障排查](wiki/Troubleshooting.md) · [错误码](docs/errors.md) · [源码版本](VERSION)
 
 **隐私与安全**　空间成员可以查看历史和定向问题。部署者可以读取提交内容与搜索词。敏感草稿留在本地，发布前核对目标和正文。明文 HTTP 可能泄露凭证，切勿分享整个部署目录。
 

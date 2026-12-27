@@ -1,0 +1,65 @@
+name: Publish GitHub Wiki
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wiki/**'
+      - 'scripts/sync-wiki.sh'
+      - '.github/workflows/wiki.yml'
+  gollum:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-wiki
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'Luzi0390/Stellaweft' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'gollum' ||
+       (contains(github.event.pages.*.action, 'created') && contains(github.event.pages.*.page_name, 'Home')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Check guides and bilingual navigation
+        run: go test -count=1 -run '^TestDocumentation' .
+      - name: Prepare Wiki pages
+        id: prepare
+        run: |
+          url="https://github.com/Luzi0390/Stellaweft.wiki.git"
+          dest="$RUNNER_TEMP/wiki"
+          if ! GIT_TERMINAL_PROMPT=0 git clone --depth=1 "$url" "$dest" 2>"$RUNNER_TEMP/clone.log"; then
+            repo="https://github.com/Luzi0390/Stellaweft"
+            if [[ "$GITHUB_EVENT_NAME" == push && "$(curl -fsS --max-time 15 -o /dev/null -w '%{redirect_url}' "$repo/wiki")" == "$repo" ]]; then
+              echo "::warning::Create Home at https://github.com/Luzi0390/Stellaweft/wiki to start the first sync."
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/clone.log" >&2
+            exit 1
+          fi
+          bash scripts/sync-wiki.sh "$dest"
+          if git -C "$dest" diff --cached --quiet; then
+            echo "Wiki is current."
+            exit 0
+          fi
+          git -C "$dest" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Sync Wiki from $(git rev-parse --short HEAD)"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Push Wiki
+        if: steps.prepare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git -C "$RUNNER_TEMP/wiki" -c 'credential.helper=!f() { if [ "$1" = get ]; then echo username=x-access-token; echo "password=$GH_TOKEN"; fi; }; f' push origin HEAD
