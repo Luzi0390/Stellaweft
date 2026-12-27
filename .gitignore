@@ -42,6 +42,8 @@
 /stellaweft-client.exe
 /bin/
 /dist/
+/images/*.tar
+/image/stellaweft.tar
 *.test
 *.test.exe
 *.out

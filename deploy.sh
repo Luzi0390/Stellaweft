@@ -10,6 +10,7 @@ fail() { echo "$*" >&2; exit 1; }
 runtime=
 version=
 image=
+offline=false
 public=
 option=
 for arg in "$@"; do
@@ -24,6 +25,7 @@ for arg in "$@"; do
         '')
             case "$arg" in
                 --runtime|--version|--image|--project|--public-url) option=$arg; continue ;;
+                --offline) offline=true ;;
                 --allow-http) set -- "$@" "$arg" ;;
                 --project=*|--public-url=*)
                     if [ "${arg%%=*}" = --public-url ]; then public=${arg#*=}; fi
@@ -173,6 +175,27 @@ export STELLAWEFT_PORT="$port" STELLAWEFT_PULL_POLICY=never
 unset STELLAWEFT_CONFIG
 pull_flag=
 if [ "$runtime" = docker ]; then pull_flag=--pull=never; fi
+# Only hash the two fixed paths. Do not follow filenames supplied by a checksum file.
+verify_file() {
+    expected=$(awk -v file="$1" '$2==file {print $1}' SHA256SUMS)
+    if command -v sha256sum >/dev/null; then sum=$(sha256sum "$1")
+    else sum=$(shasum -a 256 "$1"); fi
+    [ "$expected" = "${sum%% *}" ] || fail "Invalid offline bundle checksum for $1"
+}
+bundle=false
+if [ "$existing" = false ] && [ -d image ]; then
+    [ -z "$image" ] && [ "$repository" = "$hub" ] || fail "Cannot override the bundled image"
+    for file in VERSION SHA256SUMS image/platform image/stellaweft.tar; do
+        [ -s "$file" ] && [ ! -L "$file" ] || fail "Incomplete offline bundle"
+    done
+    valid_version "$tag" && [ "$(tr -d '\r' < VERSION)" = "$tag" ] || fail "Offline version mismatch"
+    verify_file image/platform
+    [ "$(tr -d '\r' < image/platform)" = "$platform" ] || fail "Offline package does not match $platform"
+    verify_file image/stellaweft.tar
+    offline=true
+    bundle=true
+fi
+
 # Do not let Compose resolve a mutable tag or recreate a stopped service.
 if [ "$existing" = true ]; then
     cid=$(container_id) || fail "Cannot identify a single Stellaweft container"
@@ -190,6 +213,8 @@ fi
 if [ "$existing" = true ]; then
     saved_id=$(setting IMAGE_ID)
     [ -n "$saved_id" ] || fail "Container missing. Verify the original image before recreating."
+elif [ "$offline" = true ]; then
+    if [ "$bundle" = true ]; then "$runtime" load -i image/stellaweft.tar; fi
 elif ! "$runtime" pull "$ref"; then
     [ -z "$image" ] && [ "$repository" = "$hub" ] || fail "Cannot pull the selected image"
     repository=ghcr.io/luzi0390/stellaweft
