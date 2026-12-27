@@ -15,6 +15,14 @@ import (
 	"time"
 )
 
+func suggestSpaceFilters(info data) {
+	server, _ := info["server"].(data)
+	capabilities, _ := server["capabilities"].([]any)
+	if slices.Contains(capabilities, "space_notification_filters") {
+		fmt.Println("New spaces default to all alerts. Ask your agent to change the filter for this space at any time.")
+	}
+}
+
 func joinSpace(args []string) error {
 	base, token, _, err := projectBinding(".stellaweft")
 	if err != nil {
@@ -80,6 +88,7 @@ func joinSpace(args []string) error {
 			raw, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
 			if err == nil && len(raw) <= 4096 && json.Unmarshal(raw, &result) == nil && result.Project == pid && result.Space > 0 && !known[result.Space] {
 				fmt.Printf("Joined space %d with project %d\n", result.Space, pid)
+				suggestSpaceFilters(before)
 				return nil
 			}
 			code = "invalid_response"

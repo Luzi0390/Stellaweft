@@ -167,6 +167,9 @@ func finishBinding(p pendingBinding, info data) error {
 	} else {
 		fmt.Println("Review the existing Codex setup and verify the connection with get_workspace_info.")
 	}
+	if p.Method == "invitation" {
+		suggestSpaceFilters(info)
+	}
 	prefs, _ := info["notifications"].(data)
 	switch mode := str(prefs, "mode"); mode {
 	case "unset":
