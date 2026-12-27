@@ -67,13 +67,15 @@ func TestDocumentationPairsAndAnchors(t *testing.T) {
 	// Preserve links from old invitations, clients and bookmarked guides.
 	pages := map[string]string{
 		"README": "guest owner example", "CHANGELOG": "", "CONTRIBUTING": "", "SECURITY": "",
-		"docs/usage":         "invite manual recovery device another owner-device notifications binding collaboration",
+		"docs/usage":         "compatibility invite manual recovery device another rejoin owner-device notifications binding collaboration",
 		"docs/deployment":    "quickstart permissions https backup native administration troubleshooting",
 		"docs/configuration": "server compose client preferences",
-		"docs/notifications": "modes install hook updates troubleshooting",
+		"docs/notifications": "modes filters install hook updates troubleshooting",
 		"docs/errors":        "",
-		"wiki/Home":          "", "wiki/Troubleshooting": "",
+		"wiki/Home":          "", "wiki/Getting-Started": "", "wiki/Collaboration": "",
+		"wiki/Notifications": "", "wiki/FAQ": "", "wiki/Troubleshooting": "",
 	}
+	sidebar := docText(t, "wiki/_Sidebar.md")
 	for base, ids := range pages {
 		for _, suffix := range []string{".md", ".en.md"} {
 			file := base + suffix
@@ -84,6 +86,17 @@ func TestDocumentationPairsAndAnchors(t *testing.T) {
 			}
 			if strings.HasPrefix(file, "wiki/") {
 				other = docsRepo + "wiki/" + other
+				link := "](" + docsRepo + file + ")"
+				if strings.Count(sidebar, link) != 1 {
+					t.Errorf("wiki/_Sidebar.md: expected one link to %s", file)
+				}
+				home := "wiki/Home" + suffix
+				if file != home && !strings.Contains(docText(t, home), link) {
+					t.Errorf("%s: missing link to %s", home, file)
+				}
+				if file != home && !strings.Contains(body, "]("+docsRepo+home+")") {
+					t.Errorf("%s: missing link back to %s", file, home)
+				}
 			}
 			if !strings.Contains(body, "]("+other+")") {
 				t.Errorf("%s: missing language switch to %s", file, other)
