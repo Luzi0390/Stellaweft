@@ -1,4 +1,4 @@
-package main
+package client
 
 import (
 	"bytes"
@@ -125,7 +125,7 @@ func TestClientUpdate(t *testing.T) {
 	if err := replaceClient([]string{client, helper, "missing"}, binary, target, digest); err == nil {
 		t.Fatal("missing helper accepted")
 	}
-	if !bytes.Equal(original, clientHash(client)) || docText(t, helper) != "old helper" {
+	if b, err := os.ReadFile(helper); err != nil || !bytes.Equal(original, clientHash(client)) || string(b) != "old helper" {
 		t.Fatal("partial replacement was not undone")
 	}
 	if _, err := os.Stat(previous); !os.IsNotExist(err) {

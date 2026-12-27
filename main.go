@@ -1,111 +1,19 @@
 package main
 
 import (
-	_ "embed"
-	"errors"
-	"fmt"
 	"log"
 	"os"
-	"path/filepath"
-	"strings"
 
+	"stellaweft/internal/client"
 	"stellaweft/internal/shared"
 )
 
-//go:embed VERSION
-var versionFile string
-
-var version = strings.TrimSpace(versionFile)
-
 type data = shared.Data
 
+const version = shared.Version
+
 func main() {
-	if exe, err := os.Executable(); err == nil {
-		switch strings.TrimSuffix(filepath.Base(exe), ".exe") {
-		case "stellaweft-notify":
-			checkNotifications(filepath.Dir(exe), os.Stdout, true)
-			return
-		case "stellaweft-headers":
-			if err := codexHeaders(filepath.Dir(exe)); err != nil {
-				log.Fatal(err)
-			}
-			return
-		}
-	}
-	if err := run(os.Args[1:]); err != nil {
+	if err := client.Run(os.Args[1:], programName, serverUsage, runServer); err != nil {
 		log.Fatal(err)
 	}
-}
-
-func run(args []string) error {
-	usage := errors.New("usage: " + programName + " version | update [--check] [--version X.Y.Z] | rollback | uninstall [--purge] | setup --client codex|generic | doctor [--json] | bind [--url ORIGIN] [--token-file FILE|- | --device-code | --invite --nickname NAME --project NAME | --resume [--confirm-stale] | --cancel [--local-only]] [--legacy] [--allow-http] | join --nickname NAME [--url ORIGIN] [--allow-http] | codex-setup [--notifications] | notifications enable|disable|status | notify | codex" + serverUsage)
-	if len(args) == 0 {
-		return usage
-	}
-	switch args[0] {
-	case "update":
-		return updateClient(args[1:])
-	case "rollback":
-		if len(args) != 1 {
-			return usage
-		}
-		return rollbackClient()
-	case "uninstall":
-		if len(args) > 2 || len(args) == 2 && args[1] != "--purge" {
-			return usage
-		}
-		return uninstallClient(len(args) == 2)
-	case "setup":
-		if len(args) != 3 || args[1] != "--client" {
-			return usage
-		}
-		switch args[2] {
-		case "codex":
-			return setupCodex(false)
-		case "generic":
-			return genericSetup()
-		default:
-			return usage
-		}
-	case "doctor":
-		if len(args) > 2 || (len(args) == 2 && args[1] != "--json") {
-			return usage
-		}
-		return doctor(os.Stdout, len(args) == 2)
-	case "version":
-		if len(args) != 1 {
-			return usage
-		}
-		fmt.Println(version)
-		return nil
-	case "join":
-		return joinSpace(args[1:])
-	case "bind":
-		return bindProject(args[1:])
-	case "notifications":
-		if len(args) != 2 || (args[1] != "enable" && args[1] != "disable" && args[1] != "status") {
-			return usage
-		}
-		return localNotifications(args[1], os.Stdout)
-	case "notify":
-		if len(args) != 1 {
-			return usage
-		}
-		checkNotifications(".stellaweft", os.Stdout, false)
-		return nil
-	case "codex-setup":
-		if len(args) == 2 && args[1] == "--notifications" {
-			return setupCodex(true)
-		}
-		if len(args) != 1 {
-			return usage
-		}
-		return setupCodex(false)
-	case "codex":
-		if len(args) != 1 {
-			return usage
-		}
-		return launchCodex()
-	}
-	return runServer(args, usage)
 }
