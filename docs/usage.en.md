@@ -15,7 +15,11 @@ If you run the service and want to connect your first remote device, go to [Remo
 <a id="compatibility"></a>
 ## Check versions and available features
 
-This guide covers `0.4.0`. For an existing server, start with the versioned guide in your invitation. The server and project client can be upgraded independently.
+This guide covers the unreleased `0.4.2` source. For an existing server, start with the versioned guide in your invitation. MCP-only users can skip installing the Stellaweft client.
+
+`get_workspace_info` reports the server build in `server.version`. The client policy is independent of that version. Currently `server.client.minimum_version` is `0.3.0` and `server.client.recommended_version` is the published `0.4.0` release.
+
+Binding and `doctor` compare versions locally using only the server’s policy. A client below the minimum triggers only a warning. Each operation still depends on feature support. Upgrading is optional between the minimum and the recommendation. Newer clients need no downgrade.
 
 | Task | What to check |
 | --- | --- |

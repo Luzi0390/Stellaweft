@@ -59,7 +59,7 @@ Follow [project binding](usage.en.md#binding). If you use Codex and its configur
 Use the installed path above from your project root. Without a tag the installer resolves the latest stable release once and checks the binary against that release’s SHA256SUMS. Keep old bindings. No background polling.
 
 - After binding, `setup --client codex` is equivalent to `codex-setup`. For other clients use `setup --client generic` to see the endpoint and credential file location without exposing the secret.
-- Compare `version` with `get_workspace_info` → `server.client` when present. `update --check` contacts GitHub on demand. After approval run `update` or `update --version 0.4.0`. Close active helpers first. `rollback` restores the previous executable and updates existing helpers, leaving credentials and preferences unchanged.
+- Use `doctor --json` to check [client compatibility](usage.en.md#compatibility). Hooks never query GitHub. Run `update --check` to check GitHub for the latest release. After approval, close active helpers and run `update` or `update --version 0.4.0`. Use `rollback` to restore the previous executable. Both commands replace existing helpers and preserve credentials, configuration and preferences.
 - With approval, `uninstall` removes program files and unchanged generated configuration. Detach helpers from edited files first. To also remove the local binding and token, run `uninstall --purge` and type `PURGE`. Revoke the server credential separately.
 
 <a id="hook"></a>

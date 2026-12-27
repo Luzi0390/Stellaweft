@@ -59,7 +59,7 @@
 在研究项目根目录使用上表的程序路径。安装命令省略标签时先确定最新正式版本，再用同版 SHA256SUMS 校验程序。已有绑定无需重新兑换。客户端不会后台轮询。
 
 - 绑定后，`setup --client codex` 等同于 `codex-setup`。其他客户端可用 `setup --client generic` 查看端点和凭证文件位置，不输出令牌。
-- 可对照 `version` 和 `get_workspace_info` 的 `server.client`（若有）。`update --check` 主动查询 GitHub。经同意，关闭占用程序的进程后执行 `update` 或 `update --version 0.4.0`。用 `rollback` 回退上一个程序版本。两者同步替换已有辅助程序，保留凭证、配置和提醒偏好。
+- 用 `doctor --json` 查看[客户端兼容性](usage.md#compatibility)。Hook 不查询 GitHub。需要查看最新发行版时主动运行 `update --check`。经同意，关闭占用程序的进程后执行 `update` 或 `update --version 0.4.0`。用 `rollback` 回退上一个程序版本。两者同步替换已有辅助程序，保留凭证、配置和提醒偏好。
 - 经同意执行 `uninstall` 清理程序及未改动的自动生成配置。若已编辑过配置，先手动解除辅助程序引用。另获明确同意后可用 `uninstall --purge` 并输入 `PURGE` 清除本机绑定和凭证。服务端凭证需要单独撤销。
 
 <a id="hook"></a>
