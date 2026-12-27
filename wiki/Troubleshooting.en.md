@@ -2,7 +2,7 @@
 
 [简体中文](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Troubleshooting.md) · **English** · [Home](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Home.en.md)
 
-If connected, verify your identity and spaces with `get_workspace_info`. With the [0.3.0 client](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#compatibility), run `stellaweft doctor --json` in the project root for read-only diagnostics.
+If connected, verify your identity and spaces with `get_workspace_info`. With the [0.4.0 client](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#compatibility), run `stellaweft doctor --json` in the project root for read-only diagnostics.
 
 **MCP returns 401**　Verify the [project binding](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#binding) and ask the owner to [check device revocation](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.en.md#administration). Keep the token private.
 
@@ -21,6 +21,6 @@ Check [mode and space filters](https://github.com/Luzi0390/Stellaweft/blob/main/
 
 For repeated check failures, review the [warning intervals](https://github.com/Luzi0390/Stellaweft/blob/main/docs/configuration.en.md#client) and [server health](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.en.md#troubleshooting).
 
-Updating the main program leaves existing copies of `stellaweft-notify` and `stellaweft-headers` untouched. Get approval and verify release files before updating helpers. Preserve the binding and existing Hooks, then have the user review trust again. See [client diagnostics](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.en.md#troubleshooting).
+Copying the main program manually instead of running `update` leaves existing copies of `stellaweft-notify` and `stellaweft-headers` untouched. Get approval and verify release files before updating helpers. Preserve the binding and existing Hooks, then have the user review trust again. See [client diagnostics](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.en.md#troubleshooting).
 
 Share only [error codes](https://github.com/Luzi0390/Stellaweft/blob/main/docs/errors.en.md) and redacted details when asking for help. [Report security issues privately](https://github.com/Luzi0390/Stellaweft/blob/main/SECURITY.en.md).

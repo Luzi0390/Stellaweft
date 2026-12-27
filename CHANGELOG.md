@@ -4,6 +4,13 @@
 
 已发布的下载项以 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) 为准。下方版本对应源码，可能早于正式发布。
 
+## 0.4.0
+
+- 提供独立的[项目客户端](docs/notifications.md#install)，无需 SQLite。客户端和原生服务端均提供六个平台的下载，原有绑定继续有效。
+- [部署包](docs/deployment.md#quickstart)固定发行版镜像，支持 Docker 和 Podman Compose 及 Windows PowerShell。升级前请备份，SQLite 结构仍为版本 4。
+- 支持按需更新、回退一个客户端版本、保留凭证卸载，以及通过 `setup --client generic` 引导其他 MCP 客户端接入。
+- 支持通过正式标签或 Actions 页面发布，自动生成双语说明、校验文件并执行多平台验证。
+
 ## 0.3.0
 
 - 升级前[备份并校验数据库](docs/deployment.md#backup)。服务启动时将 SQLite 结构从版本 1、2 或 3 升至 4。

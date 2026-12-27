@@ -6,6 +6,7 @@
 
 | 我想做什么 | 从这里开始 |
 | --- | --- |
+| 下载客户端、Compose 部署包或原生服务端 | [正式版](https://github.com/Luzi0390/Stellaweft/releases/latest) · [更新或卸载](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.md#install) |
 | 收到邀请，或在另一台电脑连接 | [首次接入](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Getting-Started.md) |
 | 接着研究、提问或分享结论 | [协作示例](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Collaboration.md) |
 | 只接收某些提醒，或查全量未读 | [提醒与未读](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Notifications.md) |

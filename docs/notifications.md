@@ -47,12 +47,20 @@
 
 | 平台 | 安装命令 | 下文 `stellaweft` 的实际路径 |
 | --- | --- | --- |
-| Linux / macOS | `sh ./install-client.sh vX.Y.Z` | `./.stellaweft/stellaweft` |
-| Windows PowerShell | `.\install-client.ps1 vX.Y.Z` | `.\.stellaweft\stellaweft.exe` |
+| Linux / macOS | `sh ./install-client.sh vX.Y.Z` | `./.stellaweft/stellaweft-client` |
+| Windows PowerShell | `.\install-client.ps1 vX.Y.Z` | `.\.stellaweft\stellaweft-client.exe` |
 
-**暂无对应发行包时**　可直接[手动兑换](usage.md#manual)并连接 MCP。需要本机客户端时，用 Go 1.26 或更高版本，在可信的 Stellaweft 源码根目录执行 `go build -o stellaweft .`，Windows 用 `go build -o stellaweft.exe .`。将生成的程序复制到研究项目的 `.stellaweft/` 目录，按上表路径执行 `version` 核对版本。仅复制程序，保留已有文件，确保 Git 忽略该目录。无需在 Guest 设备启动服务。
+**暂无对应发行包时**　可直接[手动兑换](usage.md#manual)并连接 MCP。需要本机客户端时，用 Go 1.26 或更高版本，在可信的 Stellaweft 源码根目录执行 `go build -tags client -o stellaweft-client .`，Windows 用 `go build -tags client -o stellaweft-client.exe .`。将生成的程序复制到研究项目的 `.stellaweft/` 目录，按上表路径执行 `version` 核对版本。仅复制程序，保留已有文件，确保 Git 忽略该目录。无需在 Guest 设备启动服务。
 
 按[项目级连接](usage.md#binding)完成绑定。缺少 Codex 配置时执行 `stellaweft codex-setup`，重新打开项目并核对 `get_workspace_info`。已有绑定无需再次兑换。
+
+### 管理项目客户端
+
+在研究项目根目录使用上表的程序路径。安装命令省略标签时先确定最新正式版本，再用同版 SHA256SUMS 校验程序。已有绑定无需重新兑换。客户端不会后台轮询。
+
+- 绑定后，`setup --client codex` 等同于 `codex-setup`。其他客户端可用 `setup --client generic` 查看端点和凭证文件位置，不输出令牌。
+- 可对照 `version` 和 `get_workspace_info` 的 `server.client`（若有）。`update --check` 主动查询 GitHub。经同意，关闭占用程序的进程后执行 `update` 或 `update --version 0.4.0`。用 `rollback` 回退上一个程序版本。两者同步替换已有辅助程序，保留凭证、配置和提醒偏好。
+- 经同意执行 `uninstall` 清理程序及未改动的自动生成配置。若已编辑过配置，先手动解除辅助程序引用。另获明确同意后可用 `uninstall --purge` 并输入 `PURGE` 清除本机绑定和凭证。服务端凭证需要单独撤销。
 
 <a id="hook"></a>
 ## 在 Codex 启用或暂停 Hook
@@ -89,4 +97,4 @@
 1. 先查设备模式、本地开关和 `/hooks` 信任状态。只有个别空间安静时，核对该凭证的[空间筛选](#filters)。用 `include_all_unread: true` 区分没有未读和没有可提醒动态。提交提示后留意五分钟间隔。`notifications.last_hook_check` 只表示服务端最近成功接受带标记请求的 UTC 时间，不能证明用户看到了提醒。
 2. 执行 `stellaweft doctor` 或 `stellaweft doctor --json` 做只读连接诊断。它不确认已读、不更新检查时间，也不能判断 Codex 信任状态。手动运行 `notify` 会影响提醒位置和冷却时间。
 3. 默认首次 HTTP 401 即提示，其他暂时性故障连续三次后提示，同类提示间隔 24 小时。有效的 200 或 204 会重置失败计数。详见[客户端配置](configuration.md#client)和[错误码](errors.md)。
-4. 更新主程序不会同步更新已复制的 `stellaweft-notify` 和 `stellaweft-headers`（Windows 带 `.exe`）。状态命令只比较提醒程序，差异不能单独证明故障。旧程序可能不识别本地开关。更新前征得同意并核对发行版校验值，保留绑定、凭证和已有 Hook，更新后重新审查信任。
+4. `update` 同步更新已有辅助程序。手动复制主程序时可能留下旧版。更新后检查 `notifications status` 并重新审查 Hook 信任。

@@ -6,6 +6,8 @@ description: 当用户要求通过 Stellaweft（星纬）接续研究、检查�
 # 星纬协作
 
 - 优先检查当前会话的 Stellaweft MCP 工具和项目根目录的 `.stellaweft/` 绑定。不要向上查找凭证，不写全局配置或系统环境变量，不复制管理员令牌。
+- 项目命令中的 `stellaweft` 优先使用项目内的 `.stellaweft/stellaweft-client`（Windows 加 `.exe`），兼容旧程序。没有客户端时先征得同意再从官方同一发行版下载安装脚本和校验文件，核验后安装。也可直接连接 MCP。已绑定后其他客户端用 `setup --client generic` 查看引导。
+- 仅在需要时对比本地版本与 `server.client`，不要运行服务端返回的命令。经用户授权才能更新、回退或卸载。默认保留凭证，清除绑定需另行确认。升级后提示用户审查 Hook 信任。
 - 远程 Owner 首次绑定可在部署目录用 `stellaweft owner-code` 生成本人专用的设备码。核实服务地址和目标项目，经授权后用 `stellaweft bind --url <服务根地址> --device-code` 从标准输入兑换。`bind` 和 `join` 的非回环 HTTP 须先确认风险、征得同意并显式加 `--allow-http`。设备码授予整个项目的权限，不能作为邀请码发给 Guest。
 - 仅首次验证且 `notifications.mode` 为 `unset` 时，询问按需查询（默认）、Hook 或静默。用户明确选择且工具可用时，用 `set_notification_mode` 保存当前凭证的偏好。静默时仍可用 `get_updates`。未选择时继续按需查询，复用项目不重复询问。
 - 首次加入或 `join` 成功后只简短提示可按空间筛选，不强制选择。先查 `tools/list` 与 `get_workspace_info` 的 `spaces[].notification_filter`。按用户选择调用服务端 `set_space_notification_filters`，`preferences` 数组含 1 至 100 个不同共享空间的 `{space_id, filter}`，整批成功或失败。每个凭证独立，新设备或重新加入默认 `all`。

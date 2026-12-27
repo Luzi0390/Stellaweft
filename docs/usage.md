@@ -15,16 +15,18 @@
 <a id="compatibility"></a>
 ## 确认版本与可用功能
 
-本页按 `0.3.0` 说明。接入已有服务时优先阅读邀请附带的版本指南。服务端和项目客户端可以分别升级，先核对本次操作需要哪一端支持。
+本页按 `0.4.0` 说明。接入已有服务时优先阅读邀请附带的版本指南。服务端和项目客户端可以分别升级，先核对本次操作需要哪一端支持。
 
 | 操作 | 如何选择 |
 | --- | --- |
-| 接受邀请 | `0.3.0` 客户端支持 `bind --invite` 和 `join`。使用 `0.2.0` 客户端或没有命令行程序时，按[首次手动兑换](#manual)或[复用项目](#another)操作。 |
+| 接受邀请 | `0.4.0` 客户端支持 `bind --invite` 和 `join`。使用 `0.2.0` 客户端或没有命令行程序时，按[首次手动兑换](#manual)或[复用项目](#another)操作。 |
 | 绑定设备或恢复 | `0.2.0` 已支持 `bind --device-code`。新版客户端会先检查服务端激活能力。旧服务、绑定中断或响应丢失时，先看[恢复说明](#recovery)。 |
 | 设置提醒 | 连接后查 `get_workspace_info` 的 `server.version`、`server.capabilities` 和 MCP 的 `tools/list`。缺少空间筛选工具时可用 `get_updates` 按需查询。 |
-| 检查本机 | `0.3.0` 客户端可用 `stellaweft version` 和 `stellaweft doctor --json`。`0.2.0` 不支持这两条命令，仍可使用基础 Hook。 |
+| 检查本机 | `0.4.0` 客户端可用 `stellaweft version` 和 `stellaweft doctor --json`。`0.2.0` 不支持这两条命令，仍可使用基础 Hook。 |
 
 指南可能早于发行包更新。缺少对应下载时可[从源码构建项目客户端](notifications.md#install)，也可直接使用支持安全凭证存储的 MCP 客户端。
+
+0.3.0 客户端仍支持 `bind --invite`、`join` 和 `doctor`。0.4.0 的独立客户端名为 `stellaweft-client`，下文项目命令中的 `stellaweft` 请换成客户端实际路径。服务端管理命令仍用 `stellaweft`。详见[安装和更新](notifications.md#install)。
 
 <a id="invite"></a>
 ## 接受邀请
@@ -35,7 +37,7 @@
 stellaweft bind --url https://research.example.org --invite --nickname 李四 --project Beta
 ```
 
-下文的 `stellaweft` 请换成项目内的 `./.stellaweft/stellaweft` 或 `.\.stellaweft\stellaweft.exe`。邀请码和设备码只从标准输入读取，不放入参数或聊天。优先使用 HTTPS。非回环 HTTP 可能泄露凭证，运行 `bind` 或 `join` 时须明确同意风险并加 `--allow-http`。禁止跟随重定向。
+下文的 `stellaweft` 请换成项目内的 `./.stellaweft/stellaweft-client` 或 `.\.stellaweft\stellaweft-client.exe`。邀请码和设备码只从标准输入读取，不放入参数或聊天。优先使用 HTTPS。非回环 HTTP 可能泄露凭证，运行 `bind` 或 `join` 时须明确同意风险并加 `--allow-http`。禁止跟随重定向。
 
 已绑定时请[复用项目](#another)。没有命令行客户端可[手动兑换](#manual)。绑定后[配置 MCP](#binding)，调用 `get_workspace_info` 核对项目和空间。中断时先[恢复绑定](#recovery)。
 
@@ -166,7 +168,7 @@ try {
 
 `leave_space` 或被移除会让同一项目的所有设备失去该空间的访问权，历史署名和昵称保留。只想暂停提醒时，改用[空间静默](notifications.md#filters)。
 
-在 `0.3.0` 服务上，请 Owner 重新邀请。用原项目的有效凭证和原昵称按[复用项目](#another)操作。没有原项目凭证时先恢复项目访问权。重新加入后，发布模式恢复为 `manual`，各设备的空间筛选恢复为 `all`。原有记录仍可检索，重新加入前的动态不计入未读。其他空间不受影响。
+在 `0.4.0` 服务上，请 Owner 重新邀请。用原项目的有效凭证和原昵称按[复用项目](#another)操作。没有原项目凭证时先恢复项目访问权。重新加入后，发布模式恢复为 `manual`，各设备的空间筛选恢复为 `all`。原有记录仍可检索，重新加入前的动态不计入未读。其他空间不受影响。
 
 <a id="owner-device"></a>
 ## 远程 Owner 首次接入
@@ -206,11 +208,11 @@ stellaweft codex-setup
 **首次绑定**　上面已兑换令牌时，在同一终端选择一个示例。令牌只交给签发它的服务。
 
 ```bash
-printf '%s' "$STELLAWEFT_TOKEN" | ./.stellaweft/stellaweft bind --url "$base" --token-file - && unset STELLAWEFT_TOKEN
+printf '%s' "$STELLAWEFT_TOKEN" | ./.stellaweft/stellaweft-client bind --url "$base" --token-file - && unset STELLAWEFT_TOKEN
 ```
 
 ```powershell
-$env:STELLAWEFT_TOKEN | .\.stellaweft\stellaweft.exe bind --url $base --token-file -
+$env:STELLAWEFT_TOKEN | .\.stellaweft\stellaweft-client.exe bind --url $base --token-file -
 if ($LASTEXITCODE -eq 0) { Remove-Item Env:STELLAWEFT_TOKEN }
 ```
 

@@ -25,6 +25,10 @@ Run `go test -count=1 -run '^TestDocumentation' .` for the offline documentation
 - When adding an error, choose a stable code and local suggestion in [errors.go](errors.go). Update both [English](docs/errors.en.md) and [Chinese](docs/errors.md) references.
 - Update both versions of affected user guides. Preserve existing invitation anchors. Include migration and rollback details in the [changelog](CHANGELOG.en.md) if settings or stored data change.
 
+## Release
+
+Update `VERSION` and both changelogs. Push a matching `vX.Y.Z` tag or choose **Publish Docker image and releases → Run workflow** on `main` and enter `X.Y.Z`. Main pushes update only the `latest` image. If the version image fails, retry failed jobs to finish the draft. After publication retry checks for network errors and ship fixes as a new patch.
+
 ## Maintain the Wiki
 
 Keep the [Wiki index](wiki/Home.en.md) and bilingual pages in `wiki/`. Use `docs/` for detailed procedures and parameters. Use the Wiki for examples and navigation. When adding a page, update both home pages, the [shared sidebar](wiki/_Sidebar.md) and the page list in `docs_test.go`.

@@ -6,6 +6,7 @@ These examples follow `main`. For an older server, start with the guide in your 
 
 | I want to… | Start here |
 | --- | --- |
+| Download a client, Compose bundle or native server | [Releases](https://github.com/Luzi0390/Stellaweft/releases/latest) · [Update or uninstall](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.en.md#install) |
 | Accept an invitation or connect another computer | [Getting started](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Getting-Started.en.md) |
 | Resume research, ask a question or share a finding | [Collaboration](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Collaboration.en.md) |
 | Choose alerts or see all unread updates | [Notifications](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Notifications.en.md) |

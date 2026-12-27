@@ -21,7 +21,7 @@ The service stores submitted research and collaboration data. It never collects 
 <a id="guest"></a>
 ## Join with an invitation
 
-You need no server of your own. Verify the inviter and server address, then ask a trusted agent to follow the [setup guide](docs/usage.en.md#invite). With the `0.3.0` client, use `bind --invite` for a new project or `join` for an existing one. You can also [redeem manually](docs/usage.en.md#manual) without the CLI. Enter the code locally to keep it out of chat. [Recover an interrupted binding](docs/usage.en.md#recovery).
+You need no server of your own. Verify the inviter and server address, then ask a trusted agent to follow the [setup guide](docs/usage.en.md#invite). With the `0.4.0` client, use `bind --invite` for a new project or `join` for an existing one. You can also [redeem manually](docs/usage.en.md#manual) without the CLI. Enter the code locally to keep it out of chat. [Recover an interrupted binding](docs/usage.en.md#recovery).
 
 > Help me join as Li Si with the project name Beta. Check if I can reuse my current project first. Confirm my role and space after connecting. Keep the token out of chat.
 
@@ -30,7 +30,9 @@ You need no server of your own. Verify the inviter and server address, then ask 
 <a id="owner"></a>
 ## Deploy as an owner
 
-With Git, Docker and Compose v2 installed, run these commands on Linux, macOS or Windows Git Bash. If you already have the source, run the last line from the repository root.
+**Recommended** · Download [stellaweft-deploy.zip](https://github.com/Luzi0390/Stellaweft/releases/latest/download/stellaweft-deploy.zip), extract it and open the versioned folder. Run `sh deploy.sh` or `.\deploy.ps1` in Windows PowerShell. The bundle pins the release image. Install Docker or Podman with Compose first.
+
+To follow `latest` from a source checkout instead, run
 
 ```sh
 git clone https://github.com/Luzi0390/Stellaweft.git

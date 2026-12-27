@@ -15,16 +15,18 @@ If you run the service and want to connect your first remote device, go to [Remo
 <a id="compatibility"></a>
 ## Check versions and available features
 
-This guide covers `0.3.0`. For an existing server, start with the versioned guide in your invitation. The server and project client can be upgraded independently.
+This guide covers `0.4.0`. For an existing server, start with the versioned guide in your invitation. The server and project client can be upgraded independently.
 
 | Task | What to check |
 | --- | --- |
-| Accept an invitation | The `0.3.0` client supports `bind --invite` and `join`. With a `0.2.0` client or no CLI, [redeem manually](#manual) or [reuse a project](#another). |
+| Accept an invitation | The `0.4.0` client supports `bind --invite` and `join`. With a `0.2.0` client or no CLI, [redeem manually](#manual) or [reuse a project](#another). |
 | Pair a device or recover | The `0.2.0` client already supports `bind --device-code`. The newer client checks for server activation support first. For older servers, interrupted bindings or lost responses, see [recovery](#recovery). |
 | Configure alerts | Once connected, check `server.version` and `server.capabilities` in `get_workspace_info`, then inspect MCP `tools/list`. If space filters are unavailable, check on demand with `get_updates`. |
-| Check the local client | Use `stellaweft version` and `stellaweft doctor --json` with the `0.3.0` client. The `0.2.0` client supports basic hooks but lacks both commands. |
+| Check the local client | Use `stellaweft version` and `stellaweft doctor --json` with the `0.4.0` client. The `0.2.0` client supports basic hooks but lacks both commands. |
 
 Guides can precede release assets. If a matching download is unavailable, [build the project client from source](notifications.en.md#install) or connect using an MCP client with secure credential storage.
+
+The 0.3.0 CLI still supports `bind --invite`, `join` and `doctor`. The 0.4.0 standalone executable is named `stellaweft-client`. In project commands below substitute its local path for `stellaweft`. Server administration still uses `stellaweft`. See [installing and updating](notifications.en.md#install).
 
 <a id="invite"></a>
 ## Accept an invitation
@@ -35,7 +37,7 @@ Guides can precede release assets. If a matching download is unavailable, [build
 stellaweft bind --url https://research.example.org --invite --nickname "Li Si" --project Beta
 ```
 
-Use the local executable (`./.stellaweft/stellaweft` or `.\.stellaweft\stellaweft.exe`) for `stellaweft`. Enter the invitation or device code only on standard input, never in arguments or chat. Use HTTPS. Each `bind` or `join` command over non-loopback HTTP requires explicit consent and `--allow-http` because credentials can leak. Never follow redirects.
+Use the local executable (`./.stellaweft/stellaweft-client` or `.\.stellaweft\stellaweft-client.exe`) for `stellaweft`. Enter the invitation or device code only on standard input, never in arguments or chat. Use HTTPS. Each `bind` or `join` command over non-loopback HTTP requires explicit consent and `--allow-http` because credentials can leak. Never follow redirects.
 
 Already bound? [Join another space](#another). Without the CLI, [redeem manually](#manual). After binding, [configure MCP](#binding) and verify the project and space with `get_workspace_info`. If interrupted, [recover the binding](#recovery).
 
@@ -164,7 +166,7 @@ try {
 
 Leaving with `leave_space` or being removed ends access for every device in the project. Past work keeps its attribution and the nickname stays reserved. To pause alerts, [mute the space](notifications.en.md#filters).
 
-On a `0.3.0` server, ask the owner for a new invitation. [Reuse the project](#another) with **a valid credential for the original project and the original nickname**. Recover project access first if necessary. Publishing resets to `manual` and the space filter resets to `all` on each device. Earlier records remain searchable and do not count as unread. Other spaces are unaffected.
+On a `0.4.0` server, ask the owner for a new invitation. [Reuse the project](#another) with **a valid credential for the original project and the original nickname**. Recover project access first if necessary. Publishing resets to `manual` and the space filter resets to `all` on each device. Earlier records remain searchable and do not count as unread. Other spaces are unaffected.
 
 <a id="owner-device"></a>
 ## First remote Owner device
@@ -204,11 +206,11 @@ A working MCP connection supports on-demand checks and silent mode, which hides 
 **First binding** If you just redeemed a token, run one example in the same terminal. Use only the origin that issued the token.
 
 ```bash
-printf '%s' "$STELLAWEFT_TOKEN" | ./.stellaweft/stellaweft bind --url "$base" --token-file - && unset STELLAWEFT_TOKEN
+printf '%s' "$STELLAWEFT_TOKEN" | ./.stellaweft/stellaweft-client bind --url "$base" --token-file - && unset STELLAWEFT_TOKEN
 ```
 
 ```powershell
-$env:STELLAWEFT_TOKEN | .\.stellaweft\stellaweft.exe bind --url $base --token-file -
+$env:STELLAWEFT_TOKEN | .\.stellaweft\stellaweft-client.exe bind --url $base --token-file -
 if ($LASTEXITCODE -eq 0) { Remove-Item Env:STELLAWEFT_TOKEN }
 ```
 

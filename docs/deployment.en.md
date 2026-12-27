@@ -3,9 +3,9 @@
 [简体中文](deployment.md) · **English** · [Home](../README.en.md) · [Configuration](configuration.en.md) · [Native executable](#native)
 
 <a id="quickstart"></a>
-## Docker Compose setup
+## Docker / Podman Compose setup
 
-Install Docker with Compose v2. Use a shell on Linux or macOS, or Git Bash on Windows. The script pulls `luzi0390/stellaweft:latest` (Linux amd64) from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags), initializes the database and owner project, and starts the service in the background. Runtime data stays in the deployment directory.
+Install Docker or Podman with Compose. Extract [stellaweft-deploy.zip](https://github.com/Luzi0390/Stellaweft/releases/latest/download/stellaweft-deploy.zip) and enter the versioned folder. The bundle selects its own Linux amd64 image. Run `sh deploy.sh` or `.\deploy.ps1` in Windows PowerShell. A new installation prefers Docker when both engines are ready. Use `--runtime podman` or `--runtime docker` to select one. The script remembers the choice in `.env`. For Podman use `podman compose` in the examples below. Keep the project directory private.
 
 **Choosing a version**　`sh deploy.sh` pulls a published image. Your checkout may be newer. To run the checked-out code, use the [native setup](#native). The `0.2.0` server lacks `/v1/health`, so use its matching Compose file. [Back up](#backup) before upgrading and [check capabilities](usage.en.md#compatibility) when connecting.
 
@@ -18,7 +18,7 @@ for file in deploy.sh docker-compose.yml stellaweft.docker.example.yaml; do
 done
 ```
 
-**Choose one option for the first run.** The default is `latest`. To pin a release, replace `X.Y.Z` with a published numeric tag from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) and run `export STELLAWEFT_TAG=X.Y.Z` before setup. The script saves the tag in the local `.env` file.
+**Choose one option for the first run.** Source checkouts default to `latest`. To pin a release, replace `X.Y.Z` with a published numeric tag from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) and run `export STELLAWEFT_TAG=X.Y.Z` before setup. The script saves the tag in the local `.env` file.
 
 ### Local access only
 
@@ -130,6 +130,8 @@ Expect `401`, `401`, `404` and `403` in that order.
 
 <a id="backup"></a>
 ## Backup, upgrade and restore
+
+To upgrade a pinned bundle, update the deployment scripts, Compose file and example in the existing folder **after backup**, then change `STELLAWEFT_TAG` in `.env` to the target number. Keep the existing configuration, credentials and data together.
 
 Use a new filename. Copying just the live database file can miss pending writes.
 

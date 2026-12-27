@@ -47,12 +47,20 @@ Only needed for local binding or hooks. Check the trusted project root for an ex
 
 | Platform | Install | Replace `stellaweft` below with |
 | --- | --- | --- |
-| Linux / macOS | `sh ./install-client.sh vX.Y.Z` | `./.stellaweft/stellaweft` |
-| Windows PowerShell | `.\install-client.ps1 vX.Y.Z` | `.\.stellaweft\stellaweft.exe` |
+| Linux / macOS | `sh ./install-client.sh vX.Y.Z` | `./.stellaweft/stellaweft-client` |
+| Windows PowerShell | `.\install-client.ps1 vX.Y.Z` | `.\.stellaweft\stellaweft-client.exe` |
 
-**Without a matching release**　You can [redeem manually](usage.en.md#manual) and connect over MCP. If you need the local client, use Go 1.26 or later in a trusted Stellaweft source checkout. Run `go build -o stellaweft .` at the repository root or `go build -o stellaweft.exe .` on Windows. Copy only the binary into your research project's `.stellaweft/` directory. Preserve existing files and make sure Git ignores the directory. Run `version` using the path above. Guests need no running server of their own.
+**Without a matching release**　You can [redeem manually](usage.en.md#manual) and connect over MCP. If you need the local client, use Go 1.26 or later in a trusted Stellaweft source checkout. Run `go build -tags client -o stellaweft-client .` at the repository root or `go build -tags client -o stellaweft-client.exe .` on Windows. Copy only the binary into your research project's `.stellaweft/` directory. Preserve existing files and make sure Git ignores the directory. Run `version` using the path above. Guests need no running server of their own.
 
 Follow [project binding](usage.en.md#binding). If the Codex configuration is missing, run `stellaweft codex-setup`, reopen the project and verify `get_workspace_info`. Reuse existing bindings without redeeming another code.
+
+### Manage the project client
+
+Use the installed path above from your project root. Without a tag the installer resolves the latest stable release once and checks the binary against that release’s SHA256SUMS. Keep old bindings. No background polling.
+
+- After binding, `setup --client codex` is equivalent to `codex-setup`. For other clients use `setup --client generic` to see the endpoint and credential file location without exposing the secret.
+- Compare `version` with `get_workspace_info` → `server.client` when present. `update --check` contacts GitHub on demand. After approval run `update` or `update --version 0.4.0`. Close active helpers first. `rollback` restores the previous executable and updates existing helpers, leaving credentials and preferences unchanged.
+- With approval, `uninstall` removes program files and unchanged generated configuration. Detach helpers from edited files first. To also remove the local binding and token, run `uninstall --purge` and type `PURGE`. Revoke the server credential separately.
 
 <a id="hook"></a>
 ## Enable or pause a Codex hook
@@ -89,4 +97,4 @@ Withdrawals before first acknowledgment hide the content. Previously acknowledge
 1. Check the mode, space filter, local status and trust in `/hooks`. Allow for the five-minute interval between prompt checks. `notifications.last_hook_check` records the last successful tagged request in UTC. It cannot confirm alert delivery to the user.
 2. Run `stellaweft doctor` or `stellaweft doctor --json` for read-only connection checks. These checks leave read positions and the last hook timestamp unchanged and cannot assess Codex trust. Running `notify` manually affects the alert cursor and cooldown.
 3. By default, the first HTTP 401 triggers a warning. Other temporary failures trigger one after three consecutive failures. Repeated warnings of the same kind are limited to once per 24 hours. Valid 200 or 204 responses clear the failure count. See [client settings](configuration.en.md#client) and [error codes](errors.en.md).
-4. Upgrading the main executable leaves copied `stellaweft-notify` and `stellaweft-headers` helpers unchanged (add `.exe` on Windows). Status compares only the notification helper. A mismatch alone cannot establish a failure. Older helpers may ignore the local switch. Get approval and verify release checksums before upgrading. Preserve bindings, credentials and existing hooks, then review trust again.
+4. `update` replaces installed helpers too. A manual copy may leave old helpers. Check `notifications status` and review Hook trust after each change.

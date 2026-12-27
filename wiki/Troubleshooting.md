@@ -2,7 +2,7 @@
 
 **简体中文** · [English](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Troubleshooting.en.md) · [使用导航](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Home.md)
 
-连接正常时先用 `get_workspace_info` 核对身份和空间。使用 [0.3.0 客户端](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#compatibility)时，可在项目根目录运行 `stellaweft doctor --json` 做只读诊断。
+连接正常时先用 `get_workspace_info` 核对身份和空间。使用 [0.4.0 客户端](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#compatibility)时，可在项目根目录运行 `stellaweft doctor --json` 做只读诊断。
 
 **MCP 返回 401**　核对[项目绑定](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#binding)，请 Owner [检查设备是否已撤销](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.md#administration)。不要把令牌发给对方。
 
@@ -21,6 +21,6 @@
 
 连续检查失败时，查看[失败提醒间隔](https://github.com/Luzi0390/Stellaweft/blob/main/docs/configuration.md#client)和[服务健康状态](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.md#troubleshooting)。
 
-更新主程序后，已复制的 `stellaweft-notify` 和 `stellaweft-headers` 仍可能是旧版。更新前须征得同意、校验发行文件，保留绑定和已有 Hook，更新后由用户重新审查信任。见[客户端排查步骤](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.md#troubleshooting)。
+手动复制主程序后（`update` 会同步辅助程序），已复制的 `stellaweft-notify` 和 `stellaweft-headers` 仍可能是旧版。更新前须征得同意、校验发行文件，保留绑定和已有 Hook，更新后由用户重新审查信任。见[客户端排查步骤](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.md#troubleshooting)。
 
 求助时只提供[错误码](https://github.com/Luzi0390/Stellaweft/blob/main/docs/errors.md)和脱敏描述。涉及安全问题请[私下报告](https://github.com/Luzi0390/Stellaweft/blob/main/SECURITY.md)。

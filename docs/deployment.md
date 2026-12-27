@@ -3,9 +3,9 @@
 **简体中文** · [English](deployment.en.md) · [首页](../README.md) · [配置参考](configuration.md) · [原生部署](#native)
 
 <a id="quickstart"></a>
-## Docker Compose 首次部署
+## Docker / Podman Compose 首次部署
 
-安装 Docker 和 Compose v2，在 Linux、macOS 或 Windows Git Bash 中运行。脚本从 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 拉取 `luzi0390/stellaweft:latest`（Linux amd64），创建数据库和 Owner 项目，在后台启动服务。所有运行数据保存在部署目录中。
+安装 Docker 或 Podman 及 Compose。解压 [stellaweft-deploy.zip](https://github.com/Luzi0390/Stellaweft/releases/latest/download/stellaweft-deploy.zip)，进入带版本号的目录，运行 `sh deploy.sh`，Windows PowerShell 用 `.\deploy.ps1`。发行包固定对应的 Linux amd64 镜像。新装时两者可用则优先 Docker，也可指定 `--runtime podman` 或 `--runtime docker`。脚本将选择写入 `.env`，后续沿用。使用 Podman 时，下文容器命令换成 `podman compose`。请保护部署目录。
 
 **版本选择**　`sh deploy.sh` 会拉取已发布的镜像，本地源码的版本可能更新。需要运行当前检出的代码时，可用[原生启动](#native)。`0.2.0` 服务没有 `/v1/health`，请配套使用对应版本的 Compose 文件。升级已有实例前先[备份](#backup)，接入时[核实可用能力](usage.md#compatibility)。
 
@@ -18,7 +18,7 @@ for file in deploy.sh docker-compose.yml stellaweft.docker.example.yaml; do
 done
 ```
 
-**首次部署只选一种方式。** 默认使用 `latest`。如需固定版本，从 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 选择已发布的数字标签，替换 `X.Y.Z` 后执行 `export STELLAWEFT_TAG=X.Y.Z`。脚本将版本写入本地 `.env`。
+**首次部署只选一种方式。** 源码部署默认使用 `latest`。如需固定版本，从 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 选择已发布的数字标签，替换 `X.Y.Z` 后执行 `export STELLAWEFT_TAG=X.Y.Z`。脚本将版本写入本地 `.env`。
 
 ### 仅本机使用
 
@@ -130,6 +130,8 @@ curl -i -H "Origin: https://other.example.org" https://research.example.org/mcp
 
 <a id="backup"></a>
 ## 备份、升级与恢复
+
+固定版升级时，先按下文备份，再在原部署目录更新脚本、Compose 文件及示例配置，将 `.env` 的 `STELLAWEFT_TAG` 改为目标数字版本。保留原配置、凭证与数据目录。
 
 使用未占用的文件名。不要仅复制运行中的主数据库文件。
 

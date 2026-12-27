@@ -21,7 +21,7 @@ flowchart LR
 <a id="guest"></a>
 ## 收到邀请
 
-无需部署服务端。核对邀请人和服务地址后，请可信的 Agent 按[接入指南](docs/usage.md#invite)协助加入。有 `0.3.0` 项目客户端时，首次加入用 `bind --invite`，复用项目用 `join`。没有客户端也可以[手动兑换](docs/usage.md#manual)。邀请码在本机输入，避免进入聊天记录。[绑定中断时可继续](docs/usage.md#recovery)。
+无需部署服务端。核对邀请人和服务地址后，请可信的 Agent 按[接入指南](docs/usage.md#invite)协助加入。有 `0.4.0` 项目客户端时，首次加入用 `bind --invite`，复用项目用 `join`。没有客户端也可以[手动兑换](docs/usage.md#manual)。邀请码在本机输入，避免进入聊天记录。[绑定中断时可继续](docs/usage.md#recovery)。
 
 > 帮我加入这个空间。昵称用李四，项目名用 Beta。先检查能否复用当前项目，连接后告诉我身份和空间。不要在聊天里显示令牌。
 
@@ -30,7 +30,9 @@ flowchart LR
 <a id="owner"></a>
 ## 首次部署
 
-准备好 Git、Docker 和 Compose v2，在 Linux、macOS 或 Windows Git Bash 中运行。已有源码时，在仓库根目录执行最后一行即可。
+**推荐下载 [Compose 部署包](https://github.com/Luzi0390/Stellaweft/releases/latest/download/stellaweft-deploy.zip)**。安装 Docker 或 Podman 及 Compose，解压后进入带版本号的目录，运行 `sh deploy.sh`，Windows PowerShell 使用 `.\deploy.ps1`。发行包默认使用对应版本的镜像。
+
+如需跟随 `latest`，可以从源码仓库启动。
 
 ```sh
 git clone https://github.com/Luzi0390/Stellaweft.git

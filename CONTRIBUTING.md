@@ -25,6 +25,10 @@ Windows 的输出文件名用 `stellaweft.exe`。用 `gofmt` 格式化修改过�
 - 在 [errors.go](errors.go) 为错误定义稳定的错误码和本地建议标识，同步更新[中文](docs/errors.md)和[英文](docs/errors.en.md)参考。
 - 同步维护受影响的中英文使用指南，保留邀请入口的锚点。更改配置或存储时在[更新日志](CHANGELOG.md)中说明迁移和回滚方法。
 
+## 发布
+
+同步更新 `VERSION` 和双语更新日志。推送对应 `vX.Y.Z` 标签，或在 `main` 的 **Publish Docker image and releases → Run workflow** 输入 `X.Y.Z`。推送主分支只更新 `latest` 镜像。版本镜像失败时保留草稿，重试失败任务即可。发布后网络故障可重试验证，程序问题发新补丁。
+
 ## 维护 Wiki
 
 [Wiki 导航](wiki/Home.md)和双语页面以仓库的 `wiki/` 为准。操作步骤和参数写在 `docs/`，Wiki 提供场景示例和入口。新增页面时同步更新两个首页、[共享侧栏](wiki/_Sidebar.md)和 `docs_test.go` 中的页面清单。

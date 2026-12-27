@@ -4,6 +4,13 @@
 
 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) lists published downloads. A version heading below describes the source tree and may precede a release.
 
+## 0.4.0
+
+- Download a standalone [project client](docs/notifications.en.md#install) without SQLite, or use the native server on six platforms. Existing bindings remain valid.
+- Install with Docker or Podman Compose from the versioned [deployment bundle](docs/deployment.en.md#quickstart). Back up existing data before upgrading. The SQLite schema remains at version 4.
+- Check for client updates on demand, roll back one version or uninstall while keeping credentials. Use `setup --client generic` for other MCP clients.
+- Publish from a stable tag or the Actions page with bilingual notes, checksums and native smoke tests.
+
 ## 0.3.0
 
 - [Back up and verify the database](docs/deployment.en.md#backup) before upgrading. Startup migrates SQLite schema 1, 2 or 3 to 4.
