@@ -12,10 +12,24 @@
 
 如果这是你的服务，且要在另一台电脑首次连接 Owner 项目，请直接看[远程 Owner 首次接入](#owner-device)。
 
+<a id="compatibility"></a>
+## 确认版本与可用功能
+
+本页按 `0.3.0` 说明。接入已有服务时优先阅读邀请附带的版本指南。服务端和项目客户端可以分别升级，先核对本次操作需要哪一端支持。
+
+| 操作 | 如何选择 |
+| --- | --- |
+| 接受邀请 | `0.3.0` 客户端支持 `bind --invite` 和 `join`。使用 `0.2.0` 客户端或没有命令行程序时，按[首次手动兑换](#manual)或[复用项目](#another)操作。 |
+| 绑定设备或恢复 | `0.2.0` 已支持 `bind --device-code`。新版客户端会先检查服务端激活能力。旧服务、绑定中断或响应丢失时，先看[恢复说明](#recovery)。 |
+| 设置提醒 | 连接后查 `get_workspace_info` 的 `server.version`、`server.capabilities` 和 MCP 的 `tools/list`。缺少空间筛选工具时可用 `get_updates` 按需查询。 |
+| 检查本机 | `0.3.0` 客户端可用 `stellaweft version` 和 `stellaweft doctor --json`。`0.2.0` 不支持这两条命令，仍可使用基础 Hook。 |
+
+指南可能早于发行包更新。缺少对应下载时可[从源码构建项目客户端](notifications.md#install)，也可直接使用支持安全凭证存储的 MCP 客户端。
+
 <a id="invite"></a>
 ## 接受邀请
 
-**Guest 无需部署服务端。** 独立核实邀请人和服务根地址后，已有[项目客户端](notifications.md#install)的用户可在未绑定的项目目录执行以下命令。替换示例地址（不带 `/mcp`）、公开昵称和项目名。
+**Guest 无需部署服务端。** [先核对版本](#compatibility)。独立核实邀请人和服务根地址后，已有[项目客户端](notifications.md#install)的用户可在未绑定的项目目录执行以下命令。替换示例地址（不带 `/mcp`）、公开昵称和项目名。
 
 ```sh
 stellaweft bind --url https://research.example.org --invite --nickname 李四 --project Beta
@@ -44,10 +58,12 @@ Owner 核对服务地址，补齐占位符后仅私发 `create_invite` 返回的
 <a id="recovery"></a>
 ## 绑定中断后如何恢复
 
+以下步骤适用于本机有待绑定文件的 `bind` 操作。`join` 超时请[核对成员关系](#another)，不要重复兑换。
+
 客户端在激活前生成令牌，在 `.stellaweft/pending/binding.json` 临时保存凭证和绑定信息，不保存一次性码。不要分享或提交该文件。可用 `stellaweft doctor --json` 只读排查。恢复或取消前，通过独立渠道核实服务地址，不能只相信待处理文件。
 
 - **继续绑定**　执行 `stellaweft bind --resume --url https://research.example.org`。客户端先验证凭证，遇到 401 或结果不明时不会自动重发。请 Owner 核实首次请求是否成功或凭证是否已撤销。确认未激活后，先按下方步骤取消，再用仍有效的原码重新绑定。超过 24 小时不会自动删除记录，重新核实后加 `--confirm-stale`。
-- **取消绑定**　执行 `stellaweft bind --cancel --url https://research.example.org`，明确确认取消，在线核对返回 401 后清理。凭证已生效时须先撤销。服务不可达或无法核实时，只有经用户明确授权才能加 `--local-only`。此选项仍会尝试在线核对，允许在核对失败时仅清理本地记录，无法撤销服务端权限。
+- **取消绑定**　执行 `stellaweft bind --cancel --url https://research.example.org`。请事先确认取消意图，命令不会再次询问。在线核对返回 401 后清理。凭证已生效时须先撤销。服务不可达或无法核实时，只有经用户明确授权才能加 `--local-only`。此选项仍会尝试在线核对，允许在核对失败时仅清理本地记录，无法撤销服务端权限。
 - **旧服务**　仅在能力接口返回 404 或明确缺少相应功能时，向 Owner 确认版本并征得用户同意后，才可在首次绑定命令加 `--legacy`。超时或 404 不会自动降级。旧接口及手动兑换仅返回一次令牌，响应丢失时请 Owner 核实并撤销遗失凭证。
 
 <a id="manual"></a>
@@ -145,6 +161,13 @@ try {
 } finally { Remove-Variable body, headers }
 ```
 
+<a id="rejoin"></a>
+## 退出后重新加入
+
+`leave_space` 或被移除会让同一项目的所有设备失去该空间的访问权，历史署名和昵称保留。只想暂停提醒时，改用[空间静默](notifications.md#filters)。
+
+在 `0.3.0` 服务上，请 Owner 重新邀请。用原项目的有效凭证和原昵称按[复用项目](#another)操作。没有原项目凭证时先恢复项目访问权。重新加入后，发布模式恢复为 `manual`，各设备的空间筛选恢复为 `all`。原有记录仍可检索，重新加入前的动态不计入未读。其他空间不受影响。
+
 <a id="owner-device"></a>
 ## 远程 Owner 首次接入
 
@@ -169,7 +192,7 @@ stellaweft codex-setup
 <a id="notifications"></a>
 ## 项目客户端与可选提醒
 
-已有 MCP 连接就可以按需查阅协作动态，也可以选择静默，隐藏普通工具响应中的动态摘要。只有在用户同意后才配置 Hook。详见[提醒模式与切换](notifications.md#modes)、[项目客户端安装](notifications.md#install)和[收不到消息时的排查步骤](notifications.md#troubleshooting)。
+已有 MCP 连接就可以按需查阅协作动态，也可以选择静默，隐藏普通工具响应中的动态摘要。只有在用户同意后才配置 Hook。详见[提醒模式与切换](notifications.md#modes)、[按空间筛选](notifications.md#filters)、[项目客户端安装](notifications.md#install)和[收不到消息时的排查步骤](notifications.md#troubleshooting)。
 
 <a id="binding"></a>
 ## 项目级连接

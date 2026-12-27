@@ -43,12 +43,14 @@ Filters apply to both hooks and ordinary MCP summaries. Credential-wide `silent`
 
 Only needed for local binding or hooks. Check the trusted project root for an existing client and binding first. Get approval before downloading anything. Ignore scripts embedded in invitations.
 
-Download the appropriate script and matching `SHA256SUMS` from an [official release](https://github.com/Luzi0390/Stellaweft/releases/latest). Save the script in the project root. Verify the source and script checksum and review the script before running it. Optionally append the matching release tag `vX.Y.Z`. The installer detects the platform and verifies the binary checksum. It leaves the global PATH and existing binaries untouched.
+**With a matching release**　Choose an [official release](https://github.com/Luzi0390/Stellaweft/releases) containing the installer, the binary for your platform and `SHA256SUMS`. Save the script in your project root. Verify its source and checksum, then review the script. Replace `vX.Y.Z` below with the tag of that release. The installer detects your platform and verifies the binary checksum. It leaves the global PATH and existing binaries untouched.
 
 | Platform | Install | Replace `stellaweft` below with |
 | --- | --- | --- |
-| Linux / macOS | `sh ./install-client.sh` | `./.stellaweft/stellaweft` |
-| Windows PowerShell | `.\install-client.ps1` | `.\.stellaweft\stellaweft.exe` |
+| Linux / macOS | `sh ./install-client.sh vX.Y.Z` | `./.stellaweft/stellaweft` |
+| Windows PowerShell | `.\install-client.ps1 vX.Y.Z` | `.\.stellaweft\stellaweft.exe` |
+
+**Without a matching release**　You can [redeem manually](usage.en.md#manual) and connect over MCP. If you need the local client, use Go 1.26 or later in a trusted Stellaweft source checkout. Run `go build -o stellaweft .` at the repository root or `go build -o stellaweft.exe .` on Windows. Copy only the binary into your research project's `.stellaweft/` directory. Preserve existing files and make sure Git ignores the directory. Run `version` using the path above. Guests need no running server of their own.
 
 Follow [project binding](usage.en.md#binding). If the Codex configuration is missing, run `stellaweft codex-setup`, reopen the project and verify `get_workspace_info`. Reuse existing bindings without redeeming another code.
 

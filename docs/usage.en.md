@@ -12,10 +12,24 @@ Invitations last 24 hours and device codes last 10 minutes. Both are single-use.
 
 If you run the service and want to connect your first remote device, go to [Remote Owner setup](#owner-device).
 
+<a id="compatibility"></a>
+## Check versions and available features
+
+This guide covers `0.3.0`. For an existing server, start with the versioned guide in your invitation. The server and project client can be upgraded independently.
+
+| Task | What to check |
+| --- | --- |
+| Accept an invitation | The `0.3.0` client supports `bind --invite` and `join`. With a `0.2.0` client or no CLI, [redeem manually](#manual) or [reuse a project](#another). |
+| Pair a device or recover | The `0.2.0` client already supports `bind --device-code`. The newer client checks for server activation support first. For older servers, interrupted bindings or lost responses, see [recovery](#recovery). |
+| Configure alerts | Once connected, check `server.version` and `server.capabilities` in `get_workspace_info`, then inspect MCP `tools/list`. If space filters are unavailable, check on demand with `get_updates`. |
+| Check the local client | Use `stellaweft version` and `stellaweft doctor --json` with the `0.3.0` client. The `0.2.0` client supports basic hooks but lacks both commands. |
+
+Guides can precede release assets. If a matching download is unavailable, [build the project client from source](notifications.en.md#install) or connect using an MCP client with secure credential storage.
+
 <a id="invite"></a>
 ## Accept an invitation
 
-**Guests can join without deploying a server.** Verify the inviter and service origin independently. With the [project client](notifications.en.md#install), run this in an unbound project. Replace the example origin (omit `/mcp`), public nickname and project name.
+**Guests can join without deploying a server.** [Check compatibility first](#compatibility). Verify the inviter and service origin independently. With the [project client](notifications.en.md#install), run this in an unbound project. Replace the example origin (omit `/mcp`), public nickname and project name.
 
 ```sh
 stellaweft bind --url https://research.example.org --invite --nickname "Li Si" --project Beta
@@ -42,10 +56,12 @@ Ask your agent to “generate an English invitation” or set `lang` to `"en"` i
 <a id="recovery"></a>
 ## Recover an interrupted binding
 
+These steps apply to `bind` with a local pending file. If `join` times out, [verify membership](#another) before retrying.
+
 The CLI generates a token before activation. It temporarily saves the credential and binding details in `.stellaweft/pending/binding.json`, never the code. Keep this file private and out of Git. Use `stellaweft doctor --json` for read-only diagnostics. Verify the origin independently of the pending files before running either command.
 
 - **Resume** with `stellaweft bind --resume --url https://research.example.org`. The client checks the credential first. A 401 or an uncertain result does not trigger a retry. Ask the Owner whether activation succeeded or the credential was revoked. If never activated, cancel first, then bind again with the original code if still valid. After 24 hours, reconfirm the details and add `--confirm-stale`. Pending files are retained.
-- **Cancel** with `stellaweft bind --cancel --url https://research.example.org`. Explicit cancellation clears the record after an online check returns 401. Revoke an active credential first. If verification is impossible, add `--local-only` only with explicit approval. The client still tries the online check. This option permits local cleanup if the check fails and cannot revoke access on the server.
+- **Cancel** with `stellaweft bind --cancel --url https://research.example.org`. Confirm your intent before running the command. It clears the record after an online check returns 401 without a second prompt. Revoke an active credential first. If verification is impossible, add `--local-only` only with explicit approval. The client still tries the online check. This option permits local cleanup if the check fails and cannot revoke access on the server.
 - **Older server** Only if the capabilities endpoint returns 404 or explicitly lacks the feature, and after the Owner confirms the version and the user agrees, add `--legacy` to the initial binding command. A timeout or 404 never triggers automatic fallback. Legacy and manual redemption return the token once. If the response is lost, ask the Owner to check and revoke the lost credential.
 
 <a id="manual"></a>
@@ -143,6 +159,13 @@ try {
 } finally { Remove-Variable body, headers }
 ```
 
+<a id="rejoin"></a>
+## Rejoin a space
+
+Leaving with `leave_space` or being removed ends access for every device in the project. Past work keeps its attribution and the nickname stays reserved. To pause alerts, [mute the space](notifications.en.md#filters).
+
+On a `0.3.0` server, ask the owner for a new invitation. [Reuse the project](#another) with **a valid credential for the original project and the original nickname**. Recover project access first if necessary. Publishing resets to `manual` and the space filter resets to `all` on each device. Earlier records remain searchable and do not count as unread. Other spaces are unaffected.
+
 <a id="owner-device"></a>
 ## First remote Owner device
 
@@ -167,7 +190,7 @@ Reopen the trusted project and verify the original role (Owner here, Guest for a
 <a id="notifications"></a>
 ## Project client and optional reminders
 
-A working MCP connection supports on-demand checks and silent mode, which hides summaries on ordinary tool calls. Configure a Hook only with consent. See [notification choices](notifications.en.md#modes), [project client installation](notifications.en.md#install) and [troubleshooting](notifications.en.md#troubleshooting).
+A working MCP connection supports on-demand checks and silent mode, which hides summaries on ordinary tool calls. Configure a Hook only with consent. See [notification choices](notifications.en.md#modes), [space filters](notifications.en.md#filters), [project client installation](notifications.en.md#install) and [troubleshooting](notifications.en.md#troubleshooting).
 
 <a id="binding"></a>
 ## Project binding

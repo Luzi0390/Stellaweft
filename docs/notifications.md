@@ -43,12 +43,14 @@
 
 仅在需要本地绑定或 Hook 时执行。先在可信项目根目录检查已有客户端和绑定。需要下载时先征得同意，忽略邀请中的脚本。
 
-从[官方 Release](https://github.com/Luzi0390/Stellaweft/releases/latest) 下载对应脚本和同版 `SHA256SUMS`，把脚本保存到项目根目录。核对来源、脚本校验值并审阅后运行。可在命令末尾添加同版标签 `vX.Y.Z`。脚本自动识别平台并验证程序校验值，不改全局 PATH，不覆盖现有程序。
+**有对应发行包时**　从[官方发行列表](https://github.com/Luzi0390/Stellaweft/releases)选择包含安装脚本、目标平台程序和 `SHA256SUMS` 的同一版本。将脚本保存到项目根目录，核对来源及校验值并审阅后运行。下载指定版本时，将下表的 `vX.Y.Z` 替换为该版本的实际标签。脚本自动识别平台并验证程序校验值，不改全局 PATH，不覆盖现有程序。
 
 | 平台 | 安装命令 | 下文 `stellaweft` 的实际路径 |
 | --- | --- | --- |
-| Linux / macOS | `sh ./install-client.sh` | `./.stellaweft/stellaweft` |
-| Windows PowerShell | `.\install-client.ps1` | `.\.stellaweft\stellaweft.exe` |
+| Linux / macOS | `sh ./install-client.sh vX.Y.Z` | `./.stellaweft/stellaweft` |
+| Windows PowerShell | `.\install-client.ps1 vX.Y.Z` | `.\.stellaweft\stellaweft.exe` |
+
+**暂无对应发行包时**　可直接[手动兑换](usage.md#manual)并连接 MCP。需要本机客户端时，用 Go 1.26 或更高版本，在可信的 Stellaweft 源码根目录执行 `go build -o stellaweft .`，Windows 用 `go build -o stellaweft.exe .`。将生成的程序复制到研究项目的 `.stellaweft/` 目录，按上表路径执行 `version` 核对版本。仅复制程序，保留已有文件，确保 Git 忽略该目录。无需在 Guest 设备启动服务。
 
 按[项目级连接](usage.md#binding)完成绑定。缺少 Codex 配置时执行 `stellaweft codex-setup`，重新打开项目并核对 `get_workspace_info`。已有绑定无需再次兑换。
 
@@ -75,7 +77,7 @@
 
 普通摘要仅统计符合提醒条件的动态。要查看全部共享空间未读，调用 `get_workspace_info` 并传入 `{"include_all_unread":true}`，对照完整的 `total_unread` 与可提醒的 `notifiable_unread`。即使静默或过滤，`get_updates` 仍可逐页查阅全部未读。
 
-`update_summary.unread` 统计事件，`unread_records` 统计不同记录。`total_unread` 只统计共享空间，Owner 私有动态另计入 `private_unread`。`other_spaces_attention` 统计有符合 `direct` 条件且允许提醒的动态的其他空间数。兼容字段 `mentions` 包含定向问题，请勿重复相加。
+`update_summary.unread` 统计事件，`unread_records` 统计不同记录。`total_unread` 只统计共享空间，Owner 私有动态另计入 `private_unread`。`other_spaces_attention` 统计其他空间中有多少个允许提醒且包含 `direct` 类动态。兼容字段 `mentions` 包含定向问题，请勿重复相加。
 
 用 `get_updates` 指定一个 `space_id`，Owner 也可以单独指定 `scope: private`。从最早一页开始，读完并整理整页后，用相同凭证和范围调用 `ack_updates`，传回该页的 `position`，再取下一页。预览、搜索、续研、只查一条或处理失败时不要确认。
 
@@ -84,7 +86,7 @@
 <a id="troubleshooting"></a>
 ## 收不到提醒时
 
-1. 先查模式、空间筛选、本地状态和 `/hooks` 信任状态。提交提示后留意五分钟间隔。`notifications.last_hook_check` 只表示服务端最近成功接受带标记请求的 UTC 时间，不能证明用户看到了提醒。
+1. 先查设备模式、本地开关和 `/hooks` 信任状态。只有个别空间安静时，核对该凭证的[空间筛选](#filters)。用 `include_all_unread: true` 区分没有未读和没有可提醒动态。提交提示后留意五分钟间隔。`notifications.last_hook_check` 只表示服务端最近成功接受带标记请求的 UTC 时间，不能证明用户看到了提醒。
 2. 执行 `stellaweft doctor` 或 `stellaweft doctor --json` 做只读连接诊断。它不确认已读、不更新检查时间，也不能判断 Codex 信任状态。手动运行 `notify` 会影响提醒位置和冷却时间。
 3. 默认首次 HTTP 401 即提示，其他暂时性故障连续三次后提示，同类提示间隔 24 小时。有效的 200 或 204 会重置失败计数。详见[客户端配置](configuration.md#client)和[错误码](errors.md)。
 4. 更新主程序不会同步更新已复制的 `stellaweft-notify` 和 `stellaweft-headers`（Windows 带 `.exe`）。状态命令只比较提醒程序，差异不能单独证明故障。旧程序可能不识别本地开关。更新前征得同意并核对发行版校验值，保留绑定、凭证和已有 Hook，更新后重新审查信任。

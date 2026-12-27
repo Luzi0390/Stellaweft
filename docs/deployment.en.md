@@ -7,6 +7,8 @@
 
 Install Docker with Compose v2. Use a shell on Linux or macOS, or Git Bash on Windows. The script pulls `luzi0390/stellaweft:latest` (Linux amd64) from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags), initializes the database and owner project, and starts the service in the background. Runtime data stays in the deployment directory.
 
+**Choosing a version**　`sh deploy.sh` pulls a published image. Your checkout may be newer. To run the checked-out code, use the [native setup](#native). The `0.2.0` server lacks `/v1/health`, so use its matching Compose file. [Back up](#backup) before upgrading and [check capabilities](usage.en.md#compatibility) when connecting.
+
 **Prepare the directory** by entering the folder containing `deploy.sh` in a checkout or downloading just these three files into an empty directory.
 
 ```sh
@@ -153,11 +155,11 @@ Run `docker compose down` and preserve the original database and sidecars. Copy 
 <a id="native"></a>
 ## Native executable
 
-Download `SHA256SUMS` and the matching `stellaweft-<os>-<arch>` binary from the same [GitHub Release](https://github.com/Luzi0390/Stellaweft/releases). Choose `linux`, `darwin` (macOS) or `windows` and `amd64` or `arm64`. Windows binaries end in `.exe`. Compare the entry for the exact filename using `sha256sum`, `shasum -a 256` on macOS or `Get-FileHash -Algorithm SHA256` in PowerShell. Only after a match, rename it to `stellaweft` or `stellaweft.exe`. Run `chmod +x stellaweft` on Linux and macOS. Check with `./stellaweft version`.
+**From source**　If a matching release is unavailable, run `go run . start` at the root of a clean checkout with Go 1.26+. On first use, append the [deployment flags](#quickstart) after `start` if needed. Avoid starting a second instance in a directory already used by Compose.
+
+**From a release**　Download `SHA256SUMS` and the matching `stellaweft-<os>-<arch>` binary from the same [GitHub Release](https://github.com/Luzi0390/Stellaweft/releases). Choose `linux`, `darwin` (macOS) or `windows` and `amd64` or `arm64`. Windows binaries end in `.exe`. Compare the entry for the exact filename using `sha256sum`, `shasum -a 256` on macOS or `Get-FileHash -Algorithm SHA256` in PowerShell. Only after a match, rename it to `stellaweft` or `stellaweft.exe`. Run `chmod +x stellaweft` on Linux and macOS. Check with `./stellaweft version`.
 
 Run `./stellaweft start` (Windows `.\stellaweft.exe start`) for a foreground server on loopback HTTP port `38193`. For persistent operation run `stellaweft serve` under a process manager in the same directory.
-
-From a checkout with Go 1.26+, run `go run . start` at the repository root. On first use, append the [deployment flags](#quickstart) after `start`.
 
 ### Manual setup
 

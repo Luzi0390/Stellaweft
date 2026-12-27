@@ -7,6 +7,8 @@
 
 安装 Docker 和 Compose v2，在 Linux、macOS 或 Windows Git Bash 中运行。脚本从 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 拉取 `luzi0390/stellaweft:latest`（Linux amd64），创建数据库和 Owner 项目，在后台启动服务。所有运行数据保存在部署目录中。
 
+**版本选择**　`sh deploy.sh` 会拉取已发布的镜像，本地源码的版本可能更新。需要运行当前检出的代码时，可用[原生启动](#native)。`0.2.0` 服务没有 `/v1/health`，请配套使用对应版本的 Compose 文件。升级已有实例前先[备份](#backup)，接入时[核实可用能力](usage.md#compatibility)。
+
 **准备部署目录**　已有源码的用户可直接进入 `deploy.sh` 所在目录。也可以在空目录中只下载以下三个文件。
 
 ```sh
@@ -153,11 +155,11 @@ docker compose ps
 <a id="native"></a>
 ## 原生部署
 
-从 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) 下载同一版本的 `SHA256SUMS` 和对应的 `stellaweft-<系统>-<架构>`。系统为 `linux`、`darwin`（macOS）或 `windows`，架构为 `amd64` 或 `arm64`。Windows 文件带 `.exe` 后缀。用 `sha256sum`、macOS 的 `shasum -a 256` 或 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对对应文件名的摘要。确认一致后改名为 `stellaweft` 或 `stellaweft.exe`，Linux 和 macOS 另需运行 `chmod +x stellaweft`。用 `./stellaweft version` 核对版本。
+**从源码启动**　没有匹配的发行包时，可在干净的源码目录用 Go 1.26+ 执行 `go run . start`。首次启动可在 `start` 后添加[首次部署](#quickstart)中的参数。已在该目录用 Compose 部署时，请勿并行启动第二个实例。
+
+**使用发行包**　从 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) 下载同一版本的 `SHA256SUMS` 和对应的 `stellaweft-<系统>-<架构>`。系统为 `linux`、`darwin`（macOS）或 `windows`，架构为 `amd64` 或 `arm64`。Windows 文件带 `.exe` 后缀。用 `sha256sum`、macOS 的 `shasum -a 256` 或 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对对应文件名的摘要。确认一致后改名为 `stellaweft` 或 `stellaweft.exe`，Linux 和 macOS 另需运行 `chmod +x stellaweft`。用 `./stellaweft version` 核对版本。
 
 快速启动用 `./stellaweft start`（Windows 用 `.\stellaweft.exe start`），默认本机 HTTP 端口为 `38193`，前台运行。要改为长期运行，请用进程管理器在同一工作目录运行 `stellaweft serve`。
-
-源码用户可在仓库根目录用 Go 1.26+ 执行 `go run . start`。首次启动可在 `start` 后添加[首次部署](#quickstart)中的参数。
 
 ### 手动初始化
 
