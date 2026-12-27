@@ -4,6 +4,11 @@
 
 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) lists published downloads. A version heading below describes the source tree and may precede a release.
 
+## 0.4.2
+
+- The server recommends a published client independently of its own version. A server-only patch no longer prompts compatible clients to upgrade.
+- Binding and `doctor` use the connected server’s compatibility information. `doctor --json` reports the installed, minimum and recommended versions. Only explicit update operations contact GitHub for client releases.
+
 ## 0.4.1
 
 - Build the server from `./cmd/stellaweft` and the standalone client from `./cmd/stellaweft-client`. The server binary still accepts existing client commands. Credentials, database schema and MCP tools are unchanged.

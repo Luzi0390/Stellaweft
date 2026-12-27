@@ -28,7 +28,18 @@ Run `go test -count=1 -run '^TestDocumentation' ./tests/documentation` for the o
 
 ## Release
 
-Update `VERSION`, [shared.Version](internal/shared/version.go) and both changelogs together. Push a matching `vX.Y.Z` tag or choose **Publish Docker image and releases → Run workflow** on `main` and enter `X.Y.Z`. Main pushes update only the `latest` image. If the version image fails, retry failed jobs to finish the draft. After publication retry checks for network errors and ship fixes as a new patch.
+Add the new version heading and at least one bullet to both changelogs first. Run these commands from the repository root (Git Bash on Windows).
+
+```sh
+sh scripts/bump-version.sh X.Y.Z
+sh scripts/bump-version.sh --check
+```
+
+The first command updates `VERSION` and generates [version.go](internal/shared/version.go). If you edited `VERSION` directly, omit the argument to regenerate the Go constant. The read-only check validates the changelogs, client policy and both executables. Neither command commits or publishes changes.
+
+Keep the client minimum and recommendation in [workspace.go](internal/server/workspace.go) independent of server patches. Require `minimum ≤ recommended ≤ project version`. Recommend a client only after its stable release is public and includes the checksums and all six client binaries.
+
+Push a matching `vX.Y.Z` tag or choose **Publish Docker image and releases → Run workflow** on `main` and enter `X.Y.Z`. Main pushes update only the `latest` image. If the version image fails, retry failed jobs to finish the draft. After publication retry checks for network errors and ship fixes as a new patch.
 
 ## Maintain the Wiki
 

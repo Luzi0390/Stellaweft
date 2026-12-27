@@ -28,7 +28,18 @@ Windows 上两个输出文件名都加 `.exe` 后缀。用 `gofmt` 格式化修�
 
 ## 发布
 
-同步更新 `VERSION`、[shared.Version](internal/shared/version.go) 和双语更新日志。推送对应 `vX.Y.Z` 标签，或在 `main` 的 **Publish Docker image and releases → Run workflow** 输入 `X.Y.Z`。推送主分支只更新 `latest` 镜像。版本镜像失败时保留草稿，重试失败任务即可。发布后网络故障可重试验证，程序问题发新补丁。
+先在中英文更新日志顶部添加目标版本标题和至少一条变更记录。在仓库根目录执行以下命令，Windows 使用 Git Bash。将 `X.Y.Z` 换成目标版本。
+
+```sh
+sh scripts/bump-version.sh X.Y.Z
+sh scripts/bump-version.sh --check
+```
+
+第一条命令更新 `VERSION` 并生成 [version.go](internal/shared/version.go)。若已手动编辑 `VERSION`，省略参数即可同步 Go 常量。`--check` 只读校验双语日志、兼容策略和两个程序的版本。脚本不会提交或发布。
+
+在 [workspace.go](internal/server/workspace.go) 单独维护客户端策略，保持最低版本 ≤ 推荐版本 ≤ 项目版本。待正式版公开且包含校验文件和全部六个平台的客户端后，再按需提高推荐版本。服务端补丁无需同步提高推荐版本。
+
+推送对应 `vX.Y.Z` 标签，或在 `main` 的 **Publish Docker image and releases → Run workflow** 输入 `X.Y.Z`。推送主分支只更新 `latest` 镜像。版本镜像失败时保留草稿，重试失败任务即可。发布后网络故障可重试验证，程序问题发新补丁。
 
 ## 维护 Wiki
 
