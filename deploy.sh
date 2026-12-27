@@ -21,6 +21,8 @@ for arg in "$@"; do
 done
 if [ "$take_runtime" = true ]; then echo "Expected --runtime docker|podman" >&2; exit 1; fi
 
+example=stellaweft.docker.example.yaml
+if [ -f "deploy/$example" ]; then example="deploy/$example"; fi
 existing=false
 if [ -f stellaweft.docker.yaml ] && [ -f data/stellaweft.db ]; then
     if [ "$#" -ne 0 ]; then
@@ -28,7 +30,7 @@ if [ -f stellaweft.docker.yaml ] && [ -f data/stellaweft.db ]; then
         exit 1
     fi
     existing=true
-elif [ -e stellaweft.docker.yaml ] && { [ "$#" -ne 0 ] || ! cmp -s stellaweft.docker.yaml stellaweft.docker.example.yaml; }; then
+elif [ -e stellaweft.docker.yaml ] && { [ "$#" -ne 0 ] || ! cmp -s stellaweft.docker.yaml "$example"; }; then
     echo "Preserving existing stellaweft.docker.yaml. Use a clean directory for new settings." >&2
     exit 1
 elif [ -e stellaweft.yaml ] || [ -e data/stellaweft.db ] || [ -e .env ]; then
@@ -108,8 +110,8 @@ export STELLAWEFT_TAG="${STELLAWEFT_TAG:-$tag}"
 case "$STELLAWEFT_TAG" in ''|*[!a-zA-Z0-9_.-]*) echo "Invalid image tag" >&2; exit 1 ;; esac
 export STELLAWEFT_UID="$uid" STELLAWEFT_GID="$gid"
 unset STELLAWEFT_CONFIG
-STELLAWEFT_CONFIG=./stellaweft.docker.example.yaml compose pull stellaweft
-STELLAWEFT_BIND=$(MSYS_NO_PATHCONV=1 STELLAWEFT_CONFIG=./stellaweft.docker.example.yaml compose run ${pull_flag:+"$pull_flag"} --rm -T --no-deps -v ./credentials:/app/credentials stellaweft setup-compose "$@")
+STELLAWEFT_CONFIG="./$example" compose pull stellaweft
+STELLAWEFT_BIND=$(MSYS_NO_PATHCONV=1 STELLAWEFT_CONFIG="./$example" compose run ${pull_flag:+"$pull_flag"} --rm -T --no-deps -v ./credentials:/app/credentials stellaweft setup-compose "$@")
 case "$STELLAWEFT_BIND" in
     127.0.0.1) ;;
     0.0.0.0) echo "WARNING: HTTP on all interfaces exposes credentials and content." >&2 ;;

@@ -34,6 +34,7 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     $config = 'stellaweft.docker.yaml'
     $example = 'stellaweft.docker.example.yaml'
+    if (Test-Path "deploy/$example" -PathType Leaf) { $example = "deploy/$example" }
     $existing = (Test-Path $config -PathType Leaf) -and (Test-Path data/stellaweft.db -PathType Leaf)
     if ($existing) {
         if ($setup.Count) { throw 'Existing instance. Run without setup flags.' }
