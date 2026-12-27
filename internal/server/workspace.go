@@ -7,8 +7,20 @@ import (
 	"stellaweft/internal/shared"
 )
 
+// Client support is independent of the server build. Recommend only a published release.
+const minimumClientVersion = "0.3.0"
+const recommendedClientVersion = "0.4.0"
+
 func serverInfo() data {
-	return data{"version": shared.Version, "client": data{"recommended_version": shared.Version, "minimum_version": "0.3.0", "check": "stellaweft-client update --check"}, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details", "health", "research_importance", "space_notification_filters"}}
+	return data{
+		"version": shared.Version,
+		"client": data{
+			"minimum_version":     minimumClientVersion,
+			"recommended_version": recommendedClientVersion,
+			"check":               "stellaweft-client update --check",
+		},
+		"capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details", "health", "research_importance", "space_notification_filters"},
+	}
 }
 
 func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {

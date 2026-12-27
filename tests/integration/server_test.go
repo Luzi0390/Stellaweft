@@ -3,6 +3,7 @@ package integration
 import (
 	"encoding/json"
 	"fmt"
+	goversion "go/version"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -178,6 +179,13 @@ func TestDiagnosticErrors(t *testing.T) {
 	info := f.OK(g, "get_workspace_info", data{})["server"].(data)
 	if info["version"] != shared.Version || !strings.Contains(fmt.Sprint(info["capabilities"]), "error_details") {
 		t.Fatal(info)
+	}
+	client := info["client"].(data)
+	minimum, recommended := shared.Str(client, "minimum_version"), shared.Str(client, "recommended_version")
+	if !goversion.IsValid("go"+minimum) || !goversion.IsValid("go"+recommended) ||
+		goversion.Compare("go"+minimum, "go"+recommended) > 0 || goversion.Compare("go"+recommended, "go"+shared.Version) > 0 ||
+		client["check"] != "stellaweft-client update --check" {
+		t.Fatal("invalid client version policy", client)
 	}
 	_, body := f.Post(g, "/mcp", data{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": data{"name": "read", "arguments": data{"space_id": sid, "record_id": "R999"}}})
 	var r struct {
