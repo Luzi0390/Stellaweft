@@ -53,6 +53,11 @@ jobs:
           go test -count=1 ./...
           go vet ./...
           test "$(go run . version)" = "$(cat VERSION)"
+          go list -tags client -deps . > client-dependencies
+          if grep -E '^(database/sql|modernc.org/sqlite|github.com/modelcontextprotocol/)' client-dependencies; then exit 1; fi
+          docker compose config -q
+          sh -n deploy.sh
+          sh -n scripts/install-client.sh
 
   tag:
     needs: check
@@ -128,6 +133,8 @@ jobs:
     needs: [check, tag]
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      bundle: ${{ steps.bundle.outputs.name }}
     permissions:
       contents: write
     env:
@@ -142,6 +149,14 @@ jobs:
       - run: |
           sh scripts/build-release.sh "$TAG"
           bash scripts/release-notes.sh "$TAG" > notes.md
+          bash scripts/check-assets.sh "$TAG"
+      - id: bundle
+        run: echo "name=release-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: release-${{ github.run_attempt }}
+          path: dist/
+          retention-days: 7
       - name: Save draft independently of Docker Hub
         env:
           GH_TOKEN: ${{ github.token }}
@@ -153,8 +168,44 @@ jobs:
             gh release create "$TAG" dist/* --draft --verify-tag --title "Stellaweft $TAG" --notes-file notes.md --generate-notes
           fi
 
+  smoke:
+    needs: [check, draft]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-latest, target: linux-amd64}
+          - {runner: macos-latest, target: darwin-arm64}
+          - {runner: windows-latest, target: windows-amd64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: ${{ needs.draft.outputs.bundle }}
+      - name: Run native client and server from the packaged files
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          suffix=
+          server="stellaweft-server-$TARGET"
+          if [[ "$TARGET" == windows-* ]]; then
+            suffix=.exe
+            unzip -q "$server.zip"
+            pwsh -NoProfile -Command '$ErrorActionPreference="Stop"; [void][scriptblock]::Create((Get-Content -Raw install-client.ps1))'
+          else
+            tar -xzf "$server.tar.gz"
+          fi
+          client="stellaweft-client-$TARGET$suffix"
+          chmod +x "$client"
+          test "$(./"$client" version)" = "${TAG#v}"
+          if ./"$client" serve; then exit 1; fi
+          test "$("./$server-$TAG/stellaweft$suffix" version)" = "${TAG#v}"
+
   publish:
-    needs: [check, draft, image]
+    needs: [check, draft, image, smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -166,4 +217,30 @@ jobs:
       - name: Publish the complete draft
         run: |
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          gh release download "$TAG" --dir draft
+          (cd draft && test "$(wc -l < SHA256SUMS)" = 17 && sha256sum -c SHA256SUMS)
           gh release edit "$TAG" --draft=false
+
+  verify:
+    needs: [check, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - name: Download public assets and test the project installer
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          curl -fsSL --retry 4 --retry-all-errors "$base/SHA256SUMS" -o SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" = 17
+          while read -r sha file; do
+            [[ "$file" =~ ^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$ ]]
+            curl -fsSL --retry 3 --retry-all-errors "$base/$file" -o "$file"
+          done < SHA256SUMS
+          sha256sum -c SHA256SUMS
+          sh install-client.sh "$TAG"
+          test "$(./.stellaweft/stellaweft-client version)" = "${TAG#v}"
+      - if: always()
+        run: |
+          echo "Public downloads, checksums and installation for $TAG · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Retry network failures here. For bad artifacts, publish a patch without replacing released files." >> "$GITHUB_STEP_SUMMARY"
