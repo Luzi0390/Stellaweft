@@ -4,6 +4,11 @@
 
 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) lists published downloads. A version heading below describes the source tree and may precede a release.
 
+## 0.4.1
+
+- Build the server from `./cmd/stellaweft` and the standalone client from `./cmd/stellaweft-client`. The server binary still accepts existing client commands. Credentials, database schema and MCP tools are unchanged.
+- Build the container with `docker build -f deploy/Dockerfile .` from the repository root. Compose commands and release filenames stay the same.
+
 ## 0.4.0
 
 - Download a standalone [project client](docs/notifications.en.md#install) without SQLite, or use the native server on six platforms. Existing bindings remain valid.

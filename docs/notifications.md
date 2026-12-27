@@ -50,7 +50,7 @@
 | Linux / macOS | `sh ./install-client.sh vX.Y.Z` | `./.stellaweft/stellaweft-client` |
 | Windows PowerShell | `.\install-client.ps1 vX.Y.Z` | `.\.stellaweft\stellaweft-client.exe` |
 
-**暂无对应发行包时**　可直接[手动兑换](usage.md#manual)并连接 MCP。需要本机客户端时，用 Go 1.26 或更高版本，在可信的 Stellaweft 源码根目录执行 `go build -tags client -o stellaweft-client .`，Windows 用 `go build -tags client -o stellaweft-client.exe .`。将生成的程序复制到研究项目的 `.stellaweft/` 目录，按上表路径执行 `version` 核对版本。仅复制程序，保留已有文件，确保 Git 忽略该目录。无需在 Guest 设备启动服务。
+**暂无对应发行包时**　可直接[手动兑换](usage.md#manual)并连接 MCP。需要本机客户端时，用 Go 1.26 或更高版本，在可信的 Stellaweft 源码根目录执行 `go build -o stellaweft-client ./cmd/stellaweft-client`，Windows 用 `go build -o stellaweft-client.exe ./cmd/stellaweft-client`。将生成的程序复制到研究项目的 `.stellaweft/` 目录，按上表路径执行 `version` 核对版本。仅复制程序，保留已有文件，确保 Git 忽略该目录。无需在 Guest 设备启动服务。
 
 按[项目级连接](usage.md#binding)完成绑定。使用 Codex 且缺少配置时执行 `stellaweft codex-setup`，重新打开项目并核对 `get_workspace_info`。已有绑定无需再次兑换。
 

@@ -50,7 +50,7 @@ Only needed for local binding or hooks. Check the trusted project root for an ex
 | Linux / macOS | `sh ./install-client.sh vX.Y.Z` | `./.stellaweft/stellaweft-client` |
 | Windows PowerShell | `.\install-client.ps1 vX.Y.Z` | `.\.stellaweft\stellaweft-client.exe` |
 
-**Without a matching release**　You can [redeem manually](usage.en.md#manual) and connect over MCP. If you need the local client, use Go 1.26 or later in a trusted Stellaweft source checkout. Run `go build -tags client -o stellaweft-client .` at the repository root or `go build -tags client -o stellaweft-client.exe .` on Windows. Copy only the binary into your research project's `.stellaweft/` directory. Preserve existing files and make sure Git ignores the directory. Run `version` using the path above. Guests need no running server of their own.
+**Without a matching release**　You can [redeem manually](usage.en.md#manual) and connect over MCP. If you need the local client, use Go 1.26 or later in a trusted Stellaweft source checkout. Run `go build -o stellaweft-client ./cmd/stellaweft-client` at the repository root or `go build -o stellaweft-client.exe ./cmd/stellaweft-client` on Windows. Copy only the binary into your research project's `.stellaweft/` directory. Preserve existing files and make sure Git ignores the directory. Run `version` using the path above. Guests need no running server of their own.
 
 Follow [project binding](usage.en.md#binding). If you use Codex and its configuration is missing, run `stellaweft codex-setup`, reopen the project and verify `get_workspace_info`. Reuse existing bindings without redeeming another code.
 

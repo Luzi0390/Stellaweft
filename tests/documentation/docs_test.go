@@ -127,7 +127,7 @@ func TestDocumentationConfig(t *testing.T) {
 			t.Errorf("%s: %v", file, err)
 		}
 	}
-	template := docText(t, "stellaweft.docker.example.yaml")
+	template := docText(t, "deploy/stellaweft.docker.example.yaml")
 	examples := regexp.MustCompile("(?ms)^```yaml\n(.*?)^```$")
 	for _, file := range []string{"docs/configuration.md", "docs/configuration.en.md"} {
 		t.Run(file, func(t *testing.T) {

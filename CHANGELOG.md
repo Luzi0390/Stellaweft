@@ -4,6 +4,11 @@
 
 已发布的下载项以 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) 为准。下方版本对应源码，可能早于正式发布。
 
+## 0.4.1
+
+- 服务端和独立客户端的源码构建入口分别移至 `./cmd/stellaweft` 和 `./cmd/stellaweft-client`。服务端程序继续兼容原有客户端命令，凭证、数据库结构和 MCP 工具保持不变。
+- 自行构建镜像时，在仓库根目录运行 `docker build -f deploy/Dockerfile .`。Compose 部署命令和发行文件名不变。
+
 ## 0.4.0
 
 - 提供独立的[项目客户端](docs/notifications.md#install)，无需 SQLite。客户端和原生服务端均提供六个平台的下载，原有绑定继续有效。

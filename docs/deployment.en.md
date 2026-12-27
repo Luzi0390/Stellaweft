@@ -13,7 +13,7 @@ Install Docker or Podman with Compose. Extract [stellaweft-deploy.zip](https://g
 
 ```sh
 base=https://raw.githubusercontent.com/Luzi0390/Stellaweft/main
-for file in deploy.sh docker-compose.yml stellaweft.docker.example.yaml; do
+for file in deploy.sh docker-compose.yml deploy/stellaweft.docker.example.yaml; do
   curl -fsSLO "$base/$file" || break
 done
 ```
@@ -74,7 +74,7 @@ Quick start keeps runtime files under the deployment directory. Linux credential
 
 **Upgrade and relocation**　Legacy tokens remain under `data/`. They are never moved or reissued automatically. Back up an older Compose installation and run `sh deploy.sh` to prepare bind mounts. To relocate, run `docker compose down` or stop the native process. Copy the entire folder including hidden files and start in the new directory. No system service or automatic boot entry is installed. Docker manages its own images, cache and container logs.
 
-For manual setup, copy the [template](../stellaweft.docker.example.yaml) to `stellaweft.docker.yaml`. On Linux set the IDs in `.env` using `id -u` and `id -g`. When deploying as root with the default container identity, prepare an empty directory with `install -d -o 1000 -g 1000 -m 700 ./data ./logs ./backups`. The container needs read access to the config and write access to the data directory.
+For manual setup, copy the [template](../deploy/stellaweft.docker.example.yaml) to `stellaweft.docker.yaml`. On Linux set the IDs in `.env` using `id -u` and `id -g`. When deploying as root with the default container identity, prepare an empty directory with `install -d -o 1000 -g 1000 -m 700 ./data ./logs ./backups`. The container needs read access to the config and write access to the data directory.
 
 ```dotenv
 STELLAWEFT_UID=1000
@@ -141,7 +141,7 @@ docker compose exec -T stellaweft stellaweft backup backup-01.db
 
 Check the exit status. Copy the snapshot and local configuration to a separate protected location. Run `PRAGMA integrity_check;` with SQLite on the copied snapshot and expect `ok`. Only then update the source, preserving `.env`, local configuration, `credentials/`, `backups/`, `logs/` and `data/`.
 
-When migrating from a source build, update `deploy.sh`, `docker-compose.yml` and `stellaweft.docker.example.yaml` first. Keep the existing `.env` and local data. To pin a release instead of following `latest`, replace `X.Y.Z` in `STELLAWEFT_TAG=X.Y.Z` in `.env` with a published numeric tag from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags). An exported shell variable takes precedence.
+When migrating from a source build, update `deploy.sh`, `docker-compose.yml` and `deploy/stellaweft.docker.example.yaml` first. The deployment archive and the three-file download keep the template beside `deploy.sh`. Keep the existing `.env` and local data. To pin a release instead of following `latest`, replace `X.Y.Z` in `STELLAWEFT_TAG=X.Y.Z` in `.env` with a published numeric tag from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags). An exported shell variable takes precedence.
 
 Back up and verify the database before upgrading. Startup migrates v1, v2 or v3 databases to v4. To roll back, use the pre-upgrade snapshot with its matching image and configuration. Server upgrades leave project helpers unchanged. Check them with `stellaweft notifications status`.
 
@@ -157,9 +157,9 @@ Run `docker compose down` and preserve the original database and sidecars. Copy 
 <a id="native"></a>
 ## Native executable
 
-**From source**　If a matching release is unavailable, run `go run . start` at the root of a clean checkout with Go 1.26+. On first use, append the [deployment flags](#quickstart) after `start` if needed. Avoid starting a second instance in a directory already used by Compose.
+**From source**　If a matching release is unavailable, run `go run ./cmd/stellaweft start` at the root of a clean checkout with Go 1.26+. On first use, append the [deployment flags](#quickstart) after `start` if needed. Avoid starting a second instance in a directory already used by Compose.
 
-**From a release**　Download `SHA256SUMS` and the matching `stellaweft-<os>-<arch>` binary from the same [GitHub Release](https://github.com/Luzi0390/Stellaweft/releases). Choose `linux`, `darwin` (macOS) or `windows` and `amd64` or `arm64`. Windows binaries end in `.exe`. Compare the entry for the exact filename using `sha256sum`, `shasum -a 256` on macOS or `Get-FileHash -Algorithm SHA256` in PowerShell. Only after a match, rename it to `stellaweft` or `stellaweft.exe`. Run `chmod +x stellaweft` on Linux and macOS. Check with `./stellaweft version`.
+**From a release**　Download `SHA256SUMS` and the matching `stellaweft-server-<os>-<arch>` archive from the same [GitHub Release](https://github.com/Luzi0390/Stellaweft/releases). Choose `linux`, `darwin` (macOS) or `windows` and `amd64` or `arm64`. Windows archives use `.zip` and Linux and macOS archives use `.tar.gz`. Compare the checksum for the exact archive filename using `sha256sum`, `shasum -a 256` on macOS or `Get-FileHash -Algorithm SHA256` in PowerShell. After verifying the checksum, extract the archive and enter its versioned directory. Run `./stellaweft version` (`.\stellaweft.exe version` on Windows).
 
 Run `./stellaweft start` (Windows `.\stellaweft.exe start`) for a foreground server on loopback HTTP port `38193`. For persistent operation run `stellaweft serve` under a process manager in the same directory.
 
@@ -167,7 +167,7 @@ Run `./stellaweft start` (Windows `.\stellaweft.exe start`) for a foreground ser
 
 Skip these manual HTTPS setup steps after quick start.
 
-Use a separate working directory. Skip the build if using a release binary. To build from source, run `go build -o stellaweft .` or `go build -o stellaweft.exe .` at the repository root with Go 1.26+. Use these commands once per fresh instance.
+Use a separate working directory. Skip the build if using a release binary. To build from source, run `go build -o stellaweft ./cmd/stellaweft` or `go build -o stellaweft.exe ./cmd/stellaweft` at the repository root with Go 1.26+. Use these commands once per fresh instance.
 
 ```bash
 umask 077

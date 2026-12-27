@@ -6,7 +6,7 @@
 
 ## 1. 运行边界
 
-一个 Go 可执行程序提供 CLI 和服务进程。CLI 负责初始化、服务启动、凭证管理、项目绑定和只读诊断。单实例进程使用 MCP Go SDK 提供 Streamable HTTP，使用 SQLite 保存业务数据。无需 Redis、独立管理网站、公共身份服务或模型密钥。
+两个 Go 入口共用项目绑定、提醒和诊断命令。[stellaweft](../cmd/stellaweft/main.go) 负责初始化、启动服务及管理凭证，也保留客户端命令。[stellaweft-client](../cmd/stellaweft-client/main.go) 供参与者按需安装，只依赖客户端和共享代码，不包含 SQLite 或 MCP 服务端 SDK。单实例进程使用 MCP Go SDK 提供 Streamable HTTP，使用 SQLite 保存业务数据。无需 Redis、独立管理网站、公共身份服务或模型密钥。
 
 ```mermaid
 flowchart LR
@@ -18,6 +18,23 @@ flowchart LR
 ```
 
 CLI 初始化和紧急恢复在本机进行。共享研究只走授权的 MCP 工具。首版以请求响应为主，更新由持久化动态提供，无需常驻 SSE、后台轮询或自动唤醒。
+
+### 源码依赖
+
+实线表示编译依赖，虚线表示运行时请求。两个内部业务包各自依赖 `internal/shared`，通过服务接口通信。
+
+```mermaid
+flowchart LR
+    Full["cmd/stellaweft"] --> Server["internal/server"]
+    Full -->|兼容客户端命令| Client["internal/client"]
+    Guest["cmd/stellaweft-client"] --> Client
+    Server --> Shared["internal/shared"]
+    Client --> Shared
+    Client -.->|HTTP · /v1/ 与 /mcp| Server
+    Server --> DB[("SQLite")]
+```
+
+包内测试与实现放在一起。跨模块的 HTTP、MCP 和存储测试见 [tests/integration](../tests/integration)，文档检查见 [tests/documentation](../tests/documentation)。镜像构建文件和 Compose 配置模板放在 [deploy](../deploy)，部署命令仍在仓库根目录运行。
 
 ## 2. 部署与配置
 
@@ -146,7 +163,7 @@ sequenceDiagram
 
 ## 5. SQLite 数据关系与一致性
 
-当前数据库版本为 4，DDL 见 [schema.sql](../schema.sql)。服务启动时在事务内升级版本 1、2 和 3，单独执行备份不会升级。启用外键约束，写入使用短事务。初期单实例、单库，避免额外队列与外部缓存。
+当前数据库版本为 4，DDL 见 [schema.sql](../internal/server/schema.sql)。服务启动时在事务内升级版本 1、2 和 3，单独执行备份不会升级。启用外键约束，写入使用短事务。初期单实例、单库，避免额外队列与外部缓存。
 
 | 数据 | 关键约束 |
 | --- | --- |

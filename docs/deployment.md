@@ -13,7 +13,7 @@
 
 ```sh
 base=https://raw.githubusercontent.com/Luzi0390/Stellaweft/main
-for file in deploy.sh docker-compose.yml stellaweft.docker.example.yaml; do
+for file in deploy.sh docker-compose.yml deploy/stellaweft.docker.example.yaml; do
   curl -fsSLO "$base/$file" || break
 done
 ```
@@ -74,7 +74,7 @@ curl -i http://127.0.0.1:38193/v1/health
 
 **升级与迁移**　旧版令牌仍保留在 `data/`，不会被自动移动或重新签发。旧版 Compose 升级时先备份，执行 `sh deploy.sh` 创建所需的挂载目录。迁移前运行 `docker compose down` 或停止原生进程，连同隐藏文件复制整个目录，再在目标目录按原方式启动。默认不注册系统服务或开机启动。Docker 自身的镜像、缓存及容器日志由 Docker 管理。
 
-手动部署时先复制[配置模板](../stellaweft.docker.example.yaml)为 `stellaweft.docker.yaml`。Linux 普通用户执行 `id -u` 和 `id -g`，将实际数字填入 `.env`。若以 root 部署并保留默认容器身份，请提前执行 `install -d -o 1000 -g 1000 -m 700 ./data ./logs ./backups` 创建空目录。确保容器用户可读配置且能写入数据目录。
+手动部署时先复制[配置模板](../deploy/stellaweft.docker.example.yaml)为 `stellaweft.docker.yaml`。Linux 普通用户执行 `id -u` 和 `id -g`，将实际数字填入 `.env`。若以 root 部署并保留默认容器身份，请提前执行 `install -d -o 1000 -g 1000 -m 700 ./data ./logs ./backups` 创建空目录。确保容器用户可读配置且能写入数据目录。
 
 ```dotenv
 STELLAWEFT_UID=1000
@@ -141,7 +141,7 @@ docker compose exec -T stellaweft stellaweft backup backup-01.db
 
 确认命令成功，把 `./backups/backup-01.db` 和本地配置复制到受保护的独立位置。在快照副本上用 SQLite 执行 `PRAGMA integrity_check;`，预期结果为 `ok`。确认备份可读后再更新源码，保留 `.env`、本地配置、`credentials/`、`backups/`、`logs/` 和 `data/`。
 
-从源码构建版迁移时，先更新 `deploy.sh`、`docker-compose.yml` 和 `stellaweft.docker.example.yaml`。保留原有 `.env` 和本地数据。默认使用 `latest`，如需固定版本，将 `.env` 中 `STELLAWEFT_TAG=X.Y.Z` 的 `X.Y.Z` 换成 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 上已发布的数字标签。终端中已导出的同名变量优先。
+从源码构建版迁移时，先更新 `deploy.sh`、`docker-compose.yml` 和 `deploy/stellaweft.docker.example.yaml`。使用部署包或上面的三文件下载方式时，模板仍与 `deploy.sh` 同级。保留原有 `.env` 和本地数据。默认使用 `latest`，如需固定版本，将 `.env` 中 `STELLAWEFT_TAG=X.Y.Z` 的 `X.Y.Z` 换成 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 上已发布的数字标签。终端中已导出的同名变量优先。
 
 升级前先备份并校验数据库。服务启动时会将 v1、v2 或 v3 数据库自动升级到 v4。回滚时请使用升级前的快照和与其匹配的镜像及配置。升级服务不会替换客户端项目中的辅助程序，可执行 `stellaweft notifications status` 核对。
 
@@ -157,9 +157,9 @@ docker compose ps
 <a id="native"></a>
 ## 原生部署
 
-**从源码启动**　没有匹配的发行包时，可在干净的源码目录用 Go 1.26+ 执行 `go run . start`。首次启动可在 `start` 后添加[首次部署](#quickstart)中的参数。已在该目录用 Compose 部署时，请勿并行启动第二个实例。
+**从源码启动**　没有匹配的发行包时，可在干净的源码目录用 Go 1.26+ 执行 `go run ./cmd/stellaweft start`。首次启动可在 `start` 后添加[首次部署](#quickstart)中的参数。已在该目录用 Compose 部署时，请勿并行启动第二个实例。
 
-**使用发行包**　从 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) 下载同一版本的 `SHA256SUMS` 和对应的 `stellaweft-<系统>-<架构>`。系统为 `linux`、`darwin`（macOS）或 `windows`，架构为 `amd64` 或 `arm64`。Windows 文件带 `.exe` 后缀。用 `sha256sum`、macOS 的 `shasum -a 256` 或 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对对应文件名的摘要。确认一致后改名为 `stellaweft` 或 `stellaweft.exe`，Linux 和 macOS 另需运行 `chmod +x stellaweft`。用 `./stellaweft version` 核对版本。
+**使用发行包**　从 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) 下载同一版本的 `SHA256SUMS` 和对应的 `stellaweft-server-<系统>-<架构>` 压缩包。系统为 `linux`、`darwin`（macOS）或 `windows`，架构为 `amd64` 或 `arm64`。Windows 使用 `.zip`，Linux 和 macOS 使用 `.tar.gz`。用 `sha256sum`、macOS 的 `shasum -a 256` 或 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对压缩包摘要。确认一致后解压，进入带版本号的目录，运行 `./stellaweft version` 核对版本，Windows 用 `.\stellaweft.exe version`。
 
 快速启动用 `./stellaweft start`（Windows 用 `.\stellaweft.exe start`），默认本机 HTTP 端口为 `38193`，前台运行。要改为长期运行，请用进程管理器在同一工作目录运行 `stellaweft serve`。
 
@@ -167,7 +167,7 @@ docker compose ps
 
 以下是需要自行配置原生 HTTPS 时的备选流程，快速启动后请跳过。
 
-使用独立工作目录。使用发行程序可跳过构建。源码用户在仓库根目录用 Go 1.26+ 执行 `go build -o stellaweft .`，Windows 用 `go build -o stellaweft.exe .`。以下命令只用于新实例。
+使用独立工作目录。使用发行程序可跳过构建。源码用户在仓库根目录用 Go 1.26+ 执行 `go build -o stellaweft ./cmd/stellaweft`，Windows 用 `go build -o stellaweft.exe ./cmd/stellaweft`。以下命令只用于新实例。
 
 ```bash
 umask 077

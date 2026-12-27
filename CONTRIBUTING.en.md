@@ -11,27 +11,28 @@ Use Go 1.26 or later. Run these commands from the repository root.
 ```sh
 go test -count=1 ./...
 go vet ./...
-go build -o stellaweft .
+go build -o stellaweft ./cmd/stellaweft
+go build -o stellaweft-client ./cmd/stellaweft-client
 ```
 
-On Windows, name the executable `stellaweft.exe`. Format changed Go files with `gofmt`. Use a clean temporary deployment directory and synthetic data for manual checks. Keep local bindings, databases, dumps, logs and credentials out of commits.
+On Windows, append `.exe` to both output names. Format changed Go files with `gofmt`. Use a clean temporary deployment directory and synthetic data for manual checks. Keep local bindings, databases, dumps, logs and credentials out of commits.
 
-Run `go test -count=1 -run '^TestDocumentation' .` for the offline documentation checks. They check inline repository links, explicit anchors, language switches, YAML examples, error tables and the latest changelog version. Use stable `<a id="…"></a>` targets for linked sections.
+Run `go test -count=1 -run '^TestDocumentation' ./tests/documentation` for the offline documentation checks. They check inline repository links, explicit anchors, language switches, YAML examples, error tables and the latest changelog version. Use stable `<a id="…"></a>` targets for linked sections.
 
 ## Change a tool or client
 
-- For an MCP tool, check its schema in [server.go](server.go), the authorization path in [workspace.go](workspace.go) and the relevant storage transaction. Keep the project identity tied to the credential. Test allowed and denied requests, including a different space.
+- For an MCP tool, check its schema in [server.go](internal/server/server.go), the authorization path in [workspace.go](internal/server/workspace.go) and the relevant storage transaction. Keep the project identity tied to the credential. Test allowed and denied requests, including a different space.
 - For a new client, use Streamable HTTP and project-scoped credentials. Respect the user's reminder choice. Never install hooks or grant trust without their participation. Check behavior when a feature is unavailable.
-- When adding an error, choose a stable code and local suggestion in [errors.go](errors.go). Update both [English](docs/errors.en.md) and [Chinese](docs/errors.md) references.
+- When adding an error, choose a stable code and local suggestion in [errors.go](internal/shared/errors.go). Update both [English](docs/errors.en.md) and [Chinese](docs/errors.md) references.
 - Update both versions of affected user guides. Preserve existing invitation anchors. Include migration and rollback details in the [changelog](CHANGELOG.en.md) if settings or stored data change.
 
 ## Release
 
-Update `VERSION` and both changelogs. Push a matching `vX.Y.Z` tag or choose **Publish Docker image and releases → Run workflow** on `main` and enter `X.Y.Z`. Main pushes update only the `latest` image. If the version image fails, retry failed jobs to finish the draft. After publication retry checks for network errors and ship fixes as a new patch.
+Update `VERSION`, [shared.Version](internal/shared/version.go) and both changelogs together. Push a matching `vX.Y.Z` tag or choose **Publish Docker image and releases → Run workflow** on `main` and enter `X.Y.Z`. Main pushes update only the `latest` image. If the version image fails, retry failed jobs to finish the draft. After publication retry checks for network errors and ship fixes as a new patch.
 
 ## Maintain the Wiki
 
-Keep the [Wiki index](wiki/Home.en.md) and bilingual pages in `wiki/`. Use `docs/` for detailed procedures and parameters. Use the Wiki for examples and navigation. When adding a page, update both home pages, the [shared sidebar](wiki/_Sidebar.md) and the page list in `docs_test.go`.
+Keep the [Wiki index](wiki/Home.en.md) and bilingual pages in `wiki/`. Use `docs/` for detailed procedures and parameters. Use the Wiki for examples and navigation. When adding a page, update both home pages, the [shared sidebar](wiki/_Sidebar.md) and the page list in [docs_test.go](tests/documentation/docs_test.go).
 
 To initialize the [GitHub Wiki](https://github.com/Luzi0390/Stellaweft/wiki), a maintainer creates and saves `Home` once. Creating that page and pushing Wiki changes to `main` trigger [Publish GitHub Wiki](https://github.com/Luzi0390/Stellaweft/actions/workflows/wiki.yml). To resync manually, select `Run workflow` on `main`.
 

@@ -11,27 +11,28 @@
 ```sh
 go test -count=1 ./...
 go vet ./...
-go build -o stellaweft .
+go build -o stellaweft ./cmd/stellaweft
+go build -o stellaweft-client ./cmd/stellaweft-client
 ```
 
-Windows 的输出文件名用 `stellaweft.exe`。用 `gofmt` 格式化修改过的 Go 文件。手动验证使用独立临时目录和虚构数据。请勿提交绑定、数据库、快照、日志或凭证。
+Windows 上两个输出文件名都加 `.exe` 后缀。用 `gofmt` 格式化修改过的 Go 文件。手动验证使用独立临时目录和虚构数据。请勿提交绑定、数据库、快照、日志或凭证。
 
-仅检查文档时运行 `go test -count=1 -run '^TestDocumentation' .`。离线检查覆盖仓库内行内链接、显式锚点、语言切换、YAML 示例、错误码表和更新日志首个版本。供链接跳转的章节使用稳定的 `<a id="…"></a>` 锚点。
+仅检查文档时运行 `go test -count=1 -run '^TestDocumentation' ./tests/documentation`。离线检查覆盖仓库内行内链接、显式锚点、语言切换、YAML 示例、错误码表和更新日志首个版本。供链接跳转的章节使用稳定的 `<a id="…"></a>` 锚点。
 
 ## 修改工具和客户端
 
-- 修改 MCP 工具时检查 [server.go](server.go) 的参数定义、[workspace.go](workspace.go) 的授权逻辑和相关存储事务。由凭证决定项目身份。验证正常请求、拒绝请求和跨空间访问。
+- 修改 MCP 工具时检查 [server.go](internal/server/server.go) 的参数定义、[workspace.go](internal/server/workspace.go) 的授权逻辑和相关存储事务。由凭证决定项目身份。验证正常请求、拒绝请求和跨空间访问。
 - 接入新客户端时使用 Streamable HTTP 和项目凭证。尊重用户的提醒选择。未经同意不得安装 Hook 或替用户授予信任。验证旧服务缺少某项能力时的行为。
-- 在 [errors.go](errors.go) 为错误定义稳定的错误码和本地建议标识，同步更新[中文](docs/errors.md)和[英文](docs/errors.en.md)参考。
+- 在 [errors.go](internal/shared/errors.go) 为错误定义稳定的错误码和本地建议标识，同步更新[中文](docs/errors.md)和[英文](docs/errors.en.md)参考。
 - 同步维护受影响的中英文使用指南，保留邀请入口的锚点。更改配置或存储时在[更新日志](CHANGELOG.md)中说明迁移和回滚方法。
 
 ## 发布
 
-同步更新 `VERSION` 和双语更新日志。推送对应 `vX.Y.Z` 标签，或在 `main` 的 **Publish Docker image and releases → Run workflow** 输入 `X.Y.Z`。推送主分支只更新 `latest` 镜像。版本镜像失败时保留草稿，重试失败任务即可。发布后网络故障可重试验证，程序问题发新补丁。
+同步更新 `VERSION`、[shared.Version](internal/shared/version.go) 和双语更新日志。推送对应 `vX.Y.Z` 标签，或在 `main` 的 **Publish Docker image and releases → Run workflow** 输入 `X.Y.Z`。推送主分支只更新 `latest` 镜像。版本镜像失败时保留草稿，重试失败任务即可。发布后网络故障可重试验证，程序问题发新补丁。
 
 ## 维护 Wiki
 
-[Wiki 导航](wiki/Home.md)和双语页面以仓库的 `wiki/` 为准。操作步骤和参数写在 `docs/`，Wiki 提供场景示例和入口。新增页面时同步更新两个首页、[共享侧栏](wiki/_Sidebar.md)和 `docs_test.go` 中的页面清单。
+[Wiki 导航](wiki/Home.md)和双语页面以仓库的 `wiki/` 为准。操作步骤和参数写在 `docs/`，Wiki 提供场景示例和入口。新增页面时同步更新两个首页、[共享侧栏](wiki/_Sidebar.md)和 [docs_test.go](tests/documentation/docs_test.go) 中的页面清单。
 
 首次启用时，维护者在 [GitHub Wiki](https://github.com/Luzi0390/Stellaweft/wiki) 创建并保存 `Home`。此后，首次建页和 `main` 上的 Wiki 变更会触发 [Publish GitHub Wiki](https://github.com/Luzi0390/Stellaweft/actions/workflows/wiki.yml)。需要重新同步时，在该工作流选择 `Run workflow` 和 `main`。
 
