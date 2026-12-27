@@ -64,6 +64,7 @@ foreach ($key in 'CONFIG','BIND','UID','GID','TAG','REPOSITORY','PORT','PULL_POL
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $runtime = $version = $image = $mode = ''
+    $publicUrl = 'the public URL'
     $offline = $false
     $setup = @()
     $seen = @{}
@@ -85,7 +86,7 @@ try {
             '--version' { $version = $value }
             '--image' { $image = $value }
             '--project' { $setup += $flag,$value }
-            '--public-url' { $setup += $flag,$value }
+            '--public-url' { $publicUrl = $value; $setup += $flag,$value }
             '--allow-http' { $setup += $flag }
             '--offline' { $offline = $true }
             '--status' { $mode = 'status' }
@@ -341,8 +342,8 @@ try {
     }
     Write-DeploymentStatus
     if (!$existing) {
-        Write-Host "Local Owner Agent: connect to http://127.0.0.1:$port/mcp using credentials/owner.token locally. Never paste tokens into chat."
-        Write-Host 'Remote Owner Agent: verify the public URL and request a private, one-time Owner device code on the server.'
+        Write-Host "Local Owner Agent: bind http://127.0.0.1:$port/mcp using credentials/owner.token locally. Verify owner with get_workspace_info. Never paste tokens into chat."
+        Write-Host "Remote Owner Agent: verify $publicUrl and request a private, one-time Owner device code on the server."
         Write-Host 'https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#owner-device'
     }
 } catch {

@@ -292,6 +292,20 @@ if [ "$mode" != deploy ]; then
     report ready
 fi
 
+wait_for_health() {
+    cid=$(container_id) || fail "Cannot identify the started container"
+    [ -n "$cid" ] || fail "Started container not found"
+    attempts=30
+    until "$runtime" exec "$cid" wget -q -T 3 -O /dev/null http://127.0.0.1:38193/v1/health 2>/dev/null; do
+        attempts=$((attempts - 1))
+        [ "$attempts" -gt 0 ] || fail "Health check failed. Check container logs locally before retrying."
+        sleep 1
+    done
+    actual=$("$runtime" exec "$cid" stellaweft version 2>/dev/null || :)
+    valid_version "$actual" || actual=unknown
+    echo "Stellaweft $actual healthy on port $port"
+}
+
 # Do not let Compose resolve a mutable tag or recreate a stopped service.
 if [ "$existing" = true ]; then
     if [ -n "$cid" ]; then
@@ -301,6 +315,7 @@ if [ "$existing" = true ]; then
             exited|stopped|created|configured) compose start stellaweft ;;
             *) fail "Cannot start container in state $state" ;;
         esac
+        wait_for_health
         exit
     fi
 fi
@@ -330,6 +345,7 @@ export STELLAWEFT_REPOSITORY="$repository" STELLAWEFT_TAG="$tag"
 if [ "$existing" = true ]; then
     [ "$image_id" = "$saved_id" ] || fail "Local image changed. Restore the original image before recreating."
     compose up -d ${pull_flag:+"$pull_flag"}
+    wait_for_health
     exit
 fi
 actual=$("$runtime" run --rm --pull=never --network=none "$ref" version)
@@ -358,3 +374,7 @@ if [ ! -e stellaweft.docker.yaml ]; then
     mv data/stellaweft.docker.yaml stellaweft.docker.yaml
 fi
 compose up -d ${pull_flag:+"$pull_flag"}
+wait_for_health
+echo "Local Owner Agent: bind http://127.0.0.1:$port/mcp using credentials/owner.token locally. Verify owner with get_workspace_info. Never paste tokens into chat."
+echo "Remote Owner Agent: verify ${public:-the public URL} and request a private, one-time Owner device code on the server."
+echo "https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#owner-device"
