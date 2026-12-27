@@ -4,6 +4,12 @@
 
 已发布的下载项以 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) 为准。下方版本对应源码，可能早于正式发布。
 
+## 0.5.0
+
+- Docker 和 Podman 部署支持 Linux amd64 和 arm64，增加 GHCR 官方镜像源、自定义镜像和[离线部署包](docs/deployment.md#quickstart)。
+- 重复运行部署脚本会保留当前版本。可用 `--check` 和 `--status` 检查部署环境和服务状态，支持 `--json`。首次启动通过健康检查后提供 Owner 接入指引。
+- 包含 0.4.2 开发阶段的客户端兼容性改进。
+
 ## 0.4.2
 
 - 服务端独立声明已发布的推荐客户端版本。仅升级服务端补丁时，使用推荐版本的协作者不会再收到升级提示。

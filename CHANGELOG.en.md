@@ -4,6 +4,12 @@
 
 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) lists published downloads. A version heading below describes the source tree and may precede a release.
 
+## 0.5.0
+
+- Docker and Podman deployments support Linux amd64 and arm64, a second official registry (GHCR), explicit image selection and [offline bundles](docs/deployment.en.md#quickstart).
+- Repeat runs keep the existing version. Use `--check` and `--status` with optional `--json` to inspect a deployment. First startup checks service health before suggesting how to connect as Owner.
+- Includes the client compatibility changes from the 0.4.2 development cycle.
+
 ## 0.4.2
 
 - The server recommends a published client independently of its own version. A server-only patch no longer prompts compatible clients to upgrade.
