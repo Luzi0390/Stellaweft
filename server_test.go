@@ -544,13 +544,24 @@ func TestResearchFlow(t *testing.T) {
 	}
 }
 
+const downgradeToV3 = `ALTER TABLE positions DROP COLUMN notification_filter;
+ ALTER TABLE positions DROP COLUMN notification_since;
+ ALTER TABLE records DROP COLUMN important;
+ ALTER TABLE replies DROP COLUMN important;
+ ALTER TABLE events DROP COLUMN important;
+ ALTER TABLE events DROP COLUMN important_change;
+ ALTER TABLE events DROP COLUMN verification_before;
+ ALTER TABLE events DROP COLUMN verification_after;
+ PRAGMA user_version=3;
+`
+
 func TestNotificationPreferences(t *testing.T) {
 	f := setup(t)
 	sid := f.space()
 	g := f.guest(sid)
 	device := f.second(g)
 	// v2 already has credential-specific read positions.
-	if _, err := f.db.Exec(`ALTER TABLE credentials DROP COLUMN notification_mode;
+	if _, err := f.db.Exec(downgradeToV3 + `ALTER TABLE credentials DROP COLUMN notification_mode;
  ALTER TABLE credentials DROP COLUMN last_hook_check; PRAGMA user_version=2;`); err != nil {
 		t.Fatal(err)
 	}
@@ -1045,8 +1056,23 @@ func TestUpdatesAcrossUpgrade(t *testing.T) {
 	reply := data{"space_id": sid, "record_id": "R1", "content": "test", "confirmed": true}
 	f.ok(f.owner, "reply", reply)
 	f.ok(g, "reply", reply)
+	if _, err := f.db.Exec(downgradeToV3); err != nil {
+		t.Fatal(err)
+	}
+	if err := upgradeStore(f.db); err != nil {
+		t.Fatal(err)
+	}
+	var valid bool
+	if err := f.db.QueryRow(`SELECT (SELECT user_version FROM pragma_user_version)=4
+ AND NOT EXISTS (SELECT 1 FROM positions WHERE notification_filter!='all' OR notification_since!=0)
+ AND NOT EXISTS (SELECT 1 FROM records WHERE important!=0)
+ AND NOT EXISTS (SELECT 1 FROM replies WHERE important!=0)
+ AND NOT EXISTS (SELECT 1 FROM events WHERE important!=0 OR important_change IS NOT NULL
+ OR verification_before IS NOT NULL OR verification_after IS NOT NULL)`).Scan(&valid); err != nil || !valid {
+		t.Fatalf("v3 migration defaults: valid=%v err=%v", valid, err)
+	}
 	// Recreate a v1 database containing replies from both projects.
-	if _, err := f.db.Exec(`ALTER TABLE credentials DROP COLUMN notification_mode;
+	if _, err := f.db.Exec(downgradeToV3 + `ALTER TABLE credentials DROP COLUMN notification_mode;
  ALTER TABLE credentials DROP COLUMN last_hook_check;
  DROP TRIGGER position_baseline; DROP INDEX events_record; ALTER TABLE events DROP COLUMN actor; ALTER TABLE events DROP COLUMN prior_readers;
  ALTER TABLE positions DROP COLUMN baseline; PRAGMA user_version=1;`); err != nil {

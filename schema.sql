@@ -33,7 +33,7 @@ CREATE TABLE records (
  content TEXT NOT NULL, evidence TEXT NOT NULL, refs TEXT NOT NULL, target TEXT NOT NULL,
  verification TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
  reason TEXT NOT NULL DEFAULT '', replaced_by INTEGER, resolved INTEGER NOT NULL DEFAULT 0,
- created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(space,no),
+ created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, important INTEGER NOT NULL DEFAULT 0 CHECK(important IN (0,1)), UNIQUE(space,no),
  FOREIGN KEY(space,author) REFERENCES members(space,project),
  FOREIGN KEY(space,topic) REFERENCES topics(space,id),
  FOREIGN KEY(space,replaced_by) REFERENCES records(space,no)
@@ -47,21 +47,27 @@ END;
 CREATE TABLE replies (
  id INTEGER PRIMARY KEY, record INTEGER NOT NULL REFERENCES records,
  author INTEGER NOT NULL REFERENCES projects, content TEXT NOT NULL, target TEXT NOT NULL,
- created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, important INTEGER NOT NULL DEFAULT 0 CHECK(important IN (0,1))
 );
 CREATE TABLE events (
  id INTEGER PRIMARY KEY, space INTEGER NOT NULL, no INTEGER NOT NULL,
  actor INTEGER REFERENCES credentials, prior_readers TEXT,
  action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ important INTEGER NOT NULL DEFAULT 0 CHECK(important IN (0,1)),
+ important_change TEXT CHECK(important_change IN ('promoted','removed','restored')),
+ verification_before TEXT,
+ verification_after TEXT,
  FOREIGN KEY(space,no) REFERENCES records(space,no)
 );
 CREATE INDEX events_space ON events(space,id);
 CREATE INDEX events_record ON events(space,no,id);
 CREATE TABLE positions (
  credential INTEGER NOT NULL REFERENCES credentials, space INTEGER NOT NULL REFERENCES spaces,
- ack INTEGER NOT NULL, offered INTEGER NOT NULL DEFAULT 0, baseline INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(credential,space)
+ ack INTEGER NOT NULL, offered INTEGER NOT NULL DEFAULT 0, baseline INTEGER NOT NULL DEFAULT 0,
+ notification_filter TEXT NOT NULL DEFAULT 'all' CHECK(notification_filter IN ('all','important','direct','mute')),
+ notification_since INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(credential,space)
 );
 CREATE TRIGGER position_baseline AFTER INSERT ON positions WHEN new.ack>0 BEGIN
  UPDATE positions SET baseline=new.ack WHERE credential=new.credential AND space=new.space;
 END;
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;

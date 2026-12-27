@@ -43,7 +43,7 @@ func openStore(path string, initDB bool) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	var version int
 	err = db.QueryRow("PRAGMA user_version").Scan(&version)
-	if err == nil && ((!initDB && (version < 1 || version > 3)) || (initDB && version != 0)) {
+	if err == nil && ((!initDB && (version < 1 || version > 4)) || (initDB && version != 0)) {
 		err = fmt.Errorf("unexpected database version %d", version)
 	}
 	if err != nil {
@@ -62,7 +62,7 @@ const snapshotReaders = `UPDATE events SET prior_readers=(
  BETWEEN p.baseline+1 AND p.ack
  ) WHERE `
 
-// Upgrade only when starting the service so backup can still copy a v1 database.
+// Upgrade only when starting the service so backup can still copy an older database.
 func upgradeStore(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -70,10 +70,10 @@ func upgradeStore(db *sql.DB) error {
 	}
 	defer tx.Rollback()
 	var version int
-	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version == 3 {
+	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version == 4 {
 		return err
 	}
-	if version != 1 && version != 2 {
+	if version < 1 || version > 3 {
 		return fmt.Errorf("unexpected database version %d", version)
 	}
 	if version == 1 {
@@ -91,10 +91,23 @@ END;
 			return err
 		}
 	}
-	_, err = tx.Exec(`ALTER TABLE credentials ADD COLUMN notification_mode TEXT NOT NULL DEFAULT 'unset'
+	if version <= 2 {
+		_, err = tx.Exec(`ALTER TABLE credentials ADD COLUMN notification_mode TEXT NOT NULL DEFAULT 'unset'
  CHECK(notification_mode IN ('unset','on_demand','hook','silent'));
- ALTER TABLE credentials ADD COLUMN last_hook_check TEXT;
- PRAGMA user_version = 3;`)
+ ALTER TABLE credentials ADD COLUMN last_hook_check TEXT;`)
+		if err != nil {
+			return err
+		}
+	}
+	_, err = tx.Exec(`ALTER TABLE positions ADD COLUMN notification_filter TEXT NOT NULL DEFAULT 'all' CHECK(notification_filter IN ('all','important','direct','mute'));
+ ALTER TABLE positions ADD COLUMN notification_since INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE records ADD COLUMN important INTEGER NOT NULL DEFAULT 0 CHECK(important IN (0,1));
+ ALTER TABLE replies ADD COLUMN important INTEGER NOT NULL DEFAULT 0 CHECK(important IN (0,1));
+ ALTER TABLE events ADD COLUMN important INTEGER NOT NULL DEFAULT 0 CHECK(important IN (0,1));
+ ALTER TABLE events ADD COLUMN important_change TEXT CHECK(important_change IN ('promoted','removed','restored'));
+ ALTER TABLE events ADD COLUMN verification_before TEXT;
+ ALTER TABLE events ADD COLUMN verification_after TEXT;
+ PRAGMA user_version = 4;`)
 	if err != nil {
 		return err
 	}
