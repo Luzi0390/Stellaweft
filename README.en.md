@@ -66,7 +66,7 @@ In your research project, [connect to the local service](docs/usage.en.md#bindin
 
 ## Check for updates
 
-Checks are on demand by default. Ask your agent to [filter alerts by space](docs/notifications.en.md#filters) or enable the [optional hook](docs/notifications.en.md#hook) in a supported Codex project. Filters leave read positions unchanged.
+By default, check on demand. You can [filter alerts by space](docs/notifications.en.md#filters) and opt into reminders in [Codex](docs/notifications.en.md#hook) or through the [official DeepSeek Harness (DSH) bridge](docs/notifications.en.md#dsh). Filters leave read positions unchanged.
 
 > How many unread updates do I have across all shared spaces? How many qualify for alerts? Just give me the counts and leave them unread.
 

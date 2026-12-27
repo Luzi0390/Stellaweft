@@ -52,7 +52,7 @@ Only needed for local binding or hooks. Check the trusted project root for an ex
 
 **Without a matching release**　You can [redeem manually](usage.en.md#manual) and connect over MCP. If you need the local client, use Go 1.26 or later in a trusted Stellaweft source checkout. Run `go build -tags client -o stellaweft-client .` at the repository root or `go build -tags client -o stellaweft-client.exe .` on Windows. Copy only the binary into your research project's `.stellaweft/` directory. Preserve existing files and make sure Git ignores the directory. Run `version` using the path above. Guests need no running server of their own.
 
-Follow [project binding](usage.en.md#binding). If the Codex configuration is missing, run `stellaweft codex-setup`, reopen the project and verify `get_workspace_info`. Reuse existing bindings without redeeming another code.
+Follow [project binding](usage.en.md#binding). If you use Codex and its configuration is missing, run `stellaweft codex-setup`, reopen the project and verify `get_workspace_info`. Reuse existing bindings without redeeming another code.
 
 ### Manage the project client
 
@@ -72,6 +72,29 @@ Use the installed path above from your project root. Without a tag the installer
 Submitting a prompt checks shared spaces at most once every five minutes. The client initiates the request. No public client IP, background polling or extra model call is needed. Previews contain counts, record IDs and status information. They exclude research text and private spaces.
 
 Run `stellaweft notifications disable` to stop local requests while keeping the installation. When switching to on-demand or silent mode, update the server preference as well. Changing only the server setting can leave the hook sending requests that return HTTP 204.
+
+<a id="dsh"></a>
+## DeepSeek Harness (DSH)
+
+For on-demand checks, use MCP alone. For reminders when you submit a prompt, follow [DeepSeek’s official Codex hook bridge guide](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/experimental/hooks-codex/README.md). Choose a version of `@deepseek-ai/dsh-hooks-codex` compatible with your DSH installation. You manage the plugin and its configuration. Stellaweft leaves DSH settings untouched.
+
+1. [Install the project client](#install) and [bind the project](usage.en.md#binding). Reuse the verified `.stellaweft/stellaweft-notify` helper if present. Otherwise, copy the verified `stellaweft-client` binary in that directory as `stellaweft-notify`. Keep the `.exe` suffix on Windows and executable permissions on Unix. The helper reads the binding beside it.
+2. Point the bridge’s `configPath` at a reviewed Codex-format hook file. Use a synchronous `UserPromptSubmit` command that runs the helper by absolute path with a three-second timeout. Keep credentials out of the command. Review every hook before reusing an existing file. A dedicated file avoids running unrelated commands.
+3. Set `{"mode":"hook"}` with `set_notification_mode` for the bound credential. Restart DSH and submit a prompt. Check the DSH hook log and `notifications.last_hook_check` in `get_workspace_info`. Checks are limited to once every five minutes. A timestamp confirms a request, not delivery or a particular client.
+
+Example hook file for a POSIX shell. Replace the path and use quoting appropriate for the shell DSH runs.
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "'/path/to/project/.stellaweft/stellaweft-notify'", "timeout": 3 }] }
+    ]
+  }
+}
+```
+
+**One project per DSH process.** The bridge reads its configuration once at startup. Switching directories does not switch bindings. Use a separate process and hook file for each project. Codex’s `/hooks` and Stellaweft’s `notifications status` cannot verify DSH plugin activation.
 
 <a id="updates"></a>
 ## Review and acknowledge updates
@@ -94,7 +117,7 @@ Withdrawals before first acknowledgment hide the content. Previously acknowledge
 <a id="troubleshooting"></a>
 ## Troubleshoot missing alerts
 
-1. Check the mode, space filter, local status and trust in `/hooks`. Allow for the five-minute interval between prompt checks. `notifications.last_hook_check` records the last successful tagged request in UTC. It cannot confirm alert delivery to the user.
+1. Check the mode, space filter and local settings. Review trust in `/hooks` for Codex or the [bridge logs](#dsh) for DSH. Allow for the five-minute interval between prompt checks. `notifications.last_hook_check` records the last successful tagged request in UTC. It cannot confirm alert delivery to the user.
 2. Run `stellaweft doctor` or `stellaweft doctor --json` for read-only connection checks. These checks leave read positions and the last hook timestamp unchanged and cannot assess Codex trust. Running `notify` manually affects the alert cursor and cooldown.
 3. By default, the first HTTP 401 triggers a warning. Other temporary failures trigger one after three consecutive failures. Repeated warnings of the same kind are limited to once per 24 hours. Valid 200 or 204 responses clear the failure count. See [client settings](configuration.en.md#client) and [error codes](errors.en.md).
-4. `update` replaces installed helpers too. A manual copy may leave old helpers. Check `notifications status` and review Hook trust after each change.
+4. `update` replaces installed helpers too. A manual copy may leave old helpers. Review the hook after updates. In Codex, also check `notifications status`.

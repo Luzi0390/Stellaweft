@@ -52,7 +52,7 @@
 
 **暂无对应发行包时**　可直接[手动兑换](usage.md#manual)并连接 MCP。需要本机客户端时，用 Go 1.26 或更高版本，在可信的 Stellaweft 源码根目录执行 `go build -tags client -o stellaweft-client .`，Windows 用 `go build -tags client -o stellaweft-client.exe .`。将生成的程序复制到研究项目的 `.stellaweft/` 目录，按上表路径执行 `version` 核对版本。仅复制程序，保留已有文件，确保 Git 忽略该目录。无需在 Guest 设备启动服务。
 
-按[项目级连接](usage.md#binding)完成绑定。缺少 Codex 配置时执行 `stellaweft codex-setup`，重新打开项目并核对 `get_workspace_info`。已有绑定无需再次兑换。
+按[项目级连接](usage.md#binding)完成绑定。使用 Codex 且缺少配置时执行 `stellaweft codex-setup`，重新打开项目并核对 `get_workspace_info`。已有绑定无需再次兑换。
 
 ### 管理项目客户端
 
@@ -72,6 +72,29 @@
 提交提示时最多每五分钟检查一次共享空间。客户端主动发出请求，无需公网 IP、后台轮询或额外模型调用。提醒只包含计数、编号和状态等信息，不含研究正文或私有空间内容。
 
 要停止本地请求，执行 `stellaweft notifications disable`。它保留安装。切换回按需或静默时同步调整服务端偏好。仅修改服务端偏好，已安装的 Hook 仍可能请求服务并收到 HTTP 204。
+
+<a id="dsh"></a>
+## DeepSeek Harness（DSH）
+
+按需查询只需要 MCP。如果希望提交提示词时收到提醒，请按 [DeepSeek 官方 Hook 桥接指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/experimental/hooks-codex/README.zh.md)，自行安装并配置与当前 DSH 版本匹配的 `@deepseek-ai/dsh-hooks-codex`。Stellaweft 不修改 DSH 设置。
+
+1. [安装项目客户端](#install)并[绑定项目](usage.md#binding)。已有可信的 `.stellaweft/stellaweft-notify` 时可直接复用。否则，将同目录下校验过的 `stellaweft-client` 复制一份，命名为 `stellaweft-notify`。Windows 保留 `.exe` 后缀，Linux 和 macOS 保留执行权限。提醒程序从自身所在目录读取绑定。
+2. 将插件的 `configPath` 指向已审查的 Codex 格式 Hook 文件。用 `UserPromptSubmit` 同步执行提醒程序的绝对路径，超时设为 3 秒。命令中不要写令牌。复用现有文件前请逐条检查，单独使用一份文件可以避免运行无关命令。
+3. 通过 `set_notification_mode` 为绑定凭证设置 `{"mode":"hook"}`。重启 DSH，提交一次提示词，查看 DSH 的 Hook 日志及 `get_workspace_info` 返回的 `notifications.last_hook_check`。每五分钟最多检查一次。时间戳仅说明服务端收到过检查请求，无法区分客户端或证明提醒已送达。
+
+以下是适用于 POSIX Shell 的 Hook 文件示例。请替换实际路径，并按 DSH 使用的 Shell 调整引号。
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "'/path/to/project/.stellaweft/stellaweft-notify'", "timeout": 3 }] }
+    ]
+  }
+}
+```
+
+**不同项目请分开启动 DSH 进程。** 桥接插件只在进程启动时读取一次配置，切换目录不会切换绑定。每个项目应使用独立的进程和 Hook 文件。Codex 的 `/hooks` 和 Stellaweft 的 `notifications status` 都无法确认 DSH 插件是否生效。
 
 <a id="updates"></a>
 ## 查阅与确认
@@ -94,7 +117,7 @@
 <a id="troubleshooting"></a>
 ## 收不到提醒时
 
-1. 先查设备模式、本地开关和 `/hooks` 信任状态。只有个别空间安静时，核对该凭证的[空间筛选](#filters)。用 `include_all_unread: true` 区分没有未读和没有可提醒动态。提交提示后留意五分钟间隔。`notifications.last_hook_check` 只表示服务端最近成功接受带标记请求的 UTC 时间，不能证明用户看到了提醒。
+1. 先查设备模式和本地开关。Codex 用户核对 `/hooks` 信任状态，DSH 用户查看[桥接插件日志](#dsh)。只有个别空间安静时，核对该凭证的[空间筛选](#filters)。用 `include_all_unread: true` 区分没有未读和没有可提醒动态。提交提示后留意五分钟间隔。`notifications.last_hook_check` 只表示服务端最近成功接受带标记请求的 UTC 时间，不能证明用户看到了提醒。
 2. 执行 `stellaweft doctor` 或 `stellaweft doctor --json` 做只读连接诊断。它不确认已读、不更新检查时间，也不能判断 Codex 信任状态。手动运行 `notify` 会影响提醒位置和冷却时间。
 3. 默认首次 HTTP 401 即提示，其他暂时性故障连续三次后提示，同类提示间隔 24 小时。有效的 200 或 204 会重置失败计数。详见[客户端配置](configuration.md#client)和[错误码](errors.md)。
-4. `update` 同步更新已有辅助程序。手动复制主程序时可能留下旧版。更新后检查 `notifications status` 并重新审查 Hook 信任。
+4. `update` 同步更新已有辅助程序。手动复制主程序时可能留下旧版。更新后重新审查 Hook。Codex 用户还可检查 `notifications status`。

@@ -15,4 +15,4 @@
 
 解除 `mute` 时，`preferences[].restored_unread` 一次性返回未读概览，旧提醒不会补发。筛选不改变已读位置。用 `get_updates` 按空间逐页查阅，整理完整页后才用同一凭证和空间将该页 `position` 交给 `ack_updates`。
 
-[模式](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.md#modes) · [空间筛选](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.md#filters) · [配置 Hook](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.md#hook) · [确认已读](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.md#updates) · [常见问题](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/FAQ.md)
+[模式](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.md#modes) · [空间筛选](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.md#filters) · [DSH 官方桥接插件](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.md#dsh) · [Codex Hook](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.md#hook) · [确认已读](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.md#updates) · [常见问题](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/FAQ.md)

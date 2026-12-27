@@ -66,7 +66,7 @@ sh deploy.sh --project Alpha --public-url https://research.example.org
 
 ## 查看新消息
 
-默认按需查询。可以让 Agent [按空间筛选提醒](docs/notifications.md#filters)，或在支持的 Codex 项目中启用[可选 Hook](docs/notifications.md#hook)。筛选不会改变已读位置。
+默认按需查询。可[按空间筛选提醒](docs/notifications.md#filters)，也可使用 [Codex Hook](docs/notifications.md#hook) 或 [DeepSeek Harness（DSH）官方桥接插件](docs/notifications.md#dsh)在提交提示词时检查新消息。筛选不会改变已读位置。
 
 > 我加入的所有共享空间一共还有多少条未读？其中有多少条符合我的提醒条件？只告诉我数量，先别标为已读。
 

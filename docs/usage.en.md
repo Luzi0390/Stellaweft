@@ -192,7 +192,7 @@ Reopen the trusted project and verify the original role (Owner here, Guest for a
 <a id="notifications"></a>
 ## Project client and optional reminders
 
-A working MCP connection supports on-demand checks and silent mode, which hides summaries on ordinary tool calls. Configure a Hook only with consent. See [notification choices](notifications.en.md#modes), [space filters](notifications.en.md#filters), [project client installation](notifications.en.md#install) and [troubleshooting](notifications.en.md#troubleshooting).
+A working MCP connection supports on-demand checks and silent mode, which hides summaries on ordinary tool calls. Configure a hook only with consent. DSH users manage the [official bridge](notifications.en.md#dsh) themselves. See [notification choices](notifications.en.md#modes), [space filters](notifications.en.md#filters), [project client installation](notifications.en.md#install) and [troubleshooting](notifications.en.md#troubleshooting).
 
 <a id="binding"></a>
 ## Project binding
@@ -214,7 +214,7 @@ $env:STELLAWEFT_TOKEN | .\.stellaweft\stellaweft-client.exe bind --url $base --t
 if ($LASTEXITCODE -eq 0) { Remove-Item Env:STELLAWEFT_TOKEN }
 ```
 
-**Desktop** Run `stellaweft codex-setup` once after binding. It installs a helper in `.stellaweft/` and writes its absolute path and the MCP URL to `.codex/config.toml`. Existing configs are preserved. Reopen the trusted project in Codex with `http_headers_helper` support. Keep this file local and update the absolute path if the project moves.
+**Codex desktop** Run `stellaweft codex-setup` once after binding. It installs a helper in `.stellaweft/` and writes its absolute path and the MCP URL to `.codex/config.toml`. Existing configs are preserved. Reopen the trusted project in Codex with `http_headers_helper` support. Keep this file local and update the absolute path if the project moves.
 
 **Temporary CLI session**
 

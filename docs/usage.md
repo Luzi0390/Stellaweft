@@ -194,7 +194,7 @@ stellaweft codex-setup
 <a id="notifications"></a>
 ## 项目客户端与可选提醒
 
-已有 MCP 连接就可以按需查阅协作动态，也可以选择静默，隐藏普通工具响应中的动态摘要。只有在用户同意后才配置 Hook。详见[提醒模式与切换](notifications.md#modes)、[按空间筛选](notifications.md#filters)、[项目客户端安装](notifications.md#install)和[收不到消息时的排查步骤](notifications.md#troubleshooting)。
+已有 MCP 连接就可以按需查阅协作动态，也可以选择静默，隐藏普通工具响应中的动态摘要。只有在用户同意后才配置 Hook。DSH 用户请自行配置[官方桥接插件](notifications.md#dsh)。详见[提醒模式与切换](notifications.md#modes)、[按空间筛选](notifications.md#filters)、[项目客户端安装](notifications.md#install)和[收不到消息时的排查步骤](notifications.md#troubleshooting)。
 
 <a id="binding"></a>
 ## 项目级连接
@@ -216,7 +216,7 @@ $env:STELLAWEFT_TOKEN | .\.stellaweft\stellaweft-client.exe bind --url $base --t
 if ($LASTEXITCODE -eq 0) { Remove-Item Env:STELLAWEFT_TOKEN }
 ```
 
-**桌面端**　绑定后运行一次 `stellaweft codex-setup`。它在 `.stellaweft/` 内安装凭证读取程序，在 `.codex/config.toml` 中记录绝对路径和 MCP 地址。不会覆盖已有配置。使用支持 `http_headers_helper` 的 Codex，重新打开可信项目。请勿提交本机配置。移动项目后需更新该绝对路径。
+**Codex 桌面端**　绑定后运行一次 `stellaweft codex-setup`。它在 `.stellaweft/` 内安装凭证读取程序，在 `.codex/config.toml` 中记录绝对路径和 MCP 地址。不会覆盖已有配置。使用支持 `http_headers_helper` 的 Codex，重新打开可信项目。请勿提交本机配置。移动项目后需更新该绝对路径。
 
 **临时 CLI 会话**
 
