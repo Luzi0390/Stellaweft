@@ -119,52 +119,91 @@ jobs:
     if: >-
       !cancelled() && needs.check.result == 'success' &&
       (needs.tag.result == 'success' || needs.check.outputs.tag == '')
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-latest, arch: amd64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     env:
       TAG: ${{ needs.check.outputs.tag }}
       VERSION: ${{ needs.check.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      RESUME: ${{ needs.tag.outputs.resume }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Build and smoke test
         run: |
-          image="luzi0390/stellaweft:${TAG#v}"
-          if [[ -z "$TAG" ]]; then image=luzi0390/stellaweft:latest; fi
-          if [[ -n "${{ needs.tag.outputs.resume }}" ]]; then
-            docker pull "$image"
-            test "$(docker inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "${{ needs.tag.outputs.resume }}"
+          version=${TAG#v}
+          image="docker.io/luzi0390/stellaweft:${version:-latest}"
+          if [[ -n "$RESUME" ]]; then
+            docker pull --platform "linux/$ARCH" "$image"
           else
-            docker build -f deploy/Dockerfile --platform linux/amd64 \
-            --build-arg "DOCS_REF=${TAG:-$GITHUB_SHA}" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.version=$VERSION" \
-            --tag "$image" .
+            docker build -f deploy/Dockerfile --platform "linux/$ARCH" --provenance=false \
+              --build-arg "DOCS_REF=${TAG:-$GITHUB_SHA}" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.version=$VERSION" \
+              --tag "$image" .
           fi
+          test "$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')" = "linux/$ARCH"
+          test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "${RESUME:-$GITHUB_SHA}"
           test "$(docker run --rm "$image" version)" = "$VERSION"
           docker run -d --name proof --tmpfs /app:uid=1000,gid=1000 "$image" start
           trap 'docker rm -f proof' EXIT
           for n in {1..20}; do
             if docker exec proof wget -qO- http://127.0.0.1:38193/v1/health; then
-              echo "IMAGE=$image" >> "$GITHUB_ENV"
+              docker save -o "linux-$ARCH.tar" "$image"
               exit 0
             fi
             sleep 1
           done
           exit 1
-      - name: Publish and verify image
-        if: needs.tag.outputs.resume == ''
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: image-${{ matrix.arch }}
+          path: linux-${{ matrix.arch }}.tar
+          overwrite: true
+          retention-days: 7
+
+  publish-images:
+    needs: [check, tag, image]
+    if: >-
+      !cancelled() && needs.image.result == 'success' && needs.tag.outputs.resume == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: image-*
+          merge-multiple: true
+      - name: Publish and verify the multi-platform image
         env:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           printf '%s' "$DOCKERHUB_TOKEN" | docker login --username luzi0390 --password-stdin
-          docker push "$IMAGE"
-          docker buildx imagetools inspect "$IMAGE"
+          version=${TAG#v}
+          version=${version:-latest}
+          repo=docker.io/luzi0390/stellaweft
+          staging="$repo:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          for arch in amd64 arm64; do
+            docker load -i "linux-$arch.tar"
+            docker tag "$repo:$version" "$staging-$arch"
+            docker image rm "$repo:$version"
+            docker push "$staging-$arch"
+          done
+          docker buildx imagetools create -t "$repo:$version" "$staging-amd64" "$staging-arm64"
+          docker buildx imagetools inspect --raw "$repo:$version" |
+            jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64","linux/arm64"]'
 
   draft:
-    needs: [check, tag]
+    needs: [check, tag, image]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     outputs:
@@ -244,7 +283,10 @@ jobs:
           test "$("./$server-$TAG/stellaweft$suffix" version)" = "${TAG#v}"
 
   publish:
-    needs: [check, draft, image, smoke]
+    needs: [check, tag, draft, publish-images, smoke]
+    if: >-
+      !cancelled() && needs.draft.result == 'success' && needs.smoke.result == 'success' &&
+      (needs.publish-images.result == 'success' || needs.tag.outputs.resume != '')
     runs-on: ubuntu-latest
     permissions:
       contents: write
