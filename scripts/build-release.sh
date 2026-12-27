@@ -1,22 +1,49 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-docs_ref=${1-main}
-if [ "$docs_ref" != main ]; then
-    case "$docs_ref" in *[!v0-9.]*) echo "Invalid release tag" >&2; exit 1 ;; esac
-    [ "$docs_ref" = "v$(tr -d '\r' < VERSION)" ] || { echo "Tag does not match VERSION" >&2; exit 1; }
-fi
+version=$(tr -d '\r' < VERSION)
+tag="v$version"
+[ "${1-$tag}" = "$tag" ] || { echo "Tag does not match VERSION" >&2; exit 1; }
 out=dist
 mkdir "$out"
+stage=$(mktemp -d "$out/.pack.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+docs="https://github.com/Luzi0390/Stellaweft/blob/$tag/docs"
+
+# Include instructions for extracted files, with links to versioned documentation.
+bundle() {
+    dir="$stage/$1-$tag"
+    mkdir "$dir"
+    cp LICENSE THIRD_PARTY_NOTICES VERSION "$dir/"
+    printf '# Stellaweft %s\n\n%s\n\n[部署与升级](%s/deployment.md) · [接入指南](%s/usage.md)\n' "$tag" "$2" "$docs" "$docs" > "$dir/README.md"
+    printf '# Stellaweft %s\n\n%s\n\n[Deployment](%s/deployment.en.md) · [Connect](%s/usage.en.md)\n' "$tag" "$3" "$docs" "$docs" > "$dir/README.en.md"
+}
+
+bundle stellaweft-deploy '在当前目录运行 `sh deploy.sh` 或 Windows PowerShell `.\deploy.ps1`。需要 Docker 或 Podman 和 Compose。' 'Run `sh deploy.sh` or `.\deploy.ps1` in Windows PowerShell with Docker or Podman and Compose.'
+cp deploy.sh deploy.ps1 stellaweft.docker.example.yaml "$dir/"
+sed "s/STELLAWEFT_TAG:-latest/STELLAWEFT_TAG:-$version/g" docker-compose.yml > "$dir/docker-compose.yml"
+grep -Fq "STELLAWEFT_TAG:-$version}" "$dir/docker-compose.yml"
+(cd "$stage" && zip -qr ../stellaweft-deploy.zip "stellaweft-deploy-$tag")
+
+export CGO_ENABLED=0
 for os in linux darwin windows; do
     for arch in amd64 arm64; do
-        name="stellaweft-$os-$arch"
-        if [ "$os" = windows ]; then name="$name.exe"; fi
-        echo "Building $name"
-        CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.docsRef=$docs_ref" -o "$out/$name" .
+        export GOOS="$os" GOARCH="$arch"
+        suffix=""
+        if [ "$os" = windows ]; then suffix=".exe"; fi
+        name="stellaweft-server-$os-$arch"
+        echo "Building $os/$arch"
+        go build -tags client -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" \
+            -o "$out/stellaweft-client-$os-$arch$suffix" .
+        bundle "$name" '在当前目录运行 `./stellaweft start`，Windows 使用 `.\stellaweft.exe start`。' 'Run `./stellaweft start` or `.\stellaweft.exe start` on Windows.'
+        go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.docsRef=$tag" \
+            -o "$dir/stellaweft$suffix" .
+        if [ "$os" = windows ]; then
+            (cd "$stage" && zip -qr "../$name.zip" "$name-$tag")
+        else
+            tar -czf "$out/$name.tar.gz" -C "$stage" "$name-$tag"
+        fi
     done
 done
 cp LICENSE THIRD_PARTY_NOTICES scripts/install-client.sh scripts/install-client.ps1 "$out/"
-cd "$out"
-sha256sum stellaweft-* install-client.* LICENSE THIRD_PARTY_NOTICES > SHA256SUMS
-sha256sum -c SHA256SUMS
+(cd "$out" && sha256sum stellaweft-* install-client.* LICENSE THIRD_PARTY_NOTICES > SHA256SUMS && sha256sum -c SHA256SUMS)
