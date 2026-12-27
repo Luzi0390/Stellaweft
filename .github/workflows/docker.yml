@@ -37,22 +37,40 @@ jobs:
         env:
           REQUESTED: ${{ inputs.version }}
         run: |
+          sh scripts/bump-version.sh --check >> "$GITHUB_OUTPUT"
           version=$(cat VERSION)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF_TYPE" == tag || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             if [[ "$GITHUB_REF_TYPE" == tag ]]; then
               [[ "$GITHUB_REF_NAME" == "v$version" ]]
             else
               [[ "$REQUESTED" == "$version" ]]
             fi
-            bash scripts/release-notes.sh "v$version" > /dev/null
             echo "tag=v$version" >> "$GITHUB_OUTPUT"
           fi
+      - name: Verify the recommended public client release
+        shell: pwsh
+        env:
+          RECOMMENDED: ${{ steps.version.outputs.recommended }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:RECOMMENDED"
+          $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag"
+          $release = Invoke-RestMethod -Uri $uri -Headers @{Authorization="Bearer $env:GH_TOKEN"} -TimeoutSec 30 -MaximumRetryCount 2
+          if ($release.tag_name -cne $tag -or $release.draft -ne $false -or $release.prerelease -ne $false -or !$release.published_at) {
+            throw "Expected a published stable client release for $tag"
+          }
+          $assets = $release.assets | Where-Object { $_.state -eq 'uploaded' -and $_.size -gt 0 }
+          if ($assets.name -cnotcontains 'SHA256SUMS') { throw "Missing checksums for $tag" }
+          foreach ($os in 'linux','darwin','windows') {
+            $suffix = if ($os -eq 'windows') { '.exe' } else { '' }
+            foreach ($arch in 'amd64','arm64') {
+              $name = "stellaweft-client-$os-$arch$suffix"
+              if ($assets.name -cnotcontains $name) { throw "Missing $name for $tag" }
+            }
+          }
       - run: |
           go test -count=1 ./...
           go vet ./...
-          test "$(go run ./cmd/stellaweft version)" = "$(cat VERSION)"
           go list -deps ./cmd/stellaweft-client > client-dependencies
           if grep -E '^(database/sql|modernc.org/sqlite|github.com/modelcontextprotocol/)' client-dependencies; then exit 1; fi
           docker compose config -q
