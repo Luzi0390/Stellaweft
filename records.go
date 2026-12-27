@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"stellaweft/internal/shared"
 )
 
 func recordNo(s string) int64 {
@@ -25,7 +27,7 @@ func excerpt(s string, limit int) string {
 }
 
 func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) (data, error) {
-	no := recordNo(str(a, "record_id"))
+	no := recordNo(shared.Str(a, "record_id"))
 	important := a["important"] == true
 	if (important || (name == "update_record_status" && a["important"] != nil)) && a["confirmed"] != true {
 		return nil, problem("confirmation_required")
@@ -62,7 +64,7 @@ func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) 
 				}
 			}
 		}
-		if v := str(a, "verification"); v != "" && v != verification {
+		if v := shared.Str(a, "verification"); v != "" && v != verification {
 			before, after = verification, v
 		}
 		statusChanged := a["status"] != nil && a["status"] != status
@@ -85,14 +87,14 @@ func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) 
 		}
 		return event(tx, u.id, sid, no, action, "", important, marker, before, after)
 	}
-	target := str(a, "target")
+	target := shared.Str(a, "target")
 	if target != "" {
 		if err := tx.QueryRow("SELECT nickname FROM members WHERE space=? AND nickname_key=? AND active", sid, strings.ToLower(target)).Scan(&target); err != nil {
 			return nil, problem("unknown_member")
 		}
 	}
-	topic := number(a, "topic_id")
-	kind, title, body := str(a, "type"), str(a, "title"), str(a, "content")
+	topic := shared.Number(a, "topic_id")
+	kind, title, body := shared.Str(a, "type"), shared.Str(a, "title"), shared.Str(a, "content")
 	switch name {
 	case "reply":
 		kind = "reply"
@@ -112,7 +114,7 @@ func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) 
 		return nil, problem("unknown_action")
 	}
 	if mode != "private" && a["confirmed"] != true {
-		text := title + body + str(a, "summary")
+		text := title + body + shared.Str(a, "summary")
 		if mode != "auto" || (kind != "progress" && kind != "finding" && kind != "note") || utf8.RuneCountInString(text) > 300 || a["evidence"] != nil || a["supersedes"] != nil || strings.Contains(text, "```") {
 			return nil, problem("confirmation_required")
 		}
@@ -143,23 +145,23 @@ func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) 
 	if err != nil {
 		return nil, err
 	}
-	summary := str(a, "summary")
+	summary := shared.Str(a, "summary")
 	if summary == "" {
 		summary = body
 	}
 	if kind == "progress" {
-		summary = fmt.Sprintf("已完成：%s 进行中：%s 下一步：%s", excerpt(str(a, "completed"), 60), excerpt(str(a, "current"), 60), excerpt(str(a, "next"), 60))
+		summary = fmt.Sprintf("已完成：%s 进行中：%s 下一步：%s", excerpt(shared.Str(a, "completed"), 60), excerpt(shared.Str(a, "current"), 60), excerpt(shared.Str(a, "next"), 60))
 	}
 	summary = excerpt(summary, 200)
 	if err = tx.QueryRow("UPDATE spaces SET last_no=last_no+1 WHERE id=? RETURNING last_no", sid).Scan(&no); err != nil {
 		return nil, err
 	}
 	_, err = tx.Exec(`INSERT INTO records(space,no,topic,author,kind,title,summary,content,evidence,refs,target,verification,important)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,coalesce(?,'hypothesis'),?)`, sid, no, topic, u.project, kind, title, summary, body, str(a, "evidence"), string(raw), target, a["verification"], important)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,coalesce(?,'hypothesis'),?)`, sid, no, topic, u.project, kind, title, summary, body, shared.Str(a, "evidence"), string(raw), target, a["verification"], important)
 	if err != nil {
 		return nil, err
 	}
-	if prev := recordNo(str(a, "supersedes")); prev > 0 {
+	if prev := recordNo(shared.Str(a, "supersedes")); prev > 0 {
 		if prev >= no {
 			return nil, problem("invalid_reference")
 		}

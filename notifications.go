@@ -10,43 +10,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"stellaweft/internal/shared"
 )
-
-const (
-	defaultNoticeLimit      = 5
-	maxNoticeLimit          = 50
-	defaultFailureThreshold = 3
-	defaultFailureCooldown  = 24 * time.Hour
-)
-
-type noticeRef struct {
-	Space          int64  `json:"space_id"`
-	Record         int64  `json:"record_no"`
-	Kind           string `json:"kind"`
-	PreviouslyRead bool   `json:"previously_read,omitempty"`
-	State          string `json:"state,omitempty"`
-	Replacement    int64  `json:"replacement,omitempty"`
-	Questions      int    `json:"questions,omitempty"`
-	Mentions       int    `json:"mentions,omitempty"`
-	Replies        int    `json:"replies,omitempty"`
-}
-
-type notifications struct {
-	Questions int         `json:"questions"`
-	Deferred  int         `json:"deferred,omitempty"`
-	Next      string      `json:"next,omitempty"`
-	New       int         `json:"new"`
-	Records   int         `json:"records"`
-	Unread    int         `json:"unread"`
-	Mentions  int         `json:"mentions"`
-	Replies   int         `json:"replies"`
-	Updates   int         `json:"updates"`
-	Latest    int64       `json:"latest_event_id"`
-	Direct    []noticeRef `json:"direct"`
-}
 
 func noticeKey(base, token string) string {
-	return fmt.Sprintf("notice-%x", digest(base + "\n" + token)[:12])
+	return fmt.Sprintf("notice-%x", shared.Digest(base + "\n" + token)[:12])
 }
 
 func checkNotifications(dir string, output io.Writer, hook bool) {
@@ -114,11 +83,11 @@ func checkNotifications(dir string, output io.Writer, hook bool) {
 		}
 		threshold, err := strconv.Atoi(cfg["notification_failure_threshold"])
 		if err != nil || threshold < 1 {
-			threshold = defaultFailureThreshold
+			threshold = shared.DefaultFailureThreshold
 		}
 		cooldown, err := time.ParseDuration(cfg["notification_failure_cooldown"])
 		if err != nil || cooldown <= 0 {
-			cooldown = defaultFailureCooldown
+			cooldown = shared.DefaultFailureCooldown
 		}
 		state.Failures++
 		state.FailureCode = code
@@ -150,7 +119,7 @@ func checkNotifications(dir string, output io.Writer, hook bool) {
 		return
 	}
 	defer resp.Body.Close()
-	n := notifications{Unread: -1}
+	n := shared.Notifications{Unread: -1}
 	switch resp.StatusCode {
 	case http.StatusOK:
 		if json.NewDecoder(io.LimitReader(resp.Body, 16384)).Decode(&n) != nil || n.Unread < 0 || len(n.Next) > 48 {
@@ -160,7 +129,7 @@ func checkNotifications(dir string, output io.Writer, hook bool) {
 	case http.StatusNoContent:
 		// A muted server is reachable; keep any pending reminders for later.
 	default:
-		failed(responseCode(resp), resp.StatusCode == http.StatusUnauthorized)
+		failed(shared.ResponseCode(resp), resp.StatusCode == http.StatusUnauthorized)
 		return
 	}
 	if hook && state.Failures > 0 {

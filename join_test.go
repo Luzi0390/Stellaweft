@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"stellaweft/internal/shared"
 )
 
 func TestJoinSpace(t *testing.T) {
@@ -57,10 +59,10 @@ func TestJoinSpace(t *testing.T) {
 			if err := os.Mkdir(".stellaweft", 0700); err != nil {
 				t.Fatal(err)
 			}
-			if err := writeNew(".stellaweft/guest.token", token); err != nil {
+			if err := shared.WriteNew(".stellaweft/guest.token", token); err != nil {
 				t.Fatal(err)
 			}
-			if err := writeNew(".stellaweft/config.yaml", "role: guest\nserver_url: "+srv.URL+"\n"); err != nil {
+			if err := shared.WriteNew(".stellaweft/config.yaml", "role: guest\nserver_url: "+srv.URL+"\n"); err != nil {
 				t.Fatal(err)
 			}
 			input, output, err := os.Pipe()

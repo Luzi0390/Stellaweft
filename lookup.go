@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"stellaweft/internal/shared"
 )
 
 const recordFields = `'R'||r.no record_id,r.topic topic_id,m.nickname author,r.kind type,r.title,r.summary,r.status,r.verification,r.created,r.target,r.resolved,r.important`
@@ -22,7 +24,7 @@ func cursorKey(sid int64, name string, a data) string {
 		}
 	}
 	buf, _ := json.Marshal(fields)
-	return fmt.Sprintf("%x", digest(fmt.Sprint(sid, name, string(buf)))[:12])
+	return fmt.Sprintf("%x", shared.Digest(fmt.Sprint(sid, name, string(buf)))[:12])
 }
 
 func cursor(key string, pos int64) string {
@@ -46,14 +48,14 @@ func offset(key, s string) (int64, error) {
 
 func lookup(tx *sql.Tx, sid int64, name string, a data) (data, error) {
 	key := cursorKey(sid, name, a)
-	pos, err := offset(key, str(a, "cursor"))
+	pos, err := offset(key, shared.Str(a, "cursor"))
 	if err != nil {
 		return nil, err
 	}
 	if name == "read" {
 		return readRecord(tx, sid, a, key, pos)
 	}
-	word := str(a, "query")
+	word := shared.Str(a, "query")
 	history := a["history"] == true
 	var rows []data
 	if name == "list_topics" {
@@ -66,15 +68,15 @@ func lookup(tx *sql.Tx, sid int64, name string, a data) (data, error) {
 		if a["important_only"] == true {
 			sqlText += " AND r.important"
 		}
-		if topic := number(a, "topic_id"); topic > 0 {
+		if topic := shared.Number(a, "topic_id"); topic > 0 {
 			sqlText += " AND r.topic=?"
 			args = append(args, topic)
 		}
-		if author := str(a, "author"); author != "" {
+		if author := shared.Str(a, "author"); author != "" {
 			sqlText += " AND m.nickname_key=?"
 			args = append(args, strings.ToLower(author))
 		}
-		if kind := str(a, "type"); kind != "" {
+		if kind := shared.Str(a, "type"); kind != "" {
 			sqlText += " AND r.kind=?"
 			args = append(args, kind)
 		}
@@ -95,7 +97,7 @@ func lookup(tx *sql.Tx, sid int64, name string, a data) (data, error) {
 		last := rows[9]
 		n := last["topic_id"].(int64)
 		if name == "search" {
-			n = recordNo(str(last, "record_id"))
+			n = recordNo(shared.Str(last, "record_id"))
 		}
 		out["items"] = rows[:10]
 		out["next_cursor"] = cursor(key, n)
@@ -104,7 +106,7 @@ func lookup(tx *sql.Tx, sid int64, name string, a data) (data, error) {
 }
 
 func readRecord(tx *sql.Tx, sid int64, a data, key string, pos int64) (data, error) {
-	no := recordNo(str(a, "record_id"))
+	no := recordNo(shared.Str(a, "record_id"))
 	rows, err := query(tx, "SELECT "+recordFields+`,r.id,r.content,r.evidence,r.refs,r.reason,'R'||r.replaced_by superseded_by`+fromRecords+"WHERE r.space=? AND r.no=?", sid, no)
 	if err != nil {
 		return nil, err
@@ -117,12 +119,12 @@ func readRecord(tx *sql.Tx, sid int64, a data, key string, pos int64) (data, err
 		return data{"record_id": a["record_id"], "status": "deleted"}, nil
 	}
 	var refs []string
-	if err = json.Unmarshal([]byte(str(out, "refs")), &refs); err != nil {
+	if err = json.Unmarshal([]byte(shared.Str(out, "refs")), &refs); err != nil {
 		return nil, err
 	}
 	out["references"] = refs
 	delete(out, "refs")
-	body := str(out, "content")
+	body := shared.Str(out, "content")
 	if pos >= int64(len(body)) || !utf8.RuneStart(body[pos]) {
 		return nil, problem("invalid_cursor")
 	}
@@ -134,7 +136,7 @@ func readRecord(tx *sql.Tx, sid int64, a data, key string, pos int64) (data, err
 		out["next_cursor"] = cursor(key, end)
 	}
 	out["content"] = body[pos:end]
-	replyPos, err := offset(key+"r", str(a, "replies_cursor"))
+	replyPos, err := offset(key+"r", shared.Str(a, "replies_cursor"))
 	if err != nil {
 		return nil, err
 	}

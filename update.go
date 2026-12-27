@@ -18,6 +18,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"stellaweft/internal/shared"
 )
 
 var stableClientVersion = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
@@ -215,7 +217,7 @@ func replaceClient(paths []string, binary []byte, next, digest string) (err erro
 	if hash == nil {
 		return errors.New("cannot hash installed client")
 	}
-	if err = writeNew(staged(metadata), fmt.Sprintf("%x  %s\n", hash, version)); err != nil {
+	if err = shared.WriteNew(staged(metadata), fmt.Sprintf("%x  %s\n", hash, version)); err != nil {
 		return err
 	}
 	move := func(from, to string) error {

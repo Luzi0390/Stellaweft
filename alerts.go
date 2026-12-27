@@ -5,6 +5,8 @@ package main
 import (
 	"database/sql"
 	"fmt"
+
+	"stellaweft/internal/shared"
 )
 
 // All consumers use the same visibility and priority rules. Parameters are
@@ -76,8 +78,8 @@ const notificationEvents = visibleEvents + `, rated AS (
 
 // A question stays in the sort key while its batch drains, even if acknowledged
 // mid-batch. Only events above the current ack contribute to the counts.
-func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending string) (notifications, error) {
-	var out notifications
+func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending string) (shared.Notifications, error) {
+	var out shared.Notifications
 	// A continuation revisits only undelivered questions and mentions in (floor, after].
 	floor := after
 	var rank int
@@ -105,7 +107,7 @@ func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var ref noticeRef
+		var ref shared.NoticeRef
 		var latest, directID int64
 		var priority, other int
 		if err := rows.Scan(&ref.Space, &ref.Record, &latest, &priority, &directID,

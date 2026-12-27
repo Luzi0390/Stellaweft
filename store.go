@@ -11,6 +11,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"stellaweft/internal/shared"
 )
 
 //go:embed schema.sql
@@ -163,11 +165,11 @@ type identity struct {
 
 func authenticate(tx *sql.Tx, token string) (identity, error) {
 	var u identity
-	if !validBindingToken(token) {
+	if !shared.ValidBindingToken(token) {
 		return u, problem("unauthorized")
 	}
 	err := tx.QueryRow(`SELECT c.id,coalesce(c.project,0),coalesce(p.owner,0) FROM credentials c
- LEFT JOIN projects p ON p.id=c.project WHERE c.digest=? AND c.revoked=0`, digest(token)).Scan(&u.id, &u.project, &u.owner)
+ LEFT JOIN projects p ON p.id=c.project WHERE c.digest=? AND c.revoked=0`, shared.Digest(token)).Scan(&u.id, &u.project, &u.owner)
 	if err != nil {
 		return u, problem("unauthorized")
 	}
@@ -175,8 +177,8 @@ func authenticate(tx *sql.Tx, token string) (identity, error) {
 }
 
 func issue(tx *sql.Tx, project any) (string, error) {
-	token := secret("sw")
-	_, err := registerCredential(tx, project, digest(token))
+	token := shared.Secret("sw")
+	_, err := registerCredential(tx, project, shared.Digest(token))
 	return token, err
 }
 
@@ -193,7 +195,7 @@ func registerCredential(tx *sql.Tx, project any, tokenDigest []byte) (int64, err
 }
 
 func createProject(tx *sql.Tx, name string, owner bool) (int64, error) {
-	if !validName(name) {
+	if !shared.ValidName(name) {
 		return 0, problem("invalid_project")
 	}
 	var id int64
@@ -209,7 +211,7 @@ func createProject(tx *sql.Tx, name string, owner bool) (int64, error) {
 }
 
 func newSpace(tx *sql.Tx, project int64, name, desc, nick string, private bool) (int64, error) {
-	if !validName(name) || len(desc) > 2048 {
+	if !shared.ValidName(name) || len(desc) > 2048 {
 		return 0, problem("invalid_space")
 	}
 	var pid any
@@ -226,7 +228,7 @@ func newSpace(tx *sql.Tx, project int64, name, desc, nick string, private bool) 
 
 func join(tx *sql.Tx, sid, pid int64, nick string) error {
 	nick = strings.TrimSpace(nick)
-	if !validName(nick) {
+	if !shared.ValidName(nick) {
 		return problem("invalid_nickname")
 	}
 	err := change(tx, `INSERT INTO members(space,project,nickname,nickname_key) VALUES(?,?,?,?)
@@ -251,9 +253,9 @@ func makeCode(tx *sql.Tx, u identity, sid int64) (data, error) {
 		key, prefix, duration = "invite_code", "inv", 24*time.Hour
 		space, project = sid, nil
 	}
-	code := secret(prefix)
+	code := shared.Secret(prefix)
 	expires := time.Now().Add(duration).Unix()
-	_, err := tx.Exec("INSERT INTO codes(digest,space,project,issuer,expires) VALUES(?,?,?,?,?)", digest(code), space, project, u.id, expires)
+	_, err := tx.Exec("INSERT INTO codes(digest,space,project,issuer,expires) VALUES(?,?,?,?,?)", shared.Digest(code), space, project, u.id, expires)
 	return data{key: code, "expires_unix": expires}, err
 }
 
@@ -265,7 +267,7 @@ func redeem(tx *sql.Tx, device bool, a map[string]string, bearer string, tokenDi
 	var sid, pid, expires int64
 	err := tx.QueryRow(`DELETE FROM codes WHERE digest=? AND (space IS NULL)=?
  AND issuer IN (SELECT id FROM credentials WHERE revoked=0)
- RETURNING coalesce(space,0),coalesce(project,0),expires`, digest(code), device).Scan(&sid, &pid, &expires)
+ RETURNING coalesce(space,0),coalesce(project,0),expires`, shared.Digest(code), device).Scan(&sid, &pid, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, problem("invalid_code")
 	}

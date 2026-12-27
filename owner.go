@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"stellaweft/internal/shared"
 )
 
 const defaultUpdatesPageSize = 10
@@ -72,7 +74,7 @@ func loadConfig() (config, error) {
 		return c, errors.New("invalid server or storage configuration")
 	}
 	if c.Server.PublicURL != "" {
-		if _, err := parseOrigin(c.Server.PublicURL); err != nil {
+		if _, err := shared.ParseOrigin(c.Server.PublicURL); err != nil {
 			return c, err
 		}
 		c.Server.PublicURL = strings.TrimSuffix(c.Server.PublicURL, "/")
@@ -90,7 +92,7 @@ func setupOwner(args []string, compose bool) error {
 		return err
 	}
 	*project = strings.TrimSpace(*project)
-	if opts.NArg() != 0 || !validName(*project) {
+	if opts.NArg() != 0 || !shared.ValidName(*project) {
 		return errors.New("expected --project NAME, --public-url URL or --allow-http")
 	}
 	var cfg config
@@ -100,7 +102,7 @@ func setupOwner(args []string, compose bool) error {
 	s.AllowedHosts = []string{"localhost", "127.0.0.1"}
 	cfg.Storage.Path = "./data/stellaweft.db"
 	if *public != "" {
-		u, err := parseOrigin(*public)
+		u, err := shared.ParseOrigin(*public)
 		if err != nil {
 			return err
 		}
@@ -140,11 +142,11 @@ func setupOwner(args []string, compose bool) error {
 		return err
 	}
 	for _, dir := range []string{"data", "credentials", "backups", "logs"} {
-		if err := localDir(dir); err != nil {
+		if err := shared.LocalDir(dir); err != nil {
 			return err
 		}
 	}
-	if err := writeNew(path, string(raw)); err != nil {
+	if err := shared.WriteNew(path, string(raw)); err != nil {
 		return err
 	}
 	db, err := openStore(cfg.Storage.Path, true)
@@ -172,10 +174,10 @@ func setupOwner(args []string, compose bool) error {
 	if err != nil {
 		return err
 	}
-	if err := writeNew("credentials/admin.token", admin+"\n"); err != nil {
+	if err := shared.WriteNew("credentials/admin.token", admin+"\n"); err != nil {
 		return err
 	}
-	if err := writeNew("credentials/owner.token", owner+"\n"); err != nil {
+	if err := shared.WriteNew("credentials/owner.token", owner+"\n"); err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {
@@ -206,7 +208,7 @@ func runServer(args []string, usage error) error {
 		if _, err := os.Stat("data/stellaweft.db"); !os.IsNotExist(err) {
 			return errors.New("data/stellaweft.db already exists")
 		}
-		if err := writeNew(configFile, defaultConfig); err != nil {
+		if err := shared.WriteNew(configFile, defaultConfig); err != nil {
 			return err
 		}
 	}
@@ -229,7 +231,7 @@ func runServer(args []string, usage error) error {
 	if args[0] == "serve" {
 		// Older instances may have a read-only working directory and log to stderr.
 		if _, err := os.Lstat("logs"); err == nil {
-			if err := localDir("logs"); err != nil {
+			if err := shared.LocalDir("logs"); err != nil {
 				return err
 			}
 			root, err := os.OpenRoot("logs")
@@ -272,7 +274,7 @@ func runServer(args []string, usage error) error {
 			return errors.New("invalid backup name")
 		}
 		if filepath.Base(name) == name {
-			if err := localDir("backups"); err != nil {
+			if err := shared.LocalDir("backups"); err != nil {
 				return err
 			}
 			name = filepath.Join("backups", name)

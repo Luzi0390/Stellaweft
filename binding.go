@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"stellaweft/internal/shared"
 )
 
 const pendingDir = ".stellaweft/pending"
@@ -43,11 +45,11 @@ func readPending() (pendingBinding, error) {
 		return p, errors.New("invalid pending file")
 	}
 	raw, err := os.ReadFile(pendingFile)
-	if err != nil || json.Unmarshal(raw, &p) != nil || p.Format != "stellaweft-binding-v1" || !validBindingToken(p.Token) || p.Created.IsZero() || (p.Method != "device" && p.Method != "invitation" && p.Method != "token") {
+	if err != nil || json.Unmarshal(raw, &p) != nil || p.Format != "stellaweft-binding-v1" || !shared.ValidBindingToken(p.Token) || p.Created.IsZero() || (p.Method != "device" && p.Method != "invitation" && p.Method != "token") {
 		return p, errors.New("invalid pending binding")
 	}
 	canonical, _ := json.Marshal(p)
-	if _, err := parseOrigin(p.Origin); err != nil || !bytes.Equal(raw, canonical) {
+	if _, err := shared.ParseOrigin(p.Origin); err != nil || !bytes.Equal(raw, canonical) {
 		return p, errors.New("unexpected pending binding data")
 	}
 	return p, nil
@@ -104,7 +106,7 @@ func cancelPending(client *http.Client, p pendingBinding, localOnly bool) error 
 	}
 	info, code := verifyWorkspace(client, p.Origin, p.Token)
 	if code == "" {
-		return fmt.Errorf("credential %d is active; revoke it before cancelling", number(info, "credential_id"))
+		return fmt.Errorf("credential %d is active; revoke it before cancelling", shared.Number(info, "credential_id"))
 	}
 	if code != "unauthorized" && !localOnly {
 		return clientError("could not verify credential; use --local-only only if you accept leaving a possible active credential", code)
@@ -117,13 +119,13 @@ func cancelPending(client *http.Client, p pendingBinding, localOnly bool) error 
 }
 
 func finishBinding(p pendingBinding, info data) error {
-	role := str(info, "role")
+	role := shared.Str(info, "role")
 	if p.Method == "invitation" && role != "guest" {
 		return clientError("expected Guest project", "invalid_response")
 	}
 	config, err := yaml.Marshal(map[string]any{
-		"server_url": p.Origin, "role": role, "notification_limit": defaultNoticeLimit,
-		"notification_failure_threshold": defaultFailureThreshold, "notification_failure_cooldown": defaultFailureCooldown.String(),
+		"server_url": p.Origin, "role": role, "notification_limit": shared.DefaultNoticeLimit,
+		"notification_failure_threshold": shared.DefaultFailureThreshold, "notification_failure_cooldown": shared.DefaultFailureCooldown.String(),
 	})
 	if err != nil {
 		return err
@@ -161,7 +163,7 @@ func finishBinding(p pendingBinding, info data) error {
 		return err
 	}
 	spaces, _ := info["spaces"].([]any)
-	fmt.Printf("Bound project %d (%s) in .stellaweft/; visible spaces: %d\n", number(info, "project_id"), role, len(spaces))
+	fmt.Printf("Bound project %d (%s) in .stellaweft/; visible spaces: %d\n", shared.Number(info, "project_id"), role, len(spaces))
 	if _, err := os.Lstat(".codex/config.toml"); os.IsNotExist(err) {
 		fmt.Println("For Codex, run stellaweft codex-setup if needed. Verify the connection with get_workspace_info.")
 	} else {
@@ -171,7 +173,7 @@ func finishBinding(p pendingBinding, info data) error {
 		suggestSpaceFilters(info)
 	}
 	prefs, _ := info["notifications"].(data)
-	switch mode := str(prefs, "mode"); mode {
+	switch mode := shared.Str(prefs, "mode"); mode {
 	case "unset":
 		fmt.Println("Reminders: on demand by default. Choose on_demand, hook or silent. Hook installation requires separate consent.")
 	case "on_demand", "hook", "silent":
@@ -190,7 +192,7 @@ func activationSupport(client *http.Client, base, method string) (bool, error) {
 		return false, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return false, clientError("capabilities", responseCode(resp))
+		return false, clientError("capabilities", shared.ResponseCode(resp))
 	}
 	var caps struct {
 		Protocol int
@@ -216,7 +218,7 @@ func activateBinding(client *http.Client, p *pendingBinding, fields map[string]s
 		defer os.Remove(pendingDir) // only succeeds if still empty
 		path += "redeem"
 	} else {
-		fields["token_digest"] = fmt.Sprintf("%x", digest(p.Token))
+		fields["token_digest"] = fmt.Sprintf("%x", shared.Digest(p.Token))
 		path += "activate"
 	}
 	payload, _ := json.Marshal(fields)
@@ -226,7 +228,7 @@ func activateBinding(client *http.Client, p *pendingBinding, fields map[string]s
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		code := responseCode(resp)
+		code := shared.ResponseCode(resp)
 		// A rejected code or invalid input rolled back. Never discard the
 		// credential on ambiguous proxy errors or a lost success response.
 		if !legacy && resp.StatusCode == 400 && resp.Header.Get("Stellaweft-Error") == code {
@@ -239,19 +241,19 @@ func activateBinding(client *http.Client, p *pendingBinding, fields map[string]s
 	}
 	var result data
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
-	if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &result) != nil || number(result, "project_id") < 1 {
+	if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &result) != nil || shared.Number(result, "project_id") < 1 {
 		return nil, clientError("activation", "invalid_response")
 	}
 	if legacy {
-		p.Token = str(result, "token")
-		if !validBindingToken(p.Token) {
+		p.Token = shared.Str(result, "token")
+		if !shared.ValidBindingToken(p.Token) {
 			return nil, clientError("legacy redemption", "invalid_response")
 		}
 		record, _ := json.Marshal(p)
 		if err := writeBindingFile(pendingFile, record); err != nil {
 			return nil, fmt.Errorf("legacy credential could not be saved; ask Owner to revoke it: %w", err)
 		}
-	} else if number(result, "credential_id") < 1 || result["token"] != nil {
+	} else if shared.Number(result, "credential_id") < 1 || result["token"] != nil {
 		return nil, clientError("activation", "invalid_response")
 	}
 	return result, nil

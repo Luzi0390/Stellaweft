@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"stellaweft/internal/shared"
 )
 
 // Only bind explicitly supplied credentials to a remote origin.
@@ -50,7 +52,7 @@ func bindProject(args []string) error {
 		return errors.New("choose one binding method")
 	}
 	if *invite {
-		if !validName(*nickname) || !validName(*project) {
+		if !shared.ValidName(*nickname) || !shared.ValidName(*project) {
 			return errors.New("--invite requires a valid --nickname and --project")
 		}
 	} else if *nickname != "" || *project != "" {
@@ -62,7 +64,7 @@ func bindProject(args []string) error {
 		}
 		*origin = local
 	}
-	u, err := parseOrigin(*origin)
+	u, err := shared.ParseOrigin(*origin)
 	if err != nil {
 		return err
 	}
@@ -155,9 +157,9 @@ func bindProject(args []string) error {
 			fields = map[string]string{"device_code": value}
 		}
 		p.Method = method
-		p.Token = secret("sw")
+		p.Token = shared.Secret("sw")
 	} else {
-		if !validBindingToken(value) {
+		if !shared.ValidBindingToken(value) {
 			return errors.New("invalid project token format")
 		}
 		var code string
@@ -169,7 +171,7 @@ func bindProject(args []string) error {
 	if err = ignoreLocal("/.stellaweft/"); err != nil {
 		return err
 	}
-	if err = localDir(".stellaweft"); err != nil {
+	if err = shared.LocalDir(".stellaweft"); err != nil {
 		return err
 	}
 	if !*legacy {
@@ -193,10 +195,10 @@ func bindProject(args []string) error {
 		if code != "" {
 			return clientError("activation pending; use bind --resume --url ORIGIN", code)
 		}
-		if *invite && !joinedSpaceIDs(info)[number(result, "space_id")] {
+		if *invite && !joinedSpaceIDs(info)[shared.Number(result, "space_id")] {
 			return clientError("invited space unavailable", "invalid_response")
 		}
-		if number(info, "project_id") != number(result, "project_id") || !*legacy && number(info, "credential_id") != number(result, "credential_id") {
+		if shared.Number(info, "project_id") != shared.Number(result, "project_id") || !*legacy && shared.Number(info, "credential_id") != shared.Number(result, "credential_id") {
 			return clientError("activation identity mismatch", "invalid_response")
 		}
 	}
@@ -251,7 +253,7 @@ func verifyWorkspace(client *http.Client, base, token string) (data, string) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, responseCode(resp)
+		return nil, shared.ResponseCode(resp)
 	}
 	var reply struct {
 		Result struct {
@@ -263,11 +265,11 @@ func verifyWorkspace(client *http.Client, base, token string) (data, string) {
 		return nil, "invalid_response"
 	}
 	text := reply.Result.Content[0].Text
-	if reply.Result.IsError && suggestions[text] != "" {
+	if reply.Result.IsError && shared.Suggestions[text] != "" {
 		return nil, text
 	}
 	var info data
-	if reply.Result.IsError || json.Unmarshal([]byte(text), &info) != nil || (info["role"] != "owner" && info["role"] != "guest") || number(info, "project_id") < 1 {
+	if reply.Result.IsError || json.Unmarshal([]byte(text), &info) != nil || (info["role"] != "owner" && info["role"] != "guest") || shared.Number(info, "project_id") < 1 {
 		return nil, "invalid_response"
 	}
 	return info, ""
@@ -364,7 +366,7 @@ func projectBinding(dir string) (string, string, int, error) {
 		return "", "", 0, errors.New("expected an Owner or Guest project")
 	}
 	base := cfg["server_url"]
-	if _, err := parseOrigin(base); err != nil {
+	if _, err := shared.ParseOrigin(base); err != nil {
 		return "", "", 0, err
 	}
 	raw, err := root.ReadFile(role + ".token")
@@ -372,12 +374,12 @@ func projectBinding(dir string) (string, string, int, error) {
 		return "", "", 0, err
 	}
 	token := strings.TrimSpace(string(raw))
-	if !validBindingToken(token) {
+	if !shared.ValidBindingToken(token) {
 		return "", "", 0, errors.New("invalid project token")
 	}
 	limit, err := strconv.Atoi(cfg["notification_limit"])
-	if err != nil || limit < 1 || limit > maxNoticeLimit {
-		limit = defaultNoticeLimit
+	if err != nil || limit < 1 || limit > shared.MaxNoticeLimit {
+		limit = shared.DefaultNoticeLimit
 	}
 	// Existing helpers have no switch. An explicit false or invalid value disables checks only.
 	if enabled, ok := cfg["notification_enabled"]; ok && !strings.EqualFold(enabled, "true") {
@@ -392,7 +394,7 @@ func launchCodex() error {
 		return err
 	}
 	// Scope the credential to this Codex invocation without changing the caller's environment.
-	key := fmt.Sprintf("STELLAWEFT_%X", digest(base)[:8])
+	key := fmt.Sprintf("STELLAWEFT_%X", shared.Digest(base)[:8])
 	client := fmt.Sprintf(`mcp_servers.stellaweft_project={url=%q,bearer_token_env_var=%q}`, base+"/mcp", key)
 	cmd := exec.Command("codex", "-c", client)
 	cmd.Env = append(os.Environ(), key+"="+token)
@@ -558,7 +560,7 @@ func setupCodex(notify bool) error {
 	if err != nil {
 		return err
 	}
-	if err := localDir(".codex"); err != nil {
+	if err := shared.LocalDir(".codex"); err != nil {
 		return err
 	}
 	path, program := ".codex/config.toml", "stellaweft-headers"
@@ -603,7 +605,7 @@ func setupCodex(notify bool) error {
 		return err
 	}
 	config := codexConfig(base, helper, notify)
-	if err := writeNew(path, config); err != nil {
+	if err := shared.WriteNew(path, config); err != nil {
 		os.Remove(helper)
 		return err
 	}

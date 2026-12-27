@@ -18,6 +18,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"gopkg.in/yaml.v3"
+
+	"stellaweft/internal/shared"
 )
 
 type fixture struct {
@@ -134,11 +136,11 @@ func (f *fixture) denied(token, tool string, args data) {
 }
 
 func (f *fixture) invite(sid int64) string {
-	return str(f.ok(f.owner, "create_invite", data{"space_id": sid}), "invite_code")
+	return shared.Str(f.ok(f.owner, "create_invite", data{"space_id": sid}), "invite_code")
 }
 
 func (f *fixture) space() int64 {
-	return number(f.ok(f.owner, "create_space", data{"name": "联合研究", "nickname": "Alice"}), "space_id")
+	return shared.Number(f.ok(f.owner, "create_space", data{"name": "联合研究", "nickname": "Alice"}), "space_id")
 }
 
 func (f *fixture) exchange(token, path string, a data) data {
@@ -155,12 +157,12 @@ const invitePath = "/v1/invitations/redeem"
 const devicePath = "/v1/devices/redeem"
 
 func (f *fixture) guest(sid int64) string {
-	return str(f.exchange("", invitePath, data{"invite_code": f.invite(sid), "nickname": "Bob", "project_name": "Beta"}), "token")
+	return shared.Str(f.exchange("", invitePath, data{"invite_code": f.invite(sid), "nickname": "Bob", "project_name": "Beta"}), "token")
 }
 
 func (f *fixture) second(token string) string {
 	a := f.ok(token, "create_device_code", data{})
-	return str(f.exchange("", devicePath, data{"device_code": a["device_code"]}), "token")
+	return shared.Str(f.exchange("", devicePath, data{"device_code": a["device_code"]}), "token")
 }
 
 func TestActivation(t *testing.T) {
@@ -177,8 +179,8 @@ func TestActivation(t *testing.T) {
 
 	const invite = "/v1/invitations/activate"
 	sid := f.space()
-	guest := secret("sw")
-	args := data{"invite_code": f.invite(sid), "nickname": "Bob", "project_name": "Beta", "token_digest": fmt.Sprintf("%x", digest(f.owner))}
+	guest := shared.Secret("sw")
+	args := data{"invite_code": f.invite(sid), "nickname": "Bob", "project_name": "Beta", "token_digest": fmt.Sprintf("%x", shared.Digest(f.owner))}
 	if status, _ := f.post(f.owner, invite, args); status != 401 {
 		t.Fatal("activation accepted bearer")
 	}
@@ -189,10 +191,10 @@ func TestActivation(t *testing.T) {
 	if err := f.db.QueryRow("SELECT count(*) FROM projects WHERE name='Beta'").Scan(&count); err != nil || count != 0 {
 		t.Fatal("failed activation left a project")
 	}
-	args["token_digest"] = fmt.Sprintf("%x", digest(guest))
+	args["token_digest"] = fmt.Sprintf("%x", shared.Digest(guest))
 	out := f.exchange("", invite, args)
 	info := f.ok(guest, "get_workspace_info", data{})
-	if len(out) != 3 || number(out, "space_id") != sid || out["credential_id"] != info["credential_id"] || out["project_id"] != info["project_id"] || info["role"] != "guest" {
+	if len(out) != 3 || shared.Number(out, "space_id") != sid || out["credential_id"] != info["credential_id"] || out["project_id"] != info["project_id"] || info["role"] != "guest" {
 		t.Fatal("invalid guest activation")
 	}
 	f.denied(guest, "create_invite", data{"space_id": sid})
@@ -201,9 +203,9 @@ func TestActivation(t *testing.T) {
 	}
 
 	const device = "/v1/devices/activate"
-	token := secret("sw")
+	token := shared.Secret("sw")
 	code := f.ok(guest, "create_device_code", data{})["device_code"]
-	hash := fmt.Sprintf("%x", digest(token))
+	hash := fmt.Sprintf("%x", shared.Digest(token))
 	duplicate := fmt.Sprintf(`{"device_code":%q,"token_digest":%q,"token_digest":%q}`, code, hash, hash)
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("POST", "http://127.0.0.1"+device, strings.NewReader(duplicate)))
@@ -249,7 +251,7 @@ func TestActivationRequiresValidBearer(t *testing.T) {
 	defer tx.Rollback()
 	for _, invalid := range []string{"", "not-a-token", "sw_" + strings.Repeat("!", 43)} {
 		// Credential records can now contain client-submitted digests.
-		if _, err := registerCredential(tx, 1, digest(invalid)); err != nil {
+		if _, err := registerCredential(tx, 1, shared.Digest(invalid)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := authenticate(tx, invalid); err == nil {
@@ -264,7 +266,7 @@ func TestConcurrentActivation(t *testing.T) {
 	results := make(chan int, 2)
 	for range 2 {
 		go func() {
-			status, _ := f.post("", "/v1/devices/activate", data{"device_code": code, "token_digest": fmt.Sprintf("%x", digest(secret("sw")))})
+			status, _ := f.post("", "/v1/devices/activate", data{"device_code": code, "token_digest": fmt.Sprintf("%x", shared.Digest(shared.Secret("sw")))})
 			results <- status
 		}()
 	}
@@ -275,15 +277,15 @@ func TestConcurrentActivation(t *testing.T) {
 
 func TestInvitation(t *testing.T) {
 	f := setup(t)
-	sid := number(f.ok(f.owner, "create_space", data{"name": "联合研究", "nickname": "Alice", "description": "仅限成员阅读"}), "space_id")
+	sid := shared.Number(f.ok(f.owner, "create_space", data{"name": "联合研究", "nickname": "Alice", "description": "仅限成员阅读"}), "space_id")
 	invite := f.ok(f.owner, "create_invite", data{"space_id": sid})
-	msg := str(invite, "invite_message")
-	expiry := time.Unix(number(invite, "expires_unix"), 0).UTC().Format(time.RFC3339)
+	msg := shared.Str(invite, "invite_message")
+	expiry := time.Unix(shared.Number(invite, "expires_unix"), 0).UTC().Format(time.RFC3339)
 	if strings.Count(msg, "\n") > 6 || strings.Count(msg, "github.com/") != 1 {
 		t.Fatal("expected a short invitation with one guide link")
 	}
 	base := "https://github.com/Luzi0390/Stellaweft/blob/" + docsRef + "/docs/"
-	for _, field := range []string{"https://example.org", str(invite, "invite_code"), base + "usage.md#invite", expiry, "邀请人：Alice"} {
+	for _, field := range []string{"https://example.org", shared.Str(invite, "invite_code"), base + "usage.md#invite", expiry, "邀请人：Alice"} {
 		if !strings.Contains(msg, field) {
 			t.Error("missing invite field")
 		}
@@ -294,14 +296,14 @@ func TestInvitation(t *testing.T) {
 		}
 	}
 	english := f.ok(f.owner, "create_invite", data{"space_id": sid, "lang": "en"})
-	en := str(english, "invite_message")
-	if !strings.Contains(en, "Invited by: Alice") || !strings.Contains(en, str(english, "invite_code")) ||
+	en := shared.Str(english, "invite_message")
+	if !strings.Contains(en, "Invited by: Alice") || !strings.Contains(en, shared.Str(english, "invite_code")) ||
 		!strings.HasSuffix(en, base+"usage.en.md#invite") || strings.Contains(en, "联合研究") || strings.Count(en, "\n") > 6 {
 		t.Fatal("unexpected English invitation")
 	}
 	f.denied(f.owner, "create_invite", data{"space_id": sid, "lang": "invalid"})
 	adminInvite := f.ok(f.admin, "create_invite", data{"space_id": sid, "lang": "zh"})
-	if !strings.Contains(str(adminInvite, "invite_message"), "邀请人：服务管理员") || !strings.Contains(inviteMessage("", "Alice", "sample", 0, "zh"), "替换") {
+	if !strings.Contains(shared.Str(adminInvite, "invite_message"), "邀请人：服务管理员") || !strings.Contains(inviteMessage("", "Alice", "sample", 0, "zh"), "替换") {
 		t.Fatal("unsafe invitation")
 	}
 	join := data{"nickname": "Bob", "project_name": "B", "invite_code": invite["invite_code"]}
@@ -351,13 +353,13 @@ func TestDiagnosticErrors(t *testing.T) {
 		t.Fatal("missing compatible MCP error")
 	}
 	w := httptest.NewRecorder()
-	httpError(w, "code_expired", 400)
-	if responseCode(w.Result()) != "code_expired" || w.Header().Get("Stellaweft-Suggestion") != "request_new_code" || w.Header().Get("Stellaweft-Retryable") != "false" {
+	shared.HTTPError(w, "code_expired", 400)
+	if shared.ResponseCode(w.Result()) != "code_expired" || w.Header().Get("Stellaweft-Suggestion") != "request_new_code" || w.Header().Get("Stellaweft-Retryable") != "false" {
 		t.Fatal("redemption error")
 	}
 	for _, v := range []string{"code_expired", "untrusted-proxy-body"} {
 		resp := &http.Response{StatusCode: 400, Body: io.NopCloser(strings.NewReader(v))}
-		if got := responseCode(resp); got != "code_expired" && got != "invalid_request" {
+		if got := shared.ResponseCode(resp); got != "code_expired" && got != "invalid_request" {
 			t.Fatal("unsafe HTTP fallback")
 		}
 	}
@@ -375,7 +377,7 @@ func TestHealthAndDoctor(t *testing.T) {
 	if err := doctor(&report, true); err == nil || !strings.Contains(report.String(), "binding_missing") {
 		t.Fatal("unbound doctor")
 	}
-	if err := writeNew("input.token", g); err != nil {
+	if err := shared.WriteNew("input.token", g); err != nil {
 		t.Fatal(err)
 	}
 	if err := bindProject([]string{"--url", f.url, "--token-file", "input.token"}); err != nil {
@@ -402,7 +404,7 @@ func TestHealthAndDoctor(t *testing.T) {
 		}
 	}
 	info := f.ok(g, "get_workspace_info", data{})
-	if info["notifications"].(data)["last_hook_check"] != nil || number(info, "total_unread") != 1 {
+	if info["notifications"].(data)["last_hook_check"] != nil || shared.Number(info, "total_unread") != 1 {
 		t.Fatal("diagnostic changed reminders")
 	}
 	if files, _ := filepath.Glob(".stellaweft/notice-*"); len(files) != 0 {
@@ -467,7 +469,7 @@ func TestIsolation(t *testing.T) {
 		f.denied(token, "list_topics", data{"space_id": s1})
 		f.ok(token, "list_topics", data{"space_id": s2})
 	}
-	id := number(f.ok(g, "get_workspace_info", data{}), "credential_id")
+	id := shared.Number(f.ok(g, "get_workspace_info", data{}), "credential_id")
 	f.ok(f.admin, "revoke_device", data{"credential_id": id})
 	f.denied(g, "get_workspace_info", data{})
 	f.ok(other, "get_workspace_info", data{})
@@ -510,7 +512,7 @@ func TestResearchFlow(t *testing.T) {
 	var parts strings.Builder
 	for {
 		page := f.ok(g, "read", read)
-		parts.WriteString(str(page, "content"))
+		parts.WriteString(shared.Str(page, "content"))
 		if page["next_cursor"] == nil {
 			break
 		}
@@ -521,7 +523,7 @@ func TestResearchFlow(t *testing.T) {
 	}
 	delete(read, "cursor")
 	f.ok(g, "ask_question", data{"space_id": sid, "topic_id": topic, "title": "ARM", "content": "是否复现？", "references": []string{"R1"}, "target": "Alice", "confirmed": true})
-	if number(f.ok(f.owner, "get_workspace_info", data{}), "mentions") != 1 {
+	if shared.Number(f.ok(f.owner, "get_workspace_info", data{}), "mentions") != 1 {
 		t.Fatal("mention not delivered")
 	}
 	f.ok(f.owner, "reply", data{"space_id": sid, "record_id": "R2", "content": "已复现", "target": "Bob", "confirmed": true})
@@ -604,7 +606,7 @@ func TestNotificationPreferences(t *testing.T) {
 		t.Fatal("recorded an untagged or invalid check")
 	}
 	check("codex-hook", "", 200)
-	if _, err := time.Parse(time.RFC3339, str(prefs(g), "last_hook_check")); err != nil {
+	if _, err := time.Parse(time.RFC3339, shared.Str(prefs(g), "last_hook_check")); err != nil {
 		t.Fatal(err)
 	}
 	set("silent")
@@ -622,7 +624,7 @@ func TestNotificationPreferences(t *testing.T) {
 	}
 	set("on_demand")
 	check("", "", 204)
-	if number(f.ok(g, "list_topics", scope), "updates") != 1 || prefs(device)["mode"] != "unset" || prefs(device)["last_hook_check"] != nil {
+	if shared.Number(f.ok(g, "list_topics", scope), "updates") != 1 || prefs(device)["mode"] != "unset" || prefs(device)["last_hook_check"] != nil {
 		t.Fatal("device isolation or read progress")
 	}
 	set("hook")
@@ -643,7 +645,7 @@ func TestNotificationHook(t *testing.T) {
 		}
 		if !ok || hint["optional"] != true || hint["requires_user_consent"] != true ||
 			hint["local_status"] != "unknown" || hint["setup"] != "stellaweft codex-setup --notifications" ||
-			hint["review"] != "/hooks" || hint["event"] != "UserPromptSubmit" || number(hint, "cooldown_seconds") != 300 {
+			hint["review"] != "/hooks" || hint["event"] != "UserPromptSubmit" || shared.Number(hint, "cooldown_seconds") != 300 {
 			t.Fatal("missing optional notification guidance")
 		}
 	}
@@ -653,7 +655,7 @@ func TestNotificationHook(t *testing.T) {
 	d := f.second(g)
 	topic := f.ok(g, "create_topic", data{"space_id": sid, "name": "Topic"})["topic_id"]
 	t.Chdir(t.TempDir())
-	if err := writeNew("input.token", g); err != nil {
+	if err := shared.WriteNew("input.token", g); err != nil {
 		t.Fatal(err)
 	}
 	if err := bindProject([]string{"--url", f.url, "--token-file", "input.token"}); err != nil {
@@ -707,7 +709,7 @@ func TestNotificationHook(t *testing.T) {
 	if after, err := os.ReadFile(".codex/hooks.json"); err != nil || !bytes.Equal(after, hooks) {
 		t.Fatal("changed Hook configuration")
 	}
-	if _, _, limit, err := projectBinding(".stellaweft"); err != nil || limit != defaultNoticeLimit {
+	if _, _, limit, err := projectBinding(".stellaweft"); err != nil || limit != shared.DefaultNoticeLimit {
 		t.Fatal("lost binding or limit")
 	}
 	a := data{"space_id": sid, "topic_id": topic, "type": "note", "title": "hidden-title", "content": "hidden-body", "confirmed": true}
@@ -744,22 +746,22 @@ func TestNotificationHook(t *testing.T) {
 		t.Fatal("duplicate")
 	}
 	var ack, offered int64
-	if err := f.db.QueryRow("SELECT ack,offered FROM positions JOIN credentials ON credentials.id=credential WHERE space=? AND digest=?", sid, digest(g)).Scan(&ack, &offered); err != nil || ack != 0 || offered != 0 {
+	if err := f.db.QueryRow("SELECT ack,offered FROM positions JOIN credentials ON credentials.id=credential WHERE space=? AND digest=?", sid, shared.Digest(g)).Scan(&ack, &offered); err != nil || ack != 0 || offered != 0 {
 		t.Fatal("notification advanced a read cursor", err)
 	}
 	page := f.ok(g, "get_updates", data{"space_id": sid})
 	summary := page["update_summary"].(data)
-	if len(page["events"].([]any)) != 4 || number(summary, "unread") != 4 || number(summary, "unread_records") != 3 {
+	if len(page["events"].([]any)) != 4 || shared.Number(summary, "unread") != 4 || shared.Number(summary, "unread_records") != 3 {
 		t.Fatal("notifications changed unread state", summary)
 	}
 	for _, key := range []string{"questions", "mentions", "replies", "other"} {
-		if number(summary, key) != 1 {
+		if shared.Number(summary, key) != 1 {
 			t.Fatal(summary)
 		}
 	}
 	f.ok(g, "ack_updates", data{"space_id": sid, "position": page["position"]})
 	info := f.ok(g, "get_workspace_info", data{})
-	if number(info, "total_unread") != 0 || number(info["spaces"].([]any)[0].(data), "unresolved") != 1 {
+	if shared.Number(info, "total_unread") != 0 || shared.Number(info["spaces"].([]any)[0].(data), "unresolved") != 1 {
 		t.Fatal("ack resolved a question")
 	}
 	f.ok(f.owner, "reply", reply)
@@ -788,7 +790,7 @@ func TestNotificationHook(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var n notifications
+		var n shared.Notifications
 		if token == g {
 			if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&n) != nil || n.Unread != 0 {
 				t.Fatal("former member")
@@ -844,7 +846,7 @@ func TestNotificationHook(t *testing.T) {
 
 func TestNotificationFailures(t *testing.T) {
 	dir := t.TempDir()
-	token := secret("sw")
+	token := shared.Secret("sw")
 	var status, requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -859,7 +861,7 @@ func TestNotificationFailures(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	if err := writeNew(filepath.Join(dir, "guest.token"), token); err != nil {
+	if err := shared.WriteNew(filepath.Join(dir, "guest.token"), token); err != nil {
 		t.Fatal(err)
 	}
 	configure := func(options string) {
@@ -870,9 +872,9 @@ func TestNotificationFailures(t *testing.T) {
 		}
 	}
 	configure("")
-	key := fmt.Sprintf("notice-%x", digest(srv.URL + "\n" + token)[:12])
+	key := fmt.Sprintf("notice-%x", shared.Digest(srv.URL + "\n" + token)[:12])
 	cursor := filepath.Join(dir, key)
-	if err := writeNew(cursor, `{"after":9,"pending":"1:0:6"}`); err != nil {
+	if err := shared.WriteNew(cursor, `{"after":9,"pending":"1:0:6"}`); err != nil {
 		t.Fatal(err)
 	}
 	check := func(code int32, hook bool, want string) {
@@ -924,7 +926,7 @@ func TestNotificationBatches(t *testing.T) {
 	g := f.guest(sid)
 	topic := f.ok(g, "create_topic", data{"space_id": sid, "name": "Batch"})["topic_id"]
 	dir := t.TempDir()
-	if err := writeNew(filepath.Join(dir, "guest.token"), g); err != nil {
+	if err := shared.WriteNew(filepath.Join(dir, "guest.token"), g); err != nil {
 		t.Fatal(err)
 	}
 	config := "server_url: " + f.url + "\nrole: guest\n"
@@ -1000,8 +1002,8 @@ func TestNotificationBatches(t *testing.T) {
 		}
 	}
 	info := f.ok(g, "get_workspace_info", data{"space_id": spaces[0]})
-	if number(info, "other_spaces_attention") != 1 || number(info, "total_unread") != 6 || number(info, "updates") != 3 ||
-		number(info["spaces"].([]any)[0].(data), "unread_records") != 1 {
+	if shared.Number(info, "other_spaces_attention") != 1 || shared.Number(info, "total_unread") != 6 || shared.Number(info, "updates") != 3 ||
+		shared.Number(info["spaces"].([]any)[0].(data), "unread_records") != 1 {
 		t.Fatal("incorrect space scope", info)
 	}
 	msg := check()
@@ -1029,7 +1031,7 @@ func TestIndependentUpdates(t *testing.T) {
 		f.ok(f.owner, "publish_research", a)
 	}
 	page := f.ok(g, "get_updates", data{"space_id": sid})
-	pos := number(page, "position")
+	pos := shared.Number(page, "position")
 	if len(page["events"].([]any)) != 10 {
 		t.Fatal("page size")
 	}
@@ -1039,7 +1041,7 @@ func TestIndependentUpdates(t *testing.T) {
 	for range 2 {
 		f.ok(g, "ack_updates", data{"space_id": sid, "position": pos})
 	}
-	if number(f.ok(g, "get_workspace_info", data{}), "updates") != 2 || number(f.ok(d, "get_workspace_info", data{}), "updates") != 12 {
+	if shared.Number(f.ok(g, "get_workspace_info", data{}), "updates") != 2 || shared.Number(f.ok(d, "get_workspace_info", data{}), "updates") != 12 {
 		t.Fatal("lost events")
 	}
 }
@@ -1084,21 +1086,21 @@ func TestUpdatesAcrossUpgrade(t *testing.T) {
 		}
 	}
 	f.ok(g, "reply", reply)
-	if number(f.ok(g, "get_workspace_info", scope), "updates") != 1 || number(f.ok(d, "get_workspace_info", scope), "updates") != 2 {
+	if shared.Number(f.ok(g, "get_workspace_info", scope), "updates") != 1 || shared.Number(f.ok(d, "get_workspace_info", scope), "updates") != 2 {
 		t.Fatal("legacy reply alignment or device filtering")
 	}
 	srv := httptest.NewServer(handler(f.db, []string{"127.0.0.1"}, "", 1))
 	defer srv.Close()
 	f.url = srv.URL
 	page := f.ok(d, "get_updates", scope)
-	if len(page["events"].([]any)) != 1 || number(page, "position") != 2 {
+	if len(page["events"].([]any)) != 1 || shared.Number(page, "position") != 2 {
 		t.Fatal(page)
 	}
 	ownerDevice := f.second(f.owner)
 	privateTopic := f.ok(f.owner, "create_topic", data{"scope": "private", "name": "P"})["topic_id"]
 	f.ok(f.owner, "publish_research", data{"scope": "private", "topic_id": privateTopic, "type": "note", "title": "private", "content": "p"})
 	info := f.ok(ownerDevice, "get_workspace_info", data{})
-	if number(info, "total_unread") != 0 || number(info, "private_unread") != 1 {
+	if shared.Number(info, "total_unread") != 0 || shared.Number(info, "private_unread") != 1 {
 		t.Fatal(info)
 	}
 }
@@ -1117,7 +1119,7 @@ func TestStatusUpdates(t *testing.T) {
 	f.ok(f.owner, "update_record_status", withdraw)
 	f.ok(f.owner, "publish_research", a)
 	next := f.ok(g, "get_updates", scope)
-	if len(next["events"].([]any)) != 1 || number(next, "position") <= number(page, "position") || number(next, "updates") != 1 {
+	if len(next["events"].([]any)) != 1 || shared.Number(next, "position") <= shared.Number(page, "position") || shared.Number(next, "updates") != 1 {
 		t.Fatal("withdrawal blocked the next page", next)
 	}
 	f.ok(g, "ack_updates", data{"space_id": sid, "position": next["position"]})
@@ -1127,15 +1129,15 @@ func TestStatusUpdates(t *testing.T) {
 		page = f.ok(token, "get_updates", scope)
 		events := page["events"].([]any)
 		if len(events) != 2 || events[0].(data)["superseded_by"] != "R3" || events[0].(data)["action"] != "superseded" ||
-			(number(events[0].(data), "previously_read") == 1) != (token == g) {
+			(shared.Number(events[0].(data), "previously_read") == 1) != (token == g) {
 			t.Fatal(page)
 		}
 	}
 	dir := t.TempDir()
-	if err := writeNew(filepath.Join(dir, "guest.token"), g); err != nil {
+	if err := shared.WriteNew(filepath.Join(dir, "guest.token"), g); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeNew(filepath.Join(dir, "config.yaml"), "server_url: "+f.url+"\nrole: guest\n"); err != nil {
+	if err := shared.WriteNew(filepath.Join(dir, "config.yaml"), "server_url: "+f.url+"\nrole: guest\n"); err != nil {
 		t.Fatal(err)
 	}
 	var msg bytes.Buffer
@@ -1151,7 +1153,7 @@ func TestStatusUpdates(t *testing.T) {
 	if len(events) != 1 || events[0].(data)["action"] != "withdrawn" || events[0].(data)["title"] != nil {
 		t.Fatal(page)
 	}
-	if number(f.ok(late, "get_workspace_info", scope), "updates") != 1 {
+	if shared.Number(f.ok(late, "get_workspace_info", scope), "updates") != 1 {
 		t.Fatal("unread withdrawal should be silent")
 	}
 	// A later ack crossing a hidden publication must not make it previously read.
@@ -1164,13 +1166,13 @@ func TestStatusUpdates(t *testing.T) {
 		page = f.ok(g, "get_updates", scope)
 		f.ok(g, "ack_updates", data{"space_id": sid, "position": page["position"]})
 	}
-	if number(f.ok(g, "get_workspace_info", scope), "updates") != 0 {
+	if shared.Number(f.ok(g, "get_workspace_info", scope), "updates") != 0 {
 		t.Fatal("withdrawal resurfaced")
 	}
 	f.ok(f.owner, "publish_research", a)
 	f.ok(f.owner, "update_record_status", data{"space_id": sid, "record_id": "R6", "status": "obsolete", "reason": "correction"})
 	events = f.ok(g, "get_updates", scope)["events"].([]any)
-	if len(events) != 1 || events[0].(data)["action"] != "obsolete" || number(events[0].(data), "previously_read") != 0 {
+	if len(events) != 1 || events[0].(data)["action"] != "obsolete" || shared.Number(events[0].(data), "previously_read") != 0 {
 		t.Fatal(events)
 	}
 }
@@ -1218,7 +1220,7 @@ func TestBoundaries(t *testing.T) {
 		}
 	}
 	created := f.ok(f.admin, "create_project", data{"name": "new"})
-	token := str(f.exchange("", devicePath, data{"device_code": created["device_code"]}), "token")
+	token := shared.Str(f.exchange("", devicePath, data{"device_code": created["device_code"]}), "token")
 	if status, _ := f.post("", devicePath, data{"device_code": created["device_code"]}); status != 400 {
 		t.Fatal("device code reused")
 	}
@@ -1243,7 +1245,7 @@ func TestPageAndWithdrawal(t *testing.T) {
 		f.ok(f.owner, "publish_research", data{"space_id": sid, "topic_id": topic, "confirmed": true, "title": fmt.Sprintf("t%02d", i), "content": "summary", "type": "note"})
 	}
 	g := f.guest(sid)
-	if number(f.ok(g, "get_workspace_info", data{}), "updates") != 0 {
+	if shared.Number(f.ok(g, "get_workspace_info", data{}), "updates") != 0 {
 		t.Fatal("history counted unread")
 	}
 	first := f.ok(g, "search", data{"space_id": sid})
@@ -1425,10 +1427,10 @@ func TestLocalProjectBinding(t *testing.T) {
 	for _, item := range []struct{ role, token string }{{"owner", f.owner}, {"guest", guest}} {
 		t.Run(item.role, func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			if err := writeNew(".gitignore", "custom-rule"); err != nil {
+			if err := shared.WriteNew(".gitignore", "custom-rule"); err != nil {
 				t.Fatal(err)
 			}
-			if err := writeNew("input.token", item.token); err != nil {
+			if err := shared.WriteNew("input.token", item.token); err != nil {
 				t.Fatal(err)
 			}
 			if item.role == "guest" {
@@ -1439,7 +1441,7 @@ func TestLocalProjectBinding(t *testing.T) {
 				if runtime.GOOS == "windows" {
 					client += ".exe"
 				}
-				if err := writeNew(client, "installed"); err != nil {
+				if err := shared.WriteNew(client, "installed"); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -1475,8 +1477,8 @@ func TestLocalProjectBinding(t *testing.T) {
 		})
 	}
 	t.Chdir(t.TempDir())
-	code := str(f.ok(f.owner, "create_device_code", data{}), "device_code")
-	if err := writeNew("device.code", code+"\n"); err != nil {
+	code := shared.Str(f.ok(f.owner, "create_device_code", data{}), "device_code")
+	if err := shared.WriteNew("device.code", code+"\n"); err != nil {
 		t.Fatal(err)
 	}
 	input, err := os.Open("device.code")
@@ -1490,7 +1492,7 @@ func TestLocalProjectBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	base, newToken, _, err := projectBinding(".stellaweft")
-	if err != nil || newToken == f.owner || base != f.url || str(f.ok(newToken, "get_workspace_info", data{}), "role") != "owner" {
+	if err != nil || newToken == f.owner || base != f.url || shared.Str(f.ok(newToken, "get_workspace_info", data{}), "role") != "owner" {
 		t.Fatal("wrong device identity")
 	}
 	if status, _ := f.post("", devicePath, data{"device_code": code}); status == 200 {
@@ -1499,10 +1501,10 @@ func TestLocalProjectBinding(t *testing.T) {
 	t.Chdir(t.TempDir())
 	redirect := httptest.NewServer(http.RedirectHandler(f.url+"/mcp", http.StatusTemporaryRedirect))
 	defer redirect.Close()
-	if err := writeNew("device.token", f.owner); err != nil {
+	if err := shared.WriteNew("device.token", f.owner); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeNew("untrusted.token", f.admin); err != nil {
+	if err := shared.WriteNew("untrusted.token", f.admin); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"--url", f.url, "--token-file", "untrusted.token"}, {"--url", redirect.URL, "--token-file", "device.token"}, {"--url", "http://example.org", "--token-file", "device.token"}} {

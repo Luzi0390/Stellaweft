@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"stellaweft/internal/shared"
 )
 
 func suggestSpaceFilters(info data) {
@@ -38,10 +40,10 @@ func joinSpace(args []string) error {
 		return errors.New("usage: stellaweft join --nickname NAME [--url ORIGIN] [--allow-http] (invitation on stdin)")
 	}
 	*nick = strings.TrimSpace(*nick)
-	if !validName(*nick) {
+	if !shared.ValidName(*nick) {
 		return clientError("join --nickname", "invalid_nickname")
 	}
-	u, err := parseOrigin(*origin)
+	u, err := shared.ParseOrigin(*origin)
 	if err != nil || strings.TrimSuffix(*origin, "/") != base {
 		return errors.New("--url must match the bound server")
 	}
@@ -62,7 +64,7 @@ func joinSpace(args []string) error {
 	if code != "" {
 		return clientError("project verification", code)
 	}
-	pid := number(before, "project_id")
+	pid := shared.Number(before, "project_id")
 	known := joinedSpaceIDs(before)
 	if known == nil {
 		return clientError("project verification", "invalid_response")
@@ -93,7 +95,7 @@ func joinSpace(args []string) error {
 			}
 			code = "invalid_response"
 		} else {
-			code = responseCode(resp)
+			code = shared.ResponseCode(resp)
 			if resp.StatusCode >= 300 && resp.StatusCode < 500 && resp.StatusCode != http.StatusRequestTimeout {
 				return clientError("join", code)
 			}
@@ -102,7 +104,7 @@ func joinSpace(args []string) error {
 
 	// A concurrent join may also add spaces. Never replay an ambiguous redemption.
 	after, check := verifyWorkspace(client, base, token)
-	if check == "" && number(after, "project_id") == pid {
+	if check == "" && shared.Number(after, "project_id") == pid {
 		var candidates []int64
 		for id := range joinedSpaceIDs(after) {
 			if !known[id] {
@@ -125,7 +127,7 @@ func joinedSpaceIDs(info data) map[int64]bool {
 	ids := make(map[int64]bool, len(spaces))
 	for _, item := range spaces {
 		space, _ := item.(data)
-		id := number(space, "space_id")
+		id := shared.Number(space, "space_id")
 		if id < 1 {
 			return nil
 		}

@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"stellaweft/internal/shared"
 )
 
 // Delete only generated files. A hand-edited configuration belongs to the user.
@@ -103,7 +105,7 @@ func uninstallClient(purge bool) error {
 		return os.Remove(main)
 	}
 	// Windows locks the running executable. Retire it under a unique name before exit.
-	retired := main + "." + secret("uninstall")
+	retired := main + "." + shared.Secret("uninstall")
 	if err := os.Rename(main, retired); err != nil {
 		return err
 	}

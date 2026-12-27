@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"stellaweft/internal/shared"
 )
 
 // Inspect local state first. Pending credentials must never be probed by doctor.
@@ -97,7 +99,7 @@ func doctor(output io.Writer, asJSON bool) error {
 	add := func(id, status, code, detail string) {
 		row := data{}
 		if code != "" {
-			row = errorInfo(code)
+			row = shared.ErrorInfo(code)
 		}
 		row["id"], row["status"] = id, status
 		if detail != "" {
@@ -139,19 +141,19 @@ func doctor(output io.Writer, asJSON bool) error {
 		client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		info, code := verifyWorkspace(client, base, token)
 		prefs, _ := info["notifications"].(data)
-		mode := str(prefs, "mode")
+		mode := shared.Str(prefs, "mode")
 		if code != "" {
 			add("mcp_auth", "error", code, "")
 		} else {
 			add("mcp_auth", "ok", "", "")
 			server, _ := info["server"].(data)
-			if v := str(server, "version"); regexp.MustCompile(`^[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}$`).MatchString(v) {
+			if v := shared.Str(server, "version"); regexp.MustCompile(`^[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}$`).MatchString(v) {
 				add("server", "ok", "", v)
 			} else {
 				add("server", "warning", "unsupported_feature", "")
 			}
 			clientInfo, _ := server["client"].(data)
-			minimum, recommended := str(clientInfo, "minimum_version"), str(clientInfo, "recommended_version")
+			minimum, recommended := shared.Str(clientInfo, "minimum_version"), shared.Str(clientInfo, "recommended_version")
 			if stableClientVersion.MatchString(minimum) && goversion.Compare("go"+version, "go"+minimum) < 0 {
 				add("compatibility", "error", "unsupported_feature", "minimum client "+minimum)
 			} else if stableClientVersion.MatchString(recommended) && goversion.Compare("go"+version, "go"+recommended) < 0 {
@@ -163,7 +165,7 @@ func doctor(output io.Writer, asJSON bool) error {
 			default:
 				add("preference", "unknown", "unsupported_feature", "")
 			}
-			if last, err := time.Parse(time.RFC3339, str(prefs, "last_hook_check")); err == nil {
+			if last, err := time.Parse(time.RFC3339, shared.Str(prefs, "last_hook_check")); err == nil {
 				add("last_hook_check", "ok", "", last.UTC().Format(time.RFC3339))
 			} else if mode == "hook" {
 				add("last_hook_check", "unknown", "", "")
@@ -194,7 +196,7 @@ func doctor(output io.Writer, asJSON bool) error {
 				}
 				var legacy int64
 				if json.Unmarshal(raw, &state) == nil {
-					if state.Failures > 0 && suggestions[state.Code] != "" {
+					if state.Failures > 0 && shared.Suggestions[state.Code] != "" {
 						add("hook_failures", "warning", state.Code, fmt.Sprintf("%d consecutive failures", state.Failures))
 					}
 				} else if json.Unmarshal(raw, &legacy) != nil {
@@ -275,7 +277,7 @@ func probeEndpoint(client *http.Client, endpoint, token string) string {
 		return ""
 	}
 	if resp.StatusCode != 200 {
-		return responseCode(resp)
+		return shared.ResponseCode(resp)
 	}
 	var reply struct {
 		Status string

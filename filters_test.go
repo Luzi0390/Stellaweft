@@ -5,13 +5,15 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+
+	"stellaweft/internal/shared"
 )
 
 func filterArgs(sid int64, filter string) data {
 	return data{"preferences": []data{{"space_id": sid, "filter": filter}}}
 }
 
-func (f *fixture) alerts(token, query string) notifications {
+func (f *fixture) alerts(token, query string) shared.Notifications {
 	f.Helper()
 	req, _ := http.NewRequest("GET", f.url+"/v1/notifications/summary"+query, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -21,7 +23,7 @@ func (f *fixture) alerts(token, query string) notifications {
 		f.Fatal(err)
 	}
 	defer resp.Body.Close()
-	var n notifications
+	var n shared.Notifications
 	if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&n) != nil {
 		f.Fatal(resp.StatusCode)
 	}
@@ -100,18 +102,18 @@ func TestSpaceFilterCountsAndHistory(t *testing.T) {
 		normal := f.ok(g, "get_workspace_info", scope)
 		full := f.ok(g, "get_workspace_info", data{"include_all_unread": true})
 		hook := f.alerts(g, "")
-		if number(normal, "total_unread") != tc.count || number(normal, "updates") != tc.count || number(full, "total_unread") != 11 || number(full, "notifiable_unread") != tc.count || int64(hook.Unread) != tc.count {
+		if shared.Number(normal, "total_unread") != tc.count || shared.Number(normal, "updates") != tc.count || shared.Number(full, "total_unread") != 11 || shared.Number(full, "notifiable_unread") != tc.count || int64(hook.Unread) != tc.count {
 			t.Fatal(tc, normal, full, hook)
 		}
 	}
 	page := f.ok(g, "get_updates", scope)
-	if number(page, "updates") != 11 || len(page["events"].([]any)) != defaultUpdatesPageSize || page["position"] == nil {
+	if shared.Number(page, "updates") != 11 || len(page["events"].([]any)) != defaultUpdatesPageSize || page["position"] == nil {
 		t.Fatal(page)
 	}
 	restore := func() any {
 		return f.ok(g, tool, filterArgs(sid, "all"))["preferences"].([]any)[0].(data)["restored_unread"]
 	}
-	if got := restore().(data); number(got, "unread") != 11 || number(got, "questions") != 1 || restore() != nil || f.alerts(g, "").Unread != 0 {
+	if got := restore().(data); shared.Number(got, "unread") != 11 || shared.Number(got, "questions") != 1 || restore() != nil || f.alerts(g, "").Unread != 0 {
 		t.Fatal(got)
 	}
 	f.ok(f.owner, "reply", data{"space_id": sid, "record_id": "R1", "confirmed": true, "content": "new"})
@@ -121,7 +123,7 @@ func TestSpaceFilterCountsAndHistory(t *testing.T) {
 	f.ok(g, "set_notification_mode", data{"mode": "silent"})
 	f.ok(g, tool, filterArgs(sid, "important"))
 	full := f.ok(g, "get_workspace_info", data{"include_all_unread": true})
-	if number(full, "total_unread") != 12 || number(full, "notifiable_unread") != 0 || f.ok(g, "get_workspace_info", scope)["updates"] != nil {
+	if shared.Number(full, "total_unread") != 12 || shared.Number(full, "notifiable_unread") != 0 || f.ok(g, "get_workspace_info", scope)["updates"] != nil {
 		t.Fatal(full)
 	}
 }

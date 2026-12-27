@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"stellaweft/internal/shared"
 )
 
 func bearer(h http.Header) string {
@@ -42,13 +44,13 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 			host = strings.Trim(r.Host, "[]")
 		}
 		if !slices.Contains(hosts, strings.ToLower(host)) {
-			httpError(w, "invalid_host", 403)
+			shared.HTTPError(w, "invalid_host", 403)
 			return
 		}
 		if origin := r.Header.Get("Origin"); origin != "" {
 			u, e := url.Parse(origin)
 			if e != nil || !strings.EqualFold(u.Host, r.Host) || u.User != nil || (u.Scheme != "https" && (r.TLS != nil || u.Scheme != "http")) {
-				httpError(w, "invalid_origin", 403)
+				shared.HTTPError(w, "invalid_origin", 403)
 				return
 			}
 		}
@@ -58,7 +60,7 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 		case "/v1/health", "/v1/capabilities":
 			if r.Method != http.MethodGet {
 				w.Header().Set("Allow", "GET")
-				httpError(w, "method_not_allowed", 405)
+				shared.HTTPError(w, "method_not_allowed", 405)
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -78,16 +80,16 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 		case "/v1/notifications/summary":
 			if r.Method != http.MethodGet {
 				w.Header().Set("Allow", "GET")
-				httpError(w, "method_not_allowed", 405)
+				shared.HTTPError(w, "method_not_allowed", 405)
 				return
 			}
 			query := r.URL.Query()
-			limit := defaultNoticeLimit
+			limit := shared.DefaultNoticeLimit
 			if v := query.Get("limit"); v != "" {
 				var err error
 				limit, err = strconv.Atoi(v)
-				if err != nil || limit < 1 || limit > maxNoticeLimit {
-					httpError(w, "invalid_limit", 400)
+				if err != nil || limit < 1 || limit > shared.MaxNoticeLimit {
+					shared.HTTPError(w, "invalid_limit", 400)
 					return
 				}
 			}
@@ -96,39 +98,39 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 				var err error
 				after, err = strconv.ParseInt(v, 10, 64)
 				if err != nil || after < 0 {
-					httpError(w, "invalid_cursor", 400)
+					shared.HTTPError(w, "invalid_cursor", 400)
 					return
 				}
 			}
 			tx, err := db.BeginTx(r.Context(), nil)
 			if err != nil {
-				httpError(w, "storage_error", 500)
+				shared.HTTPError(w, "storage_error", 500)
 				return
 			}
 			defer tx.Rollback()
 			u, err := authenticate(tx, token)
 			if err != nil || u.project == 0 {
 				w.Header().Set("WWW-Authenticate", "Bearer")
-				httpError(w, "unauthorized", 401)
+				shared.HTTPError(w, "unauthorized", 401)
 				return
 			}
 			summary, err := notificationSummary(tx, u, after, limit, query.Get("pending"))
 			if err == problem("invalid_cursor") {
-				httpError(w, "invalid_cursor", 400)
+				shared.HTTPError(w, "invalid_cursor", 400)
 				return
 			}
 			if err != nil {
-				httpError(w, "storage_error", 500)
+				shared.HTTPError(w, "storage_error", 500)
 				return
 			}
 			var mode string
 			if err = tx.QueryRow("SELECT notification_mode FROM credentials WHERE id=?", u.id).Scan(&mode); err != nil {
-				httpError(w, "storage_error", 500)
+				shared.HTTPError(w, "storage_error", 500)
 				return
 			}
 			if r.Header.Get("X-Stellaweft-Client") == "codex-hook" {
 				if _, err = tx.Exec("UPDATE credentials SET last_hook_check=? WHERE id=?", time.Now().UTC().Format(time.RFC3339), u.id); err != nil || tx.Commit() != nil {
-					httpError(w, "storage_error", 500)
+					shared.HTTPError(w, "storage_error", 500)
 					return
 				}
 			}
@@ -141,10 +143,10 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 			json.NewEncoder(w).Encode(summary)
 		case "/mcp":
 			var isAdmin, isOwner bool
-			if !validBindingToken(token) || db.QueryRow(`SELECT c.project IS NULL,coalesce(p.owner,0) FROM credentials c
- LEFT JOIN projects p ON p.id=c.project WHERE c.digest=? AND c.revoked=0`, digest(token)).Scan(&isAdmin, &isOwner) != nil {
+			if !shared.ValidBindingToken(token) || db.QueryRow(`SELECT c.project IS NULL,coalesce(p.owner,0) FROM credentials c
+ LEFT JOIN projects p ON p.id=c.project WHERE c.digest=? AND c.revoked=0`, shared.Digest(token)).Scan(&isAdmin, &isOwner) != nil {
 				w.Header().Set("WWW-Authenticate", "Bearer")
-				httpError(w, "unauthorized", 401)
+				shared.HTTPError(w, "unauthorized", 401)
 				return
 			}
 			switch {
@@ -161,12 +163,12 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 				if activate {
 					w.Header().Set("Allow", "POST")
 				}
-				httpError(w, "method_not_allowed", 405)
+				shared.HTTPError(w, "method_not_allowed", 405)
 				return
 			}
 			device := strings.HasPrefix(r.URL.Path, "/v1/devices/")
 			if len(r.Header.Values("Authorization")) > 0 && (activate || token == "") {
-				httpError(w, "unauthorized", 401)
+				shared.HTTPError(w, "unauthorized", 401)
 				return
 			}
 			a := map[string]string{}
@@ -175,26 +177,26 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 			if activate {
 				tokenDigest = decodeActivation(dec, device, a)
 				if tokenDigest == nil || r.URL.RawQuery != "" {
-					httpError(w, "invalid_request", 400)
+					shared.HTTPError(w, "invalid_request", 400)
 					return
 				}
 			} else if dec.Decode(&a) != nil || dec.Decode(new(any)) != io.EOF {
-				httpError(w, "invalid_request", 400)
+				shared.HTTPError(w, "invalid_request", 400)
 				return
 			}
 			tx, e := db.BeginTx(r.Context(), nil)
 			if e != nil {
-				httpError(w, "storage_error", 500)
+				shared.HTTPError(w, "storage_error", 500)
 				return
 			}
 			defer tx.Rollback()
 			out, e := redeem(tx, device, a, token, tokenDigest)
 			if e != nil {
-				httpError(w, message(e), 400)
+				shared.HTTPError(w, message(e), 400)
 				return
 			}
 			if tx.Commit() != nil {
-				httpError(w, "storage_error", 500)
+				shared.HTTPError(w, "storage_error", 500)
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -352,14 +354,14 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 				out["server_url"] = publicURL
 			}
 			if name == "create_invite" {
-				out["invite_message"] = inviteMessage(publicURL, str(out, "inviter"), str(out, "invite_code"), out["expires_unix"].(int64), str(a, "lang"))
+				out["invite_message"] = inviteMessage(publicURL, shared.Str(out, "inviter"), shared.Str(out, "invite_code"), out["expires_unix"].(int64), shared.Str(a, "lang"))
 			}
 			if !admin && name != "set_notification_mode" && name != "set_space_notification_filters" {
-				sid := number(a, "space_id")
+				sid := shared.Number(a, "space_id")
 				if name == "create_space" {
 					sid = out["space_id"].(int64)
 				}
-				if err = attachUpdates(tx, u, sid, str(a, "scope") == "private", name, a["include_all_unread"] == true, out); err != nil {
+				if err = attachUpdates(tx, u, sid, shared.Str(a, "scope") == "private", name, a["include_all_unread"] == true, out); err != nil {
 					return toolError("storage_error")
 				}
 			}
@@ -404,5 +406,5 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 }
 
 func toolError(code string) (*mcp.CallToolResult, any, error) {
-	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: code}}}, errorInfo(code), nil
+	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: code}}}, shared.ErrorInfo(code), nil
 }

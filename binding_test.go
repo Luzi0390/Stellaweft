@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"stellaweft/internal/shared"
 )
 
 func runBinding(t *testing.T, input string, args ...string) error {
@@ -42,7 +44,7 @@ func TestBindingRecovery(t *testing.T) {
 		backend.ServeHTTP(w, r)
 	}))
 	defer srv.Close()
-	code := str(f.ok(f.owner, "create_device_code", data{}), "device_code")
+	code := shared.Str(f.ok(f.owner, "create_device_code", data{}), "device_code")
 	if err := runBinding(t, code, "--url", srv.URL, "--device-code"); err == nil || strings.Contains(err.Error(), code) {
 		t.Fatal("unexpected interrupted activation result")
 	}
@@ -73,7 +75,7 @@ func TestBindingRecovery(t *testing.T) {
 		t.Fatal("stale binding not confirmed")
 	}
 	// Simulate interruption after the final token write but before configuration.
-	if err = writeNew(".stellaweft/owner.token", p.Token+"\n"); err != nil {
+	if err = shared.WriteNew(".stellaweft/owner.token", p.Token+"\n"); err != nil {
 		t.Fatal(err)
 	}
 	if err = bindProject(append(resume, "--confirm-stale")); err != nil {
@@ -91,8 +93,8 @@ func TestBindingRecovery(t *testing.T) {
 func TestBindingPreflight(t *testing.T) {
 	f := setup(t)
 	t.Chdir(t.TempDir())
-	code := str(f.ok(f.owner, "create_device_code", data{}), "device_code")
-	if err := writeNew(".stellaweft", "existing"); err != nil {
+	code := shared.Str(f.ok(f.owner, "create_device_code", data{}), "device_code")
+	if err := shared.WriteNew(".stellaweft", "existing"); err != nil {
 		t.Fatal(err)
 	}
 	if err := runBinding(t, code, "--url", f.url, "--device-code"); err == nil {
@@ -128,7 +130,7 @@ func TestBindInvite(t *testing.T) {
 		t.Fatal(err)
 	}
 	info := f.ok(token, "get_workspace_info", data{"space_id": sid})
-	if str(info, "role") != "guest" || str(info, "project_name") != "Beta" || !joinedSpaceIDs(info)[sid] {
+	if shared.Str(info, "role") != "guest" || shared.Str(info, "project_name") != "Beta" || !joinedSpaceIDs(info)[sid] {
 		t.Fatal("unexpected guest identity")
 	}
 	if err := runBinding(t, invite, args...); err == nil {
@@ -142,7 +144,7 @@ func TestBindingCancel(t *testing.T) {
 	for _, mode := range cases {
 		t.Run(mode, func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			if err := localDir(".stellaweft"); err != nil {
+			if err := shared.LocalDir(".stellaweft"); err != nil {
 				t.Fatal(err)
 			}
 			token := f.second(f.owner)
@@ -153,7 +155,7 @@ func TestBindingCancel(t *testing.T) {
 				srv.Close()
 			}
 			if mode == "revoked" {
-				if _, err := f.db.Exec("UPDATE credentials SET revoked=1 WHERE digest=?", digest(token)); err != nil {
+				if _, err := f.db.Exec("UPDATE credentials SET revoked=1 WHERE digest=?", shared.Digest(token)); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -162,12 +164,12 @@ func TestBindingCancel(t *testing.T) {
 				t.Fatal(err)
 			}
 			if mode == "unknown-files" {
-				if err := writeNew(pendingDir+"/unknown", "preserve"); err != nil {
+				if err := shared.WriteNew(pendingDir+"/unknown", "preserve"); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if mode == "bound" {
-				if err := writeNew(".stellaweft/config.yaml", "existing"); err != nil {
+				if err := shared.WriteNew(".stellaweft/config.yaml", "existing"); err != nil {
 					t.Fatal(err)
 				}
 				if err := bindProject([]string{"--resume", "--url", origin}); err == nil {
@@ -232,7 +234,7 @@ func TestGuestVerificationInterrupted(t *testing.T) {
 		t.Fatal("lost or replayed Guest activation")
 	}
 	info := f.ok(token, "get_workspace_info", data{})
-	if str(info, "role") != "guest" || !joinedSpaceIDs(info)[sid] {
+	if shared.Str(info, "role") != "guest" || !joinedSpaceIDs(info)[sid] {
 		t.Fatal("wrong restored Guest project")
 	}
 }
@@ -242,10 +244,10 @@ func TestDoctorBindingStates(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); w.WriteHeader(401) }))
 	defer srv.Close()
 	t.Chdir(t.TempDir())
-	if err := localDir(".stellaweft"); err != nil {
+	if err := shared.LocalDir(".stellaweft"); err != nil {
 		t.Fatal(err)
 	}
-	p := pendingBinding{Format: "stellaweft-binding-v1", Method: "device", Origin: srv.URL, Created: time.Now().UTC().Add(-26 * time.Hour), Token: secret("sw")}
+	p := pendingBinding{Format: "stellaweft-binding-v1", Method: "device", Origin: srv.URL, Created: time.Now().UTC().Add(-26 * time.Hour), Token: shared.Secret("sw")}
 	check := func(want string) {
 		t.Helper()
 		var out bytes.Buffer
@@ -255,7 +257,7 @@ func TestDoctorBindingStates(t *testing.T) {
 		}
 	}
 	check("binding_missing")
-	if err := writeNew(".stellaweft/owner.token", p.Token+"\n"); err != nil {
+	if err := shared.WriteNew(".stellaweft/owner.token", p.Token+"\n"); err != nil {
 		t.Fatal(err)
 	}
 	check("binding_incomplete")
@@ -264,14 +266,14 @@ func TestDoctorBindingStates(t *testing.T) {
 	}
 	check("binding_pending")
 	check("--confirm-stale")
-	if err := writeNew(".stellaweft/config.yaml", "role: owner\nserver_url: "+srv.URL+"\n"); err != nil {
+	if err := shared.WriteNew(".stellaweft/config.yaml", "role: owner\nserver_url: "+srv.URL+"\n"); err != nil {
 		t.Fatal(err)
 	}
 	check("binding_pending")
 	if _, _, _, err := projectBinding(".stellaweft"); err == nil {
 		t.Fatal("exposed a pending credential")
 	}
-	if err := writeNew(".stellaweft/guest.token", secret("sw")); err != nil {
+	if err := shared.WriteNew(".stellaweft/guest.token", shared.Secret("sw")); err != nil {
 		t.Fatal(err)
 	}
 	check("binding_conflict")
@@ -298,7 +300,7 @@ func TestBindingLegacyOptIn(t *testing.T) {
 				backend.ServeHTTP(w, r)
 			}))
 			defer srv.Close()
-			code := str(f.ok(f.owner, "create_device_code", data{}), "device_code")
+			code := shared.Str(f.ok(f.owner, "create_device_code", data{}), "device_code")
 			args := []string{"--url", srv.URL, "--device-code"}
 			if status != 200 {
 				if err := runBinding(t, code, args...); err == nil || posts.Load() != 0 {

@@ -5,6 +5,8 @@ package main
 import (
 	"database/sql"
 	"strings"
+
+	"stellaweft/internal/shared"
 )
 
 func serverInfo() data {
@@ -150,7 +152,7 @@ func setSpaceFilters(tx *sql.Tx, u identity, preferences []any) (data, error) {
 	seen := make(map[int64]bool, len(preferences))
 	for _, item := range preferences {
 		pref := item.(data)
-		sid, filter := number(pref, "space_id"), str(pref, "filter")
+		sid, filter := shared.Number(pref, "space_id"), shared.Str(pref, "filter")
 		if seen[sid] {
 			return nil, problem("invalid_request")
 		}
@@ -187,9 +189,9 @@ func setSpaceFilters(tx *sql.Tx, u identity, preferences []any) (data, error) {
 }
 
 func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, error) {
-	sid := number(a, "space_id")
+	sid := shared.Number(a, "space_id")
 	for _, v := range a {
-		if s, ok := v.(string); ok && sensitive.MatchString(s) {
+		if s, ok := v.(string); ok && shared.Sensitive.MatchString(s) {
 			return nil, problem("sensitive_content")
 		}
 	}
@@ -215,7 +217,7 @@ func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, e
 		if !admin {
 			return nil, problem("forbidden")
 		}
-		pid, err := createProject(tx, str(a, "name"), true)
+		pid, err := createProject(tx, shared.Str(a, "name"), true)
 		if err != nil {
 			return nil, err
 		}
@@ -227,7 +229,7 @@ func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, e
 		if !admin {
 			return nil, problem("forbidden")
 		}
-		return out, change(tx, "UPDATE credentials SET revoked=1 WHERE id=? AND project IS NOT NULL AND revoked=0", number(a, "credential_id"))
+		return out, change(tx, "UPDATE credentials SET revoked=1 WHERE id=? AND project IS NOT NULL AND revoked=0", shared.Number(a, "credential_id"))
 	case "create_device_code":
 		if admin {
 			return nil, problem("forbidden")
@@ -237,7 +239,7 @@ func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, e
 		if !manage {
 			return nil, problem("forbidden")
 		}
-		pid := number(a, "project_id")
+		pid := shared.Number(a, "project_id")
 		if admin {
 			if tx.QueryRow("SELECT id FROM projects WHERE id=? AND owner=1", pid).Scan(&pid) != nil {
 				return nil, problem("owner_project_required")
@@ -248,10 +250,10 @@ func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, e
 			}
 			pid = u.project
 		}
-		id, err := newSpace(tx, pid, str(a, "name"), str(a, "description"), str(a, "nickname"), false)
+		id, err := newSpace(tx, pid, shared.Str(a, "name"), shared.Str(a, "description"), shared.Str(a, "nickname"), false)
 		return data{"space_id": id}, err
 	}
-	private := str(a, "scope") == "private"
+	private := shared.Str(a, "scope") == "private"
 	if private == (sid != 0) {
 		return nil, problem("scope_required")
 	}
@@ -275,7 +277,7 @@ func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, e
 			return nil, err
 		}
 	}
-	topic := number(a, "topic_id")
+	topic := shared.Number(a, "topic_id")
 	switch name {
 	case "create_invite":
 		if !manage || private {
@@ -283,7 +285,7 @@ func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, e
 		}
 		if admin {
 			nick = "服务管理员"
-			if str(a, "lang") == "en" {
+			if shared.Str(a, "lang") == "en" {
 				nick = "Server administrator"
 			}
 		}
@@ -300,7 +302,7 @@ func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, e
 			if !manage {
 				return nil, problem("forbidden")
 			}
-			nick = str(a, "nickname")
+			nick = shared.Str(a, "nickname")
 		}
 		var pid int64
 		err := tx.QueryRow("UPDATE members SET active=0 WHERE space=? AND nickname_key=? AND active=1 RETURNING project", sid, strings.ToLower(nick)).Scan(&pid)
@@ -316,18 +318,18 @@ func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, e
 		if !manage {
 			return nil, problem("forbidden")
 		}
-		if a["name"] != nil && !validName(str(a, "name")) {
+		if a["name"] != nil && !shared.ValidName(shared.Str(a, "name")) {
 			return nil, problem("invalid_name")
 		}
 		return out, change(tx, "UPDATE topics SET name=coalesce(?,name),archived=coalesce(?,archived) WHERE space=? AND id=?", a["name"], a["archive"], sid, topic)
 	case "create_topic":
-		if !validName(str(a, "name")) {
+		if !shared.ValidName(shared.Str(a, "name")) {
 			return nil, problem("invalid_name")
 		}
-		err := tx.QueryRow("INSERT INTO topics(space,name) VALUES(?,?) RETURNING id", sid, strings.TrimSpace(str(a, "name"))).Scan(&topic)
+		err := tx.QueryRow("INSERT INTO topics(space,name) VALUES(?,?) RETURNING id", sid, strings.TrimSpace(shared.Str(a, "name"))).Scan(&topic)
 		return data{"topic_id": topic}, err
 	case "get_updates", "ack_updates":
-		return updates(tx, u.id, sid, number(a, "position"), pageSize)
+		return updates(tx, u.id, sid, shared.Number(a, "position"), pageSize)
 	case "get_research_context":
 		return researchContext(tx, sid, topic)
 	case "search", "list_topics", "read":

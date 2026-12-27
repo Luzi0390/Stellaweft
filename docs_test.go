@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"stellaweft/internal/shared"
 )
 
 func docText(t *testing.T, file string) string {
@@ -144,14 +146,14 @@ func TestDocumentationConfig(t *testing.T) {
 			if err := yaml.Unmarshal([]byte(blocks[1][1]), &cfg); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := parseOrigin(cfg["server_url"]); err != nil {
+			if _, err := shared.ParseOrigin(cfg["server_url"]); err != nil {
 				t.Error(err)
 			}
 			cooldown, err := time.ParseDuration(cfg["notification_failure_cooldown"])
 			if len(cfg) != 6 || cfg["role"] != "guest" || cfg["notification_enabled"] != "true" ||
-				cfg["notification_limit"] != strconv.Itoa(defaultNoticeLimit) ||
-				cfg["notification_failure_threshold"] != strconv.Itoa(defaultFailureThreshold) ||
-				err != nil || cooldown != defaultFailureCooldown {
+				cfg["notification_limit"] != strconv.Itoa(shared.DefaultNoticeLimit) ||
+				cfg["notification_failure_threshold"] != strconv.Itoa(shared.DefaultFailureThreshold) ||
+				err != nil || cooldown != shared.DefaultFailureCooldown {
 				t.Error("project example does not match guest notification defaults")
 			}
 		})
@@ -161,7 +163,7 @@ func TestDocumentationConfig(t *testing.T) {
 func TestDocumentationErrors(t *testing.T) {
 	row := regexp.MustCompile("^\\| `([a-z_]+)` \\| `([a-z_]+)` \\|")
 	for _, file := range []string{"docs/errors.md", "docs/errors.en.md"} {
-		missing := maps.Clone(suggestions)
+		missing := maps.Clone(shared.Suggestions)
 		retry := ""
 		for line := range strings.SplitSeq(docText(t, file), "\n") {
 			if strings.HasPrefix(line, "## ") {
@@ -170,7 +172,7 @@ func TestDocumentationErrors(t *testing.T) {
 			}
 			if m := row.FindStringSubmatch(line); m != nil {
 				code := m[1]
-				if missing[code] != m[2] || retry != strconv.FormatBool(retryable(code)) {
+				if missing[code] != m[2] || retry != strconv.FormatBool(shared.Retryable(code)) {
 					t.Errorf("%s: unexpected, duplicate or inconsistent entry %s", file, code)
 				}
 				delete(missing, code)
