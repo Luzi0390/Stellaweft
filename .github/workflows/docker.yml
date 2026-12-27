@@ -247,6 +247,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "$TAG" --dir dist
       - run: bash scripts/check-assets.sh "$TAG"
+      - name: Exercise the offline deployment before uploading assets
+        run: |
+          set -euo pipefail
+          export STELLAWEFT_PORT=48193 COMPOSE_PROJECT_NAME=stellaweft-smoke
+          for arch in arm64 amd64; do
+            unzip -q "dist/stellaweft-offline-linux-$arch.zip" -d "$RUNNER_TEMP"
+          done
+          cd "$RUNNER_TEMP/stellaweft-offline-linux-arm64-$TAG"
+          if sh deploy.sh --runtime docker --check; then exit 1; fi
+          cd "$RUNNER_TEMP/stellaweft-offline-linux-amd64-$TAG"
+          cp SHA256SUMS original
+          sed -i '/stellaweft.tar/d' SHA256SUMS
+          if sh deploy.sh --runtime docker --check; then exit 1; fi
+          mv original SHA256SUMS
+          sh deploy.sh --runtime docker --check --json | jq -e '.status == "ready"'
+          test ! -e .env
+          test ! -e credentials
+          test ! -e data
+          trap 'docker compose down --timeout 5' EXIT
+          sh deploy.sh --runtime docker
+          sh deploy.sh --status --json | jq -e --arg v "${TAG#v}" '.version == $v and .health == "healthy"'
+          cid=$(docker compose ps -q stellaweft)
+          test -n "$cid"
+          owner=$(sha256sum credentials/owner.token)
+          sh deploy.sh
+          test "$cid" = "$(docker compose ps -q stellaweft)"
+          docker compose stop stellaweft
+          sh deploy.sh
+          test "$cid" = "$(docker compose ps -q stellaweft)"
+          test "$owner" = "$(sha256sum credentials/owner.token)"
+          curl --fail --silent --show-error "http://127.0.0.1:$STELLAWEFT_PORT/v1/health"
       - id: bundle
         run: echo "name=release-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
