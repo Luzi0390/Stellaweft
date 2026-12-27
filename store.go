@@ -1,11 +1,10 @@
+//go:build !client
+
 package main
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	_ "embed"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,7 +16,6 @@ import (
 //go:embed schema.sql
 var schema string
 
-type data = map[string]any
 type problem string
 
 func (p problem) Error() string { return string(p) }
@@ -158,25 +156,6 @@ func change(tx *sql.Tx, q string, args ...any) error {
 	return err
 }
 
-func secret(prefix string) string {
-	b := make([]byte, 32)
-	rand.Read(b)
-	return prefix + "_" + base64.RawURLEncoding.EncodeToString(b)
-}
-
-func validBindingToken(s string) bool {
-	if len(s) != 46 || !strings.HasPrefix(s, "sw_") {
-		return false
-	}
-	b, err := base64.RawURLEncoding.Strict().DecodeString(s[3:])
-	return err == nil && len(b) == 32
-}
-
-func digest(value string) []byte {
-	sum := sha256.Sum256([]byte(value))
-	return sum[:]
-}
-
 type identity struct {
 	id, project int64
 	owner       bool
@@ -243,10 +222,6 @@ func newSpace(tx *sql.Tx, project int64, name, desc, nick string, private bool) 
 		return 0, err
 	}
 	return sid, join(tx, sid, project, nick)
-}
-
-func validName(s string) bool {
-	return strings.TrimSpace(s) != "" && len(s) <= 128 && !sensitive.MatchString(s) && !strings.ContainsAny(s, "\x00\r\n")
 }
 
 func join(tx *sql.Tx, sid, pid int64, nick string) error {

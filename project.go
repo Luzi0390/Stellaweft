@@ -218,15 +218,18 @@ func checkBindingDir() error {
 	if err != nil {
 		return err
 	}
-	client := "stellaweft"
+	client := "stellaweft-client"
+	legacy := "stellaweft"
 	if runtime.GOOS == "windows" {
 		client += ".exe"
+		legacy += ".exe"
 	}
 	for _, file := range files {
 		if file.Name() == "pending" {
 			return errors.New("pending binding; use bind --resume --url ORIGIN")
 		}
-		if file.Name() != client || !file.Type().IsRegular() {
+		name := file.Name()
+		if !file.Type().IsRegular() || (name != client && name != legacy && name != client+".previous" && name != client+".previous.sha256") {
 			return errors.New("existing .stellaweft files; refusing to overwrite project binding")
 		}
 	}
@@ -289,7 +292,7 @@ func ignoreLocal(rule string) error {
 		if path == ".stellaweft/" {
 			files = []string{
 				path + "pending/binding.json", path + "config.yaml", path + "owner.token", path + "guest.token",
-				path + "stellaweft", path + "stellaweft.exe",
+				path + "stellaweft", path + "stellaweft.exe", path + "stellaweft-client", path + "stellaweft-client.exe",
 				path + "stellaweft-headers", path + "stellaweft-headers.exe",
 				path + "stellaweft-notify", path + "stellaweft-notify.exe",
 			}

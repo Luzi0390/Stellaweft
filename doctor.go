@@ -44,7 +44,7 @@ func inspectBinding() (string, string) {
 			case "guest.token":
 				guest = true
 			}
-		case "stellaweft", "stellaweft.exe":
+		case "stellaweft", "stellaweft.exe", "stellaweft-client", "stellaweft-client.exe", "stellaweft-client.previous", "stellaweft-client.previous.sha256", "stellaweft-client.exe.previous", "stellaweft-client.exe.previous.sha256":
 			if !entry.Type().IsRegular() {
 				return "binding_conflict", "conflict"
 			}

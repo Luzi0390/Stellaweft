@@ -1,3 +1,5 @@
+//go:build !client
+
 package main
 
 import (
@@ -399,4 +401,8 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 	add("get_updates", "Fetch the next unread page without marking it read. For an inbox review, read and summarize the entire page, then call ack_updates with its position before continuing. Never acknowledge on failure, a preview, a count or a single-record lookup. Flag obsolete conclusions and follow superseded_by.", scope)
 	add("ack_updates", "Confirm only the position of a fully processed page offered to this credential in this space. Does not resolve questions.", scope+"position")
 	return srv
+}
+
+func toolError(code string) (*mcp.CallToolResult, any, error) {
+	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: code}}}, errorInfo(code), nil
 }

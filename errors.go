@@ -11,8 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // Only local identifiers may guide recovery. Never surface proxy bodies as advice.
@@ -44,10 +42,6 @@ func retryable(code string) bool {
 
 func errorInfo(code string) data {
 	return data{"code": code, "retryable": retryable(code), "suggestion": suggestions[code]}
-}
-
-func toolError(code string) (*mcp.CallToolResult, any, error) {
-	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: code}}}, errorInfo(code), nil
 }
 
 func httpError(w http.ResponseWriter, code string, status int) {

@@ -1,17 +1,16 @@
+//go:build !client
+
 package main
 
 import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 )
-
-var sensitive = regexp.MustCompile(`(?i)\b(sw_|inv_|dev_)[a-z0-9_-]{40,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(bearer\s+|sk-)[a-z0-9._-]{12,}|(password|api[_-]?key|secret|token)\s*["']?\s*[:=]\s*["']?[^\s]{4,}`)
 
 func recordNo(s string) int64 {
 	n, _ := strconv.ParseInt(strings.TrimPrefix(s, "R"), 10, 64)

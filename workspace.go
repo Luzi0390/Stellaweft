@@ -1,12 +1,11 @@
+//go:build !client
+
 package main
 
 import (
 	"database/sql"
 	"strings"
 )
-
-func str(a data, k string) string   { v, _ := a[k].(string); return v }
-func number(a data, k string) int64 { v, _ := a[k].(float64); return int64(v) }
 
 func serverInfo() data {
 	return data{"version": version, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details", "health", "research_importance", "space_notification_filters"}}
