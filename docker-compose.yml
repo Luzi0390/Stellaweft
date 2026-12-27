@@ -1,6 +1,7 @@
 services:
   stellaweft:
-    image: docker.io/luzi0390/stellaweft:${STELLAWEFT_TAG:-latest}
+    image: ${STELLAWEFT_REPOSITORY:-docker.io/luzi0390/stellaweft}:${STELLAWEFT_TAG:-latest}
+    pull_policy: ${STELLAWEFT_PULL_POLICY:-missing}
     user: "${STELLAWEFT_UID:-1000}:${STELLAWEFT_GID:-1000}"
     ports:
       - "${STELLAWEFT_BIND:-127.0.0.1}:${STELLAWEFT_PORT:-38193}:38193"

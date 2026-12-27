@@ -8,29 +8,50 @@ export MSYS_NO_PATHCONV=1
 fail() { echo "$*" >&2; exit 1; }
 
 runtime=
-take_runtime=false
+version=
+image=
+public=
+option=
 for arg in "$@"; do
     shift
-    if [ "$take_runtime" = true ]; then
-        case "$arg" in
-            docker|podman) runtime=$arg ;;
-            *) echo "Expected --runtime docker|podman" >&2; exit 1 ;;
-        esac
-        take_runtime=false
-    elif [ "$arg" = --runtime ]; then
-        take_runtime=true
-    else
-        set -- "$@" "$arg"
-    fi
+    case "$option" in
+        --runtime) runtime=$arg ;;
+        --version) version=$arg ;;
+        --image) image=$arg ;;
+        --project|--public-url)
+            if [ "$option" = --public-url ]; then public=$arg; fi
+            set -- "$@" "$option" "$arg" ;;
+        '')
+            case "$arg" in
+                --runtime|--version|--image|--project|--public-url) option=$arg; continue ;;
+                --allow-http) set -- "$@" "$arg" ;;
+                --project=*|--public-url=*)
+                    if [ "${arg%%=*}" = --public-url ]; then public=${arg#*=}; fi
+                    set -- "$@" "$arg" ;;
+                *) fail "Unknown deployment option. See docs/deployment.md" ;;
+            esac ;;
+    esac
+    [ -n "$arg" ] || fail "Empty argument for $option"
+    option=
 done
-if [ "$take_runtime" = true ]; then echo "Expected --runtime docker|podman" >&2; exit 1; fi
+[ -z "$option" ] || fail "Missing value for $option"
+case "$runtime" in ''|docker|podman) ;; *) fail "Expected --runtime docker|podman" ;; esac
+[ -z "$image" ] || [ -z "$version" ] || fail "Choose --version or --image"
 
+valid_version() {
+    case "$1" in *[!0-9.]*) return 1 ;; esac
+    printf '%s\n' "$1" | grep -Eq '^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$'
+}
+[ -z "$version" ] || valid_version "$version" || fail "Expected --version X.Y.Z"
+setting() {
+    if [ -f .env ]; then sed -n "s/^STELLAWEFT_$1=//p" .env | tr -d '\r'; fi
+}
 example=stellaweft.docker.example.yaml
 if [ -f "deploy/$example" ]; then example="deploy/$example"; fi
 existing=false
 if [ -f stellaweft.docker.yaml ] && [ -f data/stellaweft.db ]; then
-    if [ "$#" -ne 0 ]; then
-        echo "Existing instance. Run sh deploy.sh without setup flags or edit stellaweft.docker.yaml and .env." >&2
+    if [ "$#" -ne 0 ] || [ -n "$image$version" ]; then
+        echo "Existing instance. Run without setup or image flags." >&2
         exit 1
     fi
     existing=true
@@ -43,7 +64,7 @@ elif [ -e stellaweft.yaml ] || [ -e data/stellaweft.db ] || [ -e .env ]; then
 fi
 
 if [ "$existing" = true ] && [ -f .env ]; then
-    saved=$(sed -n 's/^STELLAWEFT_RUNTIME=//p' .env | tr -d '\r')
+    saved=$(setting RUNTIME)
     if [ -n "$saved" ]; then
         case "$saved" in docker|podman) ;; *) echo "Invalid STELLAWEFT_RUNTIME in .env" >&2; exit 1 ;; esac
         if [ -n "$runtime" ] && [ "$runtime" != "$saved" ]; then
@@ -95,18 +116,15 @@ else echo "No working ${runtime:-Docker or Podman} Compose runtime." >&2; exit 1
 fi
 echo "Using $runtime Compose"
 
-# Do not let Compose resolve a mutable tag or recreate a stopped service.
-if [ "$existing" = true ]; then
-    cid=$(container_id) || fail "Cannot identify a single Stellaweft container"
-    [ -n "$cid" ] || fail "Container missing. Verify the original image before recreating."
-    state=$("$runtime" inspect --format '{{.State.Status}}' "$cid")
-    case "$state" in
-        running) echo "Already running" ;;
-        exited|stopped|created|configured) compose start stellaweft ;;
-        *) fail "Cannot start container in state $state" ;;
-    esac
-    exit
-fi
+case "$runtime" in
+    docker) platform=$("$runtime" info --format '{{.OSType}}/{{.Architecture}}') ;;
+    podman) platform=$("$runtime" info --format '{{.Host.OS}}/{{.Host.Arch}}') ;;
+esac
+case "$platform" in
+    linux/x86_64|linux/amd64) platform=linux/amd64 ;;
+    linux/aarch64|linux/arm64) platform=linux/arm64 ;;
+    *) fail "Expected a Linux amd64 or arm64 container engine" ;;
+esac
 
 uid=1000
 gid=1000
@@ -115,6 +133,89 @@ if [ "$(uname -s)" = Linux ] && [ "$(id -u)" != 0 ]; then
     gid=$(id -g)
     if [ "$runtime" = podman ]; then export PODMAN_USERNS=keep-id; fi
 fi
+
+# Never source a deployment's .env in the host shell.
+hub=docker.io/luzi0390/stellaweft
+repository=${STELLAWEFT_REPOSITORY:-$hub}
+tag=${STELLAWEFT_TAG:-}
+port=${STELLAWEFT_PORT:-38193}
+digest=
+if [ "$existing" = true ]; then
+    repository=$(setting REPOSITORY)
+    repository=${repository:-$hub}
+    tag=$(setting TAG)
+    port=$(setting PORT)
+    port=${port:-38193}
+elif [ -n "$image" ]; then
+    case "$image" in
+        *@sha256:*) repository=${image%@*}; digest=${image##*:}; [ -n "$digest" ] || fail "Missing image digest"; tag=sha256-$digest ;;
+        *:*) repository=${image%:*}; tag=${image##*:} ;;
+        *) fail "Specify --image with an explicit tag or SHA256 digest" ;;
+    esac
+elif [ -n "$version" ]; then
+    tag=$version
+fi
+if [ -z "$tag" ]; then
+    tag=$(sed -n 's/.*${STELLAWEFT_TAG:-\([^}]*\)}.*/\1/p' docker-compose.yml)
+fi
+case "$repository" in ''|*[!a-z0-9._:/-]*|[!a-z0-9]*) fail "Invalid image repository" ;; esac
+case "$tag" in ''|*[!a-zA-Z0-9_.-]*|[-.]*) fail "Invalid image tag" ;; esac
+case "$port" in ''|0*|*[!0-9]*) fail "Invalid host port" ;; esac
+[ "$port" -le 65535 ] || fail "Invalid host port"
+ref=$repository:$tag
+if [ -n "$digest" ]; then
+    case "$digest" in *[!0-9a-f]*) fail "Invalid SHA256 digest" ;; esac
+    printf '%s\n' "$digest" | grep -Eq '^[0-9a-f]{64}$' || fail "Invalid SHA256 digest"
+    ref=$repository@sha256:$digest
+fi
+
+export STELLAWEFT_PORT="$port" STELLAWEFT_PULL_POLICY=never
+unset STELLAWEFT_CONFIG
+pull_flag=
+if [ "$runtime" = docker ]; then pull_flag=--pull=never; fi
+# Do not let Compose resolve a mutable tag or recreate a stopped service.
+if [ "$existing" = true ]; then
+    cid=$(container_id) || fail "Cannot identify a single Stellaweft container"
+    if [ -n "$cid" ]; then
+        state=$("$runtime" inspect --format '{{.State.Status}}' "$cid")
+        case "$state" in
+            running) echo "Already running" ;;
+            exited|stopped|created|configured) compose start stellaweft ;;
+            *) fail "Cannot start container in state $state" ;;
+        esac
+        exit
+    fi
+fi
+
+if [ "$existing" = true ]; then
+    saved_id=$(setting IMAGE_ID)
+    [ -n "$saved_id" ] || fail "Container missing. Verify the original image before recreating."
+elif ! "$runtime" pull "$ref"; then
+    [ -z "$image" ] && [ "$repository" = "$hub" ] || fail "Cannot pull the selected image"
+    repository=ghcr.io/luzi0390/stellaweft
+    ref=$repository:$tag
+    echo "Trying $ref" >&2
+    "$runtime" pull "$ref"
+fi
+metadata=$("$runtime" image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$ref") || fail "Image unavailable locally"
+[ "${metadata%% *}" = "$platform" ] || fail "Image does not match the container engine"
+image_id=${metadata##* }
+image_id=${image_id#sha256:}
+printf '%s\n' "$image_id" | grep -Eq '^[0-9a-f]{64}$' || fail "Invalid local image ID"
+if [ -n "$digest" ]; then
+    repository=localhost/stellaweft
+    "$runtime" tag "$ref" "$repository:$tag"
+fi
+export STELLAWEFT_REPOSITORY="$repository" STELLAWEFT_TAG="$tag"
+if [ "$existing" = true ]; then
+    [ "$image_id" = "$saved_id" ] || fail "Local image changed. Restore the original image before recreating."
+    compose up -d ${pull_flag:+"$pull_flag"}
+    exit
+fi
+actual=$("$runtime" run --rm --pull=never --network=none "$ref" version)
+valid_version "$actual" || fail "Unexpected program version"
+if valid_version "$tag" && [ "$actual" != "$tag" ]; then fail "Image version mismatch"; fi
+
 for dir in data credentials backups logs; do
     if [ -L "$dir" ]; then echo "Refusing symlink: $dir" >&2; exit 1; fi
     if [ ! -d "$dir" ]; then
@@ -122,15 +223,8 @@ for dir in data credentials backups logs; do
         if [ "$(id -u)" = 0 ]; then chown "$uid:$gid" "$dir"; fi
     fi
 done
-pull_flag=
-if [ "$runtime" = docker ]; then pull_flag=--pull=never; fi
-tag=$(sed -n 's/.*${STELLAWEFT_TAG:-\([^}]*\)}.*/\1/p' docker-compose.yml)
-export STELLAWEFT_TAG="${STELLAWEFT_TAG:-$tag}"
-case "$STELLAWEFT_TAG" in ''|*[!a-zA-Z0-9_.-]*) echo "Invalid image tag" >&2; exit 1 ;; esac
 export STELLAWEFT_UID="$uid" STELLAWEFT_GID="$gid"
-unset STELLAWEFT_CONFIG
-STELLAWEFT_CONFIG="./$example" compose pull stellaweft
-STELLAWEFT_BIND=$(MSYS_NO_PATHCONV=1 STELLAWEFT_CONFIG="./$example" compose run ${pull_flag:+"$pull_flag"} --rm -T --no-deps -v ./credentials:/app/credentials stellaweft setup-compose "$@")
+STELLAWEFT_BIND=$(STELLAWEFT_CONFIG="./$example" compose run ${pull_flag:+"$pull_flag"} --rm -T --no-deps -v ./credentials:/app/credentials stellaweft setup-compose "$@")
 case "$STELLAWEFT_BIND" in
     127.0.0.1) ;;
     0.0.0.0) echo "WARNING: HTTP on all interfaces exposes credentials and content." >&2 ;;
@@ -138,7 +232,8 @@ case "$STELLAWEFT_BIND" in
 esac
 export STELLAWEFT_BIND
 set -C
-printf 'STELLAWEFT_UID=%s\nSTELLAWEFT_GID=%s\nSTELLAWEFT_BIND=%s\nSTELLAWEFT_TAG=%s\nSTELLAWEFT_RUNTIME=%s\n' "$uid" "$gid" "$STELLAWEFT_BIND" "$STELLAWEFT_TAG" "$runtime" > .env
+printf 'STELLAWEFT_UID=%s\nSTELLAWEFT_GID=%s\nSTELLAWEFT_BIND=%s\nSTELLAWEFT_PORT=%s\nSTELLAWEFT_REPOSITORY=%s\nSTELLAWEFT_TAG=%s\nSTELLAWEFT_IMAGE_ID=%s\nSTELLAWEFT_RUNTIME=%s\n' \
+    "$uid" "$gid" "$STELLAWEFT_BIND" "$port" "$repository" "$tag" "$image_id" "$runtime" > .env
 if [ ! -e stellaweft.docker.yaml ]; then
     mv data/stellaweft.docker.yaml stellaweft.docker.yaml
 fi
