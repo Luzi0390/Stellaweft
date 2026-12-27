@@ -5,9 +5,11 @@
 <a id="quickstart"></a>
 ## Docker / Podman Compose setup
 
-Install Docker or Podman with Compose. Extract [stellaweft-deploy.zip](https://github.com/Luzi0390/Stellaweft/releases/latest/download/stellaweft-deploy.zip) and enter the versioned folder. The bundle selects its own Linux amd64 image. Run `sh deploy.sh` or `.\deploy.ps1` in Windows PowerShell. A new installation prefers Docker when both engines are ready. Use `--runtime podman` or `--runtime docker` to select one. The script remembers the choice in `.env`. For Podman use `podman compose` in the examples below. Keep the project directory private.
+These instructions cover the unreleased `0.5.0` source. For published versions use the matching guide and files listed in [Releases](https://github.com/Luzi0390/Stellaweft/releases). Install Docker Compose or Podman with `podman compose` or `podman-compose`. Setup prefers Docker and saves the choice in `.env`. Adapt Docker and Compose commands below to your engine. In Windows PowerShell replace `sh deploy.sh` with `.\deploy.ps1` and use the same flags.
 
-**Choosing a version**　`sh deploy.sh` pulls a published image. Your checkout may be newer. To run the checked-out code, use the [native setup](#native). The `0.2.0` server lacks `/v1/health`, so use its matching Compose file. [Back up](#backup) before upgrading and [check capabilities](usage.en.md#compatibility) when connecting.
+**Online bundle**　Extract [stellaweft-deploy.zip](https://github.com/Luzi0390/Stellaweft/releases/latest/download/stellaweft-deploy.zip) and enter the versioned folder. Bundles pin the release tag. Checkouts default to `latest`. To run checked-out code, use [native setup](#native). Server `0.2.0` lacks `/v1/health` and needs its matching Compose file. [Check capabilities](usage.en.md#compatibility) when connecting.
+
+**Full offline bundle**　Choose `stellaweft-offline-linux-amd64.zip` for `linux/amd64` or `stellaweft-offline-linux-arm64.zip` for `linux/arm64`. Before extracting, use `sha256sum` or PowerShell `Get-FileHash -Algorithm SHA256` to compare the ZIP checksum with its entry in the same release’s `SHA256SUMS`. If it matches, extract the archive, enter the versioned folder and run `sh deploy.sh`. The script verifies and imports `image/stellaweft.tar` automatically. Stop if verification fails.
 
 **Prepare the directory** by entering the folder containing `deploy.sh` in a checkout or downloading just these three files into an empty directory.
 
@@ -18,7 +20,12 @@ for file in deploy.sh docker-compose.yml deploy/stellaweft.docker.example.yaml; 
 done
 ```
 
-**Choose one option for the first run.** Source checkouts default to `latest`. To pin a release, replace `X.Y.Z` with a published numeric tag from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) and run `export STELLAWEFT_TAG=X.Y.Z` before setup. The script saves the tag in the local `.env` file.
+**Choose one option for the first run.** Append flags to the commands below as needed.
+
+- `--runtime docker` or `--runtime podman` selects the engine.
+- `--version X.Y.Z` selects a [published numeric tag](https://hub.docker.com/r/luzi0390/stellaweft/tags). The default pull tries Docker Hub first. On failure it tries only the same tag at `ghcr.io/luzi0390/stellaweft`.
+- `--image registry.example.com:5000/path:tag` or `--image registry.example.com:5000/path@sha256:<digest>` selects a custom image without fallback. Substitute your repository and tag or 64 hexadecimal digest characters. Omit `--version` for custom images.
+- `--offline` uses local images only and never contacts a registry.
 
 ### Local access only
 
@@ -49,14 +56,17 @@ sh deploy.sh --public-url http://192.0.2.10:38193 --allow-http
 
 </details>
 
-Setup flags apply only once. Running the script again pulls updates. Use `docker compose up -d --pull never` to start the local image. Only one instance should use a database. Check the default loopback deployment with these commands.
+**Existing installations**　Rerunning `sh deploy.sh` never pulls or upgrades. It starts the original container only if stopped. After removal, recovery requires a local image matching the ID saved in `.env`. If you cannot verify the match, preserve the deployment and recover the original image or follow [backup and upgrade](#backup). Only one instance should use a database.
+
+`--check` checks prerequisites and `--status` reports instance state. Both are read-only and accept `--json`. Check a default loopback deployment with these commands.
 
 ```sh
-docker compose ps
+sh deploy.sh --check
+sh deploy.sh --status --json
 curl -i http://127.0.0.1:38193/v1/health
 ```
 
-The default database is `./data/stellaweft.db`. Use `credentials/owner.token` for project access. Reserve `credentials/admin.token` for administration. Follow [owner device setup](usage.en.md#owner-device) to connect remotely.
+After the health check passes, follow the prompt to [bind your local agent](usage.en.md#binding) and confirm the `owner` role with `get_workspace_info`. Setup never prints tokens or issues device codes automatically. For a remote agent, request a [device code](usage.en.md#owner-device). The default database is `./data/stellaweft.db`. Use `credentials/owner.token` for project access and reserve `credentials/admin.token` for administration.
 
 <a id="permissions"></a>
 ## Files and permissions
@@ -72,13 +82,14 @@ Quick start keeps runtime files under the deployment directory. Linux credential
 | `./logs/` | `/app/logs/` | `stellaweft.log` |
 | `.env` | — | Compose variables only, no tokens |
 
-**Upgrade and relocation**　Legacy tokens remain under `data/`. They are never moved or reissued automatically. Back up an older Compose installation and run `sh deploy.sh` to prepare bind mounts. To relocate, run `docker compose down` or stop the native process. Copy the entire folder including hidden files and start in the new directory. No system service or automatic boot entry is installed. Docker manages its own images, cache and container logs.
+**Relocation**　Legacy tokens stay under `data/` without automatic relocation or reissue. [Back up](#backup), save the original image and ID, then run `docker compose down` or stop the native process. Copy the entire folder including hidden files. Restore the image and verify its ID before starting on the new host. No system service or automatic boot entry is installed.
 
 For manual setup, copy the [template](../deploy/stellaweft.docker.example.yaml) to `stellaweft.docker.yaml`. On Linux set the IDs in `.env` using `id -u` and `id -g`. When deploying as root with the default container identity, prepare an empty directory with `install -d -o 1000 -g 1000 -m 700 ./data ./logs ./backups`. The container needs read access to the config and write access to the data directory.
 
 ```dotenv
 STELLAWEFT_UID=1000
 STELLAWEFT_GID=1000
+STELLAWEFT_REPOSITORY=docker.io/luzi0390/stellaweft
 STELLAWEFT_TAG=latest
 STELLAWEFT_BIND=127.0.0.1
 STELLAWEFT_PORT=38193
@@ -131,7 +142,7 @@ Expect `401`, `401`, `404` and `403` in that order.
 <a id="backup"></a>
 ## Backup, upgrade and restore
 
-To upgrade a pinned bundle, update the deployment scripts, Compose file and example in the existing folder **after backup**, then change `STELLAWEFT_TAG` in `.env` to the target number. Keep the existing configuration, credentials and data together.
+`--upgrade` is not implemented yet. Before upgrading manually, record the current container’s image ID and keep the original image and a copy of `.env` for rollback.
 
 Use a new filename. Copying just the live database file can miss pending writes.
 
@@ -141,13 +152,17 @@ docker compose exec -T stellaweft stellaweft backup backup-01.db
 
 Check the exit status. Copy the snapshot and local configuration to a separate protected location. Run `PRAGMA integrity_check;` with SQLite on the copied snapshot and expect `ok`. Only then update the source, preserving `.env`, local configuration, `credentials/`, `backups/`, `logs/` and `data/`.
 
-When migrating from a source build, update `deploy.sh`, `docker-compose.yml` and `deploy/stellaweft.docker.example.yaml` first. The deployment archive and the three-file download keep the template beside `deploy.sh`. Keep the existing `.env` and local data. To pin a release instead of following `latest`, replace `X.Y.Z` in `STELLAWEFT_TAG=X.Y.Z` in `.env` with a published numeric tag from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags). An exported shell variable takes precedence.
+Update deployment scripts, Compose and the example configuration for the target version. Merge local changes manually to preserve custom Compose settings. Clear conflicting shell overrides and set `STELLAWEFT_REPOSITORY` and a published `STELLAWEFT_TAG` in `.env`. The example uses Docker Compose. Offline, import the target image first and skip the pull.
 
-Back up and verify the database before upgrading. Startup migrates v1, v2 or v3 databases to v4. To roll back, use the pre-upgrade snapshot with its matching image and configuration. Server upgrades leave project helpers unchanged. Check them with `stellaweft notifications status`.
+Verify the actual image and mounts. Once healthy, record the local image ID from `inspect` below in `.env` as `STELLAWEFT_IMAGE_ID`. Startup migrates v1, v2 or v3 databases to v4. Roll back with the original snapshot, image and configuration together. Server upgrades leave project clients unchanged. Check them with `stellaweft notifications status`.
 
 ```sh
-sh deploy.sh
+docker compose config
+docker compose pull stellaweft
+docker compose up -d --pull never --force-recreate stellaweft
+docker inspect --format '{{.Image}}' "$(docker compose ps -q stellaweft)"
 docker compose ps
+curl -i http://127.0.0.1:38193/v1/health
 ```
 
 ### Restore
@@ -214,7 +229,7 @@ Anonymous `GET /v1/health` returns HTTP 200 and `{"status":"ok"}` when the datab
 | Symptom | Check |
 | --- | --- |
 | Existing or partial installation | Inspect the configuration, database and credentials. Preserve existing state and use a fresh directory or resume the original deployment |
-| Already initialized | Run `docker compose up -d --pull never` and `docker compose exec -T stellaweft stellaweft devices`. Create the project only if missing |
+| Already initialized | Run `sh deploy.sh` and `docker compose exec -T stellaweft stellaweft devices`. Create the project only if missing |
 | Mount or permission error | Check paths, UID/GID and that the config is a regular file |
 | Restart loop | Run `docker compose logs --tail=60 stellaweft` and check `storage.path` |
 | 401 | Verify that the client inherited a valid token |

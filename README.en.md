@@ -32,7 +32,7 @@ You need no server of your own. Verify the inviter and server address, then ask 
 
 **Recommended** · Download [stellaweft-deploy.zip](https://github.com/Luzi0390/Stellaweft/releases/latest/download/stellaweft-deploy.zip), extract it and open the versioned folder. Run `sh deploy.sh` or `.\deploy.ps1` in Windows PowerShell. The bundle pins the release image. Install Docker or Podman with Compose first.
 
-To follow `latest` from a source checkout instead, run
+For a new installation from a checkout, the default image tag is `latest`.
 
 ```sh
 git clone https://github.com/Luzi0390/Stellaweft.git
@@ -40,7 +40,9 @@ cd Stellaweft
 sh deploy.sh
 ```
 
-The script pulls the Linux amd64 image from [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags), creates the owner project and starts the service. By default, only the host can reach `http://127.0.0.1:38193/mcp`. The deployment directory holds the database in `data/` and tokens in `credentials/`.
+The script creates the owner project and starts the service. Only the host can reach `http://127.0.0.1:38193/mcp` by default. Keep `data/` and `credentials/` private.
+
+The unreleased `0.5.0` source adds [image selection and offline installation](docs/deployment.en.md#quickstart) for `linux/amd64` and `linux/arm64`. Its deployment scripts never upgrade an existing instance on rerun.
 
 To run your checked-out code or use a version without release assets, [start from source](docs/deployment.en.md#native) in a separate checkout with Go 1.26+.
 

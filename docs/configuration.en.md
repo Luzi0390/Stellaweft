@@ -48,7 +48,9 @@ Set these in `.env` in the deployment directory. On first use, `sh deploy.sh` cr
 | `STELLAWEFT_UID` | `1000` | Numeric user ID for the container. |
 | `STELLAWEFT_GID` | `1000` | Numeric group ID for the container. |
 | `STELLAWEFT_RUNTIME` | Auto | The deployment script records `docker` or `podman` on setup. |
-| `STELLAWEFT_TAG` | `latest` for source, release number for bundles | Image tag. Pin a published `X.Y.Z` without a leading `v`. |
+| `STELLAWEFT_REPOSITORY` | `docker.io/luzi0390/stellaweft` | Image repository. For custom tags or digests, use `--image` on first install. |
+| `STELLAWEFT_TAG` | `latest` for source, release number for bundles | For a pinned version use a published `X.Y.Z` without `v`. |
+| `STELLAWEFT_IMAGE_ID` | Recorded by the script | Local image ID used to verify recovery after container removal. A registry digest cannot replace this ID. |
 | `STELLAWEFT_BIND` | `127.0.0.1` | Host bind address. `0.0.0.0` exposes all IPv4 interfaces. |
 | `STELLAWEFT_PORT` | `38193` | Available host port, 1–65535. The container continues to listen on `38193`. |
 | `STELLAWEFT_CONFIG` | `./stellaweft.docker.yaml` | Existing regular configuration file mounted read-only. Setup temporarily uses the template. Keep the default path for later scripted deployments. |

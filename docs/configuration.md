@@ -48,7 +48,9 @@ storage:
 | `STELLAWEFT_UID` | `1000` | 运行容器的数值用户 ID。 |
 | `STELLAWEFT_GID` | `1000` | 运行容器的数值组 ID。 |
 | `STELLAWEFT_RUNTIME` | 自动选择 | 部署脚本记录首次使用的 `docker` 或 `podman`。 |
-| `STELLAWEFT_TAG` | 源码 `latest`，部署包为发行版号 | 镜像标签。固定版填写已发布的 `X.Y.Z`，不带 `v`。 |
+| `STELLAWEFT_REPOSITORY` | `docker.io/luzi0390/stellaweft` | 镜像仓库。自定义标签或摘要请在新装时用 `--image` 指定。 |
+| `STELLAWEFT_TAG` | 源码 `latest`，部署包为发行版号 | 固定版本填写已发布的 `X.Y.Z`，不带 `v`。 |
+| `STELLAWEFT_IMAGE_ID` | 脚本记录 | 本地镜像 ID，删除容器后恢复时校验，不能用仓库摘要代替。 |
 | `STELLAWEFT_BIND` | `127.0.0.1` | 宿主机绑定地址。`0.0.0.0` 会向所有 IPv4 网卡开放。 |
 | `STELLAWEFT_PORT` | `38193` | 宿主机空闲端口，1–65535。容器内仍为 `38193`。 |
 | `STELLAWEFT_CONFIG` | `./stellaweft.docker.yaml` | 宿主机上已存在的普通配置文件，挂载为只读。首次初始化脚本临时使用模板，后续部署建议保留默认路径。 |

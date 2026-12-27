@@ -15,7 +15,7 @@
 <a id="compatibility"></a>
 ## 确认版本与可用功能
 
-本页涵盖尚未发布的 `0.4.2` 源码。接入已有服务时优先阅读邀请附带的版本指南。仅通过 MCP 使用时，无需安装 Stellaweft 客户端。
+本页涵盖尚未发布的 `0.5.0` 源码。接入已有服务时优先阅读邀请附带的版本指南。仅通过 MCP 使用时，无需安装 Stellaweft 客户端。
 
 `get_workspace_info` 分别返回服务端程序版本 `server.version` 和独立的客户端版本要求。当前 `server.client.minimum_version` 为 `0.3.0`，`server.client.recommended_version` 为已发布的 `0.4.0`。
 

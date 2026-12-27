@@ -41,6 +41,8 @@ sh scripts/bump-version.sh --check
 
 推送对应 `vX.Y.Z` 标签，或在 `main` 的 **Publish Docker image and releases → Run workflow** 输入 `X.Y.Z`。推送主分支只更新 `latest` 镜像。版本镜像失败时保留草稿，重试失败任务即可。发布后网络故障可重试验证，程序问题发新补丁。
 
+发布 `0.5.0` 时，核对 Docker Hub 和 GHCR 的同名标签均含 `linux/amd64` 和 `linux/arm64`。首次发布需核对 `ghcr.io/luzi0390/stellaweft` 的公开访问设置，确认可匿名拉取。用发行版 `SHA256SUMS` 校验在线部署包和两个离线包。
+
 ## 维护 Wiki
 
 [Wiki 导航](wiki/Home.md)和双语页面以仓库的 `wiki/` 为准。操作步骤和参数写在 `docs/`，Wiki 提供场景示例和入口。新增页面时同步更新两个首页、[共享侧栏](wiki/_Sidebar.md)和 [docs_test.go](tests/documentation/docs_test.go) 中的页面清单。

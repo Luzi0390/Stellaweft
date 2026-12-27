@@ -32,7 +32,7 @@ flowchart LR
 
 **推荐下载 [Compose 部署包](https://github.com/Luzi0390/Stellaweft/releases/latest/download/stellaweft-deploy.zip)**。安装 Docker 或 Podman 及 Compose，解压后进入带版本号的目录，运行 `sh deploy.sh`，Windows PowerShell 使用 `.\deploy.ps1`。发行包默认使用对应版本的镜像。
 
-如需跟随 `latest`，可以从源码仓库启动。
+从源码仓库首次部署时，默认镜像标签为 `latest`。
 
 ```sh
 git clone https://github.com/Luzi0390/Stellaweft.git
@@ -40,7 +40,9 @@ cd Stellaweft
 sh deploy.sh
 ```
 
-脚本从 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 拉取 Linux amd64 镜像，创建 Owner 项目并启动服务。默认仅本机可访问 `http://127.0.0.1:38193/mcp`。数据库和凭证分别保存在部署目录的 `data/` 和 `credentials/`。
+脚本创建 Owner 项目并启动服务。默认仅本机可访问 `http://127.0.0.1:38193/mcp`。请妥善保管部署目录中的数据库 `data/` 和凭证 `credentials/`。
+
+尚未发布的 `0.5.0` 源码支持 `linux/amd64` 和 `linux/arm64` 的[镜像选择与离线安装](docs/deployment.md#quickstart)。重复运行该版本的脚本不会升级已有实例。
 
 要运行当前检出的源码，或找不到匹配的发行包时，可用 Go 1.26+ 在独立的源码目录[原生启动](docs/deployment.md#native)。
 

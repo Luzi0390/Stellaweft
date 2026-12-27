@@ -4,7 +4,7 @@
 
 连接正常时先用 `get_workspace_info` 核对身份和空间。在项目根目录运行 `stellaweft doctor --json` 做只读诊断。
 
-`0.4.2` 源码版的 `compatibility` 对象列出本机版本 `current`、最低版本 `minimum` 和推荐版本 `recommended`。信息不足时 `status` 为 `unknown`。`below_minimum` 表示低于最低版本，请按[具体功能](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#compatibility)核对支持情况。`compatible` 表示已达到最低版本。`upgrade_required` 标记低于最低版本的风险，`upgrade_recommended` 提示是否建议升级。
+`0.5.0` 源码版的 `compatibility` 对象列出本机版本 `current`、最低版本 `minimum` 和推荐版本 `recommended`。信息不足时 `status` 为 `unknown`。`below_minimum` 表示低于最低版本，请按[具体功能](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#compatibility)核对支持情况。`compatible` 表示已达到最低版本。`upgrade_required` 标记低于最低版本的风险，`upgrade_recommended` 提示是否建议升级。
 
 **MCP 返回 401**　核对[项目绑定](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.md#binding)，请 Owner [检查设备是否已撤销](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.md#administration)。不要把令牌发给对方。
 

@@ -15,7 +15,7 @@ If you run the service and want to connect your first remote device, go to [Remo
 <a id="compatibility"></a>
 ## Check versions and available features
 
-This guide covers the unreleased `0.4.2` source. For an existing server, start with the versioned guide in your invitation. MCP-only users can skip installing the Stellaweft client.
+This guide covers the unreleased `0.5.0` source. For an existing server, start with the versioned guide in your invitation. MCP-only users can skip installing the Stellaweft client.
 
 `get_workspace_info` reports the server build in `server.version`. The client policy is independent of that version. Currently `server.client.minimum_version` is `0.3.0` and `server.client.recommended_version` is the published `0.4.0` release.
 

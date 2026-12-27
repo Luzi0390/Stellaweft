@@ -4,7 +4,7 @@
 
 If connected, verify your identity and spaces with `get_workspace_info`. Run `stellaweft doctor --json` in the project root for read-only diagnostics.
 
-In the `0.4.2` source build, `compatibility` lists the `current`, `minimum` and `recommended` client versions. Its `status` is `unknown` without reliable version information. For `below_minimum`, check [individual feature support](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#compatibility). A `compatible` client meets the minimum. `upgrade_required` flags a client below the minimum and `upgrade_recommended` indicates whether an upgrade is advisable.
+In the `0.5.0` source build, `compatibility` lists the `current`, `minimum` and `recommended` client versions. Its `status` is `unknown` without reliable version information. For `below_minimum`, check [individual feature support](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#compatibility). A `compatible` client meets the minimum. `upgrade_required` flags a client below the minimum and `upgrade_recommended` indicates whether an upgrade is advisable.
 
 **MCP returns 401**　Verify the [project binding](https://github.com/Luzi0390/Stellaweft/blob/main/docs/usage.en.md#binding) and ask the owner to [check device revocation](https://github.com/Luzi0390/Stellaweft/blob/main/docs/deployment.en.md#administration). Keep the token private.
 

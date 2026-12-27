@@ -41,6 +41,8 @@ Keep the client minimum and recommendation in [workspace.go](internal/server/wor
 
 Push a matching `vX.Y.Z` tag or choose **Publish Docker image and releases → Run workflow** on `main` and enter `X.Y.Z`. Main pushes update only the `latest` image. If the version image fails, retry failed jobs to finish the draft. After publication retry checks for network errors and ship fixes as a new patch.
 
+For `0.5.0`, verify both `linux/amd64` and `linux/arm64` under the same tag on Docker Hub and GHCR. On first publication, check the visibility of `ghcr.io/luzi0390/stellaweft` and confirm an anonymous pull works. Check the online bundle and both offline ZIPs against the release `SHA256SUMS`.
+
 ## Maintain the Wiki
 
 Keep the [Wiki index](wiki/Home.en.md) and bilingual pages in `wiki/`. Use `docs/` for detailed procedures and parameters. Use the Wiki for examples and navigation. When adding a page, update both home pages, the [shared sidebar](wiki/_Sidebar.md) and the page list in [docs_test.go](tests/documentation/docs_test.go).

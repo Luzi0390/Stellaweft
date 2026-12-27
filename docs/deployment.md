@@ -5,9 +5,11 @@
 <a id="quickstart"></a>
 ## Docker / Podman Compose 首次部署
 
-安装 Docker 或 Podman 及 Compose。解压 [stellaweft-deploy.zip](https://github.com/Luzi0390/Stellaweft/releases/latest/download/stellaweft-deploy.zip)，进入带版本号的目录，运行 `sh deploy.sh`，Windows PowerShell 用 `.\deploy.ps1`。发行包固定对应的 Linux amd64 镜像。新装时两者可用则优先 Docker，也可指定 `--runtime podman` 或 `--runtime docker`。脚本将选择写入 `.env`，后续沿用。使用 Podman 时，下文容器命令换成 `podman compose`。请保护部署目录。
+以下说明对应尚未发布的 `0.5.0` 源码。已发布版本请按对应版本指南操作，以 [Releases](https://github.com/Luzi0390/Stellaweft/releases) 实际列出的文件为准。安装 Docker Compose 或 Podman（`podman compose` 或 `podman-compose`）。新装优先 Docker，脚本将选择写入 `.env`。下文按所选引擎替换 Docker 和 Compose 命令。Windows PowerShell 用 `.\deploy.ps1` 替换 `sh deploy.sh`，参数相同。
 
-**版本选择**　`sh deploy.sh` 会拉取已发布的镜像，本地源码的版本可能更新。需要运行当前检出的代码时，可用[原生启动](#native)。`0.2.0` 服务没有 `/v1/health`，请配套使用对应版本的 Compose 文件。升级已有实例前先[备份](#backup)，接入时[核实可用能力](usage.md#compatibility)。
+**在线包**　解压 [stellaweft-deploy.zip](https://github.com/Luzi0390/Stellaweft/releases/latest/download/stellaweft-deploy.zip)，进入版本目录。部署包固定发行版标签，源码目录默认 `latest`。要运行检出的代码，请用[原生启动](#native)。`0.2.0` 服务没有 `/v1/health`，请使用配套 Compose。接入时[核实可用能力](usage.md#compatibility)。
+
+**完整离线包**　按容器平台 `linux/amd64` 或 `linux/arm64` 选择 `stellaweft-offline-linux-amd64.zip` 或 `stellaweft-offline-linux-arm64.zip`。先用 `sha256sum` 或 PowerShell `Get-FileHash -Algorithm SHA256` 核对 ZIP 与同一发行版 `SHA256SUMS` 中的对应项。匹配后解压，进入版本目录运行 `sh deploy.sh`，脚本自动校验并导入 `image/stellaweft.tar`。校验失败时停止安装。
 
 **准备部署目录**　已有源码的用户可直接进入 `deploy.sh` 所在目录。也可以在空目录中只下载以下三个文件。
 
@@ -18,7 +20,12 @@ for file in deploy.sh docker-compose.yml deploy/stellaweft.docker.example.yaml; 
 done
 ```
 
-**首次部署只选一种方式。** 源码部署默认使用 `latest`。如需固定版本，从 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 选择已发布的数字标签，替换 `X.Y.Z` 后执行 `export STELLAWEFT_TAG=X.Y.Z`。脚本将版本写入本地 `.env`。
+**首次部署只选一种方式。** 在下方命令中按需追加参数。
+
+- `--runtime docker` 或 `--runtime podman` 指定引擎。
+- `--version X.Y.Z` 选择[已发布的数字标签](https://hub.docker.com/r/luzi0390/stellaweft/tags)。默认从 Docker Hub 拉取，失败时仅尝试 `ghcr.io/luzi0390/stellaweft` 的同一标签。
+- `--image registry.example.com:5000/path:tag` 或 `--image registry.example.com:5000/path@sha256:<摘要>` 指定完整镜像，替换示例中的仓库和标签或 64 位十六进制摘要。自定义镜像不回退，不能同时指定 `--version`。
+- `--offline` 只用本地镜像，不访问镜像仓库。
 
 ### 仅本机使用
 
@@ -49,14 +56,17 @@ sh deploy.sh --public-url http://192.0.2.10:38193 --allow-http
 
 </details>
 
-初始化参数仅首次有效。重新运行脚本会拉取更新，直接使用本地镜像启动可执行 `docker compose up -d --pull never`。同一数据库只允许一个实例使用。用以下命令检查默认本机部署。
+**已有实例**　重复运行 `sh deploy.sh` 不拉取、不升级，只启动已停止的原容器。容器已删除时，仅在本地镜像 ID 与 `.env` 记录一致时恢复。无法核对时保留现场，找回原镜像或按[备份与升级](#backup)处理。同一数据库只允许一个实例使用。
+
+`--check` 检查部署条件，`--status` 查询实例状态，两者均只读，可加 `--json`。默认本机部署可这样核对。
 
 ```sh
-docker compose ps
+sh deploy.sh --check
+sh deploy.sh --status --json
 curl -i http://127.0.0.1:38193/v1/health
 ```
 
-默认数据库为 `./data/stellaweft.db`。日常连接使用 `credentials/owner.token`，`credentials/admin.token` 仅用于管理。跨设备接入请按 [Owner 设备指南](usage.md#owner-device) 操作。
+健康检查成功后，按首次接入提示让本机 Agent [绑定 Owner](usage.md#binding)，用 `get_workspace_info` 确认身份为 `owner`。脚本不打印令牌，也不自动生成设备码。异地接入请按 [Owner 设备指南](usage.md#owner-device)申请设备码。默认数据库为 `./data/stellaweft.db`，日常连接用 `credentials/owner.token`，`credentials/admin.token` 仅用于管理。
 
 <a id="permissions"></a>
 ## Compose 目录与权限
@@ -72,13 +82,14 @@ curl -i http://127.0.0.1:38193/v1/health
 | `./logs/` | `/app/logs/` | `stellaweft.log` |
 | `.env` | — | Compose 变量，勿存令牌 |
 
-**升级与迁移**　旧版令牌仍保留在 `data/`，不会被自动移动或重新签发。旧版 Compose 升级时先备份，执行 `sh deploy.sh` 创建所需的挂载目录。迁移前运行 `docker compose down` 或停止原生进程，连同隐藏文件复制整个目录，再在目标目录按原方式启动。默认不注册系统服务或开机启动。Docker 自身的镜像、缓存及容器日志由 Docker 管理。
+**迁移**　旧版令牌保留在 `data/`，不会自动移动或重新签发。先[备份](#backup)，保存原镜像及 ID，运行 `docker compose down` 或停止原生进程。连同隐藏文件复制整个目录，在目标机恢复原镜像并核对 ID 后启动。默认不注册系统服务或开机启动。
 
 手动部署时先复制[配置模板](../deploy/stellaweft.docker.example.yaml)为 `stellaweft.docker.yaml`。Linux 普通用户执行 `id -u` 和 `id -g`，将实际数字填入 `.env`。若以 root 部署并保留默认容器身份，请提前执行 `install -d -o 1000 -g 1000 -m 700 ./data ./logs ./backups` 创建空目录。确保容器用户可读配置且能写入数据目录。
 
 ```dotenv
 STELLAWEFT_UID=1000
 STELLAWEFT_GID=1000
+STELLAWEFT_REPOSITORY=docker.io/luzi0390/stellaweft
 STELLAWEFT_TAG=latest
 STELLAWEFT_BIND=127.0.0.1
 STELLAWEFT_PORT=38193
@@ -131,7 +142,7 @@ curl -i -H "Origin: https://other.example.org" https://research.example.org/mcp
 <a id="backup"></a>
 ## 备份、升级与恢复
 
-固定版升级时，先按下文备份，再在原部署目录更新脚本、Compose 文件及示例配置，将 `.env` 的 `STELLAWEFT_TAG` 改为目标数字版本。保留原配置、凭证与数据目录。
+`--upgrade` 尚未实现。手动升级前先记录当前容器的镜像 ID，保留原镜像和 `.env` 副本，以便回滚。
 
 使用未占用的文件名。不要仅复制运行中的主数据库文件。
 
@@ -141,13 +152,17 @@ docker compose exec -T stellaweft stellaweft backup backup-01.db
 
 确认命令成功，把 `./backups/backup-01.db` 和本地配置复制到受保护的独立位置。在快照副本上用 SQLite 执行 `PRAGMA integrity_check;`，预期结果为 `ok`。确认备份可读后再更新源码，保留 `.env`、本地配置、`credentials/`、`backups/`、`logs/` 和 `data/`。
 
-从源码构建版迁移时，先更新 `deploy.sh`、`docker-compose.yml` 和 `deploy/stellaweft.docker.example.yaml`。使用部署包或上面的三文件下载方式时，模板仍与 `deploy.sh` 同级。保留原有 `.env` 和本地数据。默认使用 `latest`，如需固定版本，将 `.env` 中 `STELLAWEFT_TAG=X.Y.Z` 的 `X.Y.Z` 换成 [Docker Hub](https://hub.docker.com/r/luzi0390/stellaweft/tags) 上已发布的数字标签。终端中已导出的同名变量优先。
+对照目标版本更新部署脚本、Compose 和示例配置，手动合并自定义项，不要覆盖本地 Compose。清除终端中同名变量的覆盖，在 `.env` 设置目标 `STELLAWEFT_REPOSITORY` 和已发布的 `STELLAWEFT_TAG`。下例使用 Docker Compose，离线时先导入目标镜像并跳过拉取。
 
-升级前先备份并校验数据库。服务启动时会将 v1、v2 或 v3 数据库自动升级到 v4。回滚时请使用升级前的快照和与其匹配的镜像及配置。升级服务不会替换客户端项目中的辅助程序，可执行 `stellaweft notifications status` 核对。
+核对实际镜像和挂载，确认健康检查通过后，将下方 `inspect` 返回的本地镜像 ID 写回 `.env` 的 `STELLAWEFT_IMAGE_ID`。启动时 v1、v2、v3 数据库会迁移到 v4，回滚需一起恢复原快照、镜像和配置。服务升级不会替换项目客户端，可用 `stellaweft notifications status` 核对。
 
 ```sh
-sh deploy.sh
+docker compose config
+docker compose pull stellaweft
+docker compose up -d --pull never --force-recreate stellaweft
+docker inspect --format '{{.Image}}' "$(docker compose ps -q stellaweft)"
 docker compose ps
+curl -i http://127.0.0.1:38193/v1/health
 ```
 
 ### 恢复
@@ -214,7 +229,7 @@ Compose 用户在下列命令前加 `docker compose exec -T stellaweft`。先核
 | 现象 | 检查 |
 | --- | --- |
 | 检测到已有配置或部分数据 | 先核对已有配置、数据库和凭证。不要删除或覆盖现有数据。在独立空目录首次部署，或按原配置恢复 |
-| 已初始化 | `docker compose up -d --pull never` 后执行 `docker compose exec -T stellaweft stellaweft devices`。仅在确认缺少目标项目时创建 |
+| 已初始化 | `sh deploy.sh` 后执行 `docker compose exec -T stellaweft stellaweft devices`。仅在确认缺少目标项目时创建 |
 | 挂载或权限异常 | 用 `docker compose config` 核对路径、UID/GID 与配置文件类型 |
 | 容器反复重启 | `docker compose logs --tail=60 stellaweft`，核对 `storage.path` |
 | 401 | 确认客户端继承了有效的令牌变量 |
