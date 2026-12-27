@@ -5,7 +5,31 @@ umask 077
 
 # Avoid MSYS rewriting Linux paths passed to the container engine.
 export MSYS_NO_PATHCONV=1
-fail() { echo "$*" >&2; exit 1; }
+mode=deploy
+json=false
+for arg in "$@"; do
+    if [ "$arg" = --json ]; then json=true; fi
+done
+fail() {
+    echo "$*" >&2
+    exit 1
+}
+# A failed diagnostic must still return one parseable result. Keep engine
+# diagnostics on stderr and arbitrary local values out of the JSON.
+failure_json() {
+    if [ "$?" -ne 0 ]; then echo '{"status":"error"}'; fi
+}
+if [ "$json" = true ]; then trap failure_json EXIT; fi
+report() {
+    if [ "$json" = true ]; then
+        printf '{"status":"%s","runtime":"%s","architecture":"%s","image":"%s","version":"%s","port":%s,"health":"%s"}\n' \
+            "$1" "$runtime" "$platform" "$ref" "$actual" "$port" "$health"
+    else
+        printf 'Status: %s\nRuntime: %s\nArchitecture: %s\nImage: %s\nVersion: %s\nPort: %s\nHealth: %s\n' \
+            "$1" "$runtime" "$platform" "$ref" "$actual" "$port" "$health"
+    fi
+    exit 0
+}
 
 runtime=
 version=
@@ -13,8 +37,16 @@ image=
 offline=false
 public=
 option=
+seen=' '
 for arg in "$@"; do
     shift
+    if [ -z "$option" ]; then
+        key=${arg%%=*}
+        case "$seen" in *" $key "*) fail "Duplicate deployment option" ;; esac
+        seen="$seen$key "
+    else
+        case "$arg" in --*) fail "Missing value for $option" ;; esac
+    fi
     case "$option" in
         --runtime) runtime=$arg ;;
         --version) version=$arg ;;
@@ -25,11 +57,16 @@ for arg in "$@"; do
         '')
             case "$arg" in
                 --runtime|--version|--image|--project|--public-url) option=$arg; continue ;;
+                --check|--status)
+                    [ "$mode" = deploy ] || fail "Choose --check or --status"
+                    mode=$arg ;;
+                --json) ;;
                 --offline) offline=true ;;
                 --allow-http) set -- "$@" "$arg" ;;
                 --project=*|--public-url=*)
                     if [ "${arg%%=*}" = --public-url ]; then public=${arg#*=}; fi
                     set -- "$@" "$arg" ;;
+                --upgrade) fail "Automatic upgrades are not supported. See docs/deployment.md" ;;
                 *) fail "Unknown deployment option. See docs/deployment.md" ;;
             esac ;;
     esac
@@ -37,6 +74,9 @@ for arg in "$@"; do
     option=
 done
 [ -z "$option" ] || fail "Missing value for $option"
+if [ "$json" = true ] && [ "$mode" = deploy ]; then fail "Use --json with --check or --status"; fi
+if [ "$mode" = --status ] && [ -n "$image$version" ]; then fail "Status reports the deployed image"; fi
+if [ "$mode" != deploy ] && [ "$#" -gt 0 ]; then fail "Setup arguments require deployment"; fi
 case "$runtime" in ''|docker|podman) ;; *) fail "Expected --runtime docker|podman" ;; esac
 [ -z "$image" ] || [ -z "$version" ] || fail "Choose --version or --image"
 
@@ -53,8 +93,7 @@ if [ -f "deploy/$example" ]; then example="deploy/$example"; fi
 existing=false
 if [ -f stellaweft.docker.yaml ] && [ -f data/stellaweft.db ]; then
     if [ "$#" -ne 0 ] || [ -n "$image$version" ]; then
-        echo "Existing instance. Run without setup or image flags." >&2
-        exit 1
+        fail "Existing instance. Run without setup or image flags."
     fi
     existing=true
 elif [ -e stellaweft.docker.yaml ] && { [ "$#" -ne 0 ] || ! cmp -s stellaweft.docker.yaml "$example"; }; then
@@ -81,6 +120,7 @@ fi
 container_id() {
     ids=$(compose ps -a -q stellaweft 2>/dev/null || compose ps -a -q 2>/dev/null || compose ps -q) || return 1
     case "$ids" in *[!0-9a-f]*) return 1 ;; esac
+    [ -z "$ids" ] || { [ "${#ids}" -ge 12 ] && [ "${#ids}" -le 64 ]; } || return 1
     printf '%s' "$ids"
 }
 
@@ -116,7 +156,7 @@ elif [ "$docker_ready" = true ]; then runtime=docker
 elif [ "$podman_ready" = true ]; then runtime=podman
 else echo "No working ${runtime:-Docker or Podman} Compose runtime." >&2; exit 1
 fi
-echo "Using $runtime Compose"
+if [ "$mode" = deploy ]; then echo "Using $runtime Compose"; fi
 
 case "$runtime" in
     docker) platform=$("$runtime" info --format '{{.OSType}}/{{.Architecture}}') ;;
@@ -150,8 +190,8 @@ if [ "$existing" = true ]; then
     port=${port:-38193}
 elif [ -n "$image" ]; then
     case "$image" in
-        *@sha256:*) repository=${image%@*}; digest=${image##*:}; [ -n "$digest" ] || fail "Missing image digest"; tag=sha256-$digest ;;
-        *:*) repository=${image%:*}; tag=${image##*:} ;;
+        *@sha256:*) repository=${image%@*}; digest=${image##*@sha256:}; [ -n "$digest" ] || fail "Missing image digest"; tag=sha256-$digest ;;
+        *:*) repository=${image%:*}; tag=${image##*:}; [ -n "$tag" ] || fail "Missing image tag" ;;
         *) fail "Specify --image with an explicit tag or SHA256 digest" ;;
     esac
 elif [ -n "$version" ]; then
@@ -161,6 +201,8 @@ if [ -z "$tag" ]; then
     tag=$(sed -n 's/.*${STELLAWEFT_TAG:-\([^}]*\)}.*/\1/p' docker-compose.yml)
 fi
 case "$repository" in ''|*[!a-z0-9._:/-]*|[!a-z0-9]*) fail "Invalid image repository" ;; esac
+printf '%s\n' "$repository" | grep -Eq '^([a-z0-9][a-z0-9.-]*(:[0-9]{1,5})?/)?([a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*$' || fail "Invalid image repository"
+[ "${#tag}" -le 128 ] || fail "Invalid image tag"
 case "$tag" in ''|*[!a-zA-Z0-9_.-]*|[-.]*) fail "Invalid image tag" ;; esac
 case "$port" in ''|0*|*[!0-9]*) fail "Invalid host port" ;; esac
 [ "$port" -le 65535 ] || fail "Invalid host port"
@@ -175,6 +217,10 @@ export STELLAWEFT_PORT="$port" STELLAWEFT_PULL_POLICY=never
 unset STELLAWEFT_CONFIG
 pull_flag=
 if [ "$runtime" = docker ]; then pull_flag=--pull=never; fi
+actual=unknown
+health=unknown
+if [ "$mode" = --status ] && [ "$existing" = false ]; then report missing; fi
+
 # Only hash the two fixed paths. Do not follow filenames supplied by a checksum file.
 verify_file() {
     expected=$(awk -v file="$1" '$2==file {print $1}' SHA256SUMS)
@@ -196,9 +242,58 @@ if [ "$existing" = false ] && [ -d image ]; then
     bundle=true
 fi
 
+# A second project with the same Compose name must not be reconfigured.
+if [ "$existing" = false ]; then
+    [ -f "$example" ] || fail "Missing Compose example"
+    export STELLAWEFT_CONFIG="./$example"
+    [ -w . ] || fail "Deployment directory is not writable"
+    for dir in data credentials backups logs; do
+        [ ! -L "$dir" ] || fail "Refusing a linked directory"
+        if [ -e "$dir" ]; then [ -d "$dir" ] && [ -w "$dir" ] || fail "Invalid deployment directory"; fi
+    done
+    for file in credentials/owner.token credentials/admin.token data/owner.token data/admin.token data/stellaweft.docker.yaml; do
+        [ ! -e "$file" ] || fail "Existing credentials or partial initialization. Preserve the directory and review before continuing."
+    done
+fi
+export STELLAWEFT_REPOSITORY="$repository" STELLAWEFT_TAG="$tag"
+compose config >/dev/null || fail "Invalid Compose configuration"
+cid=$(container_id) || fail "Cannot identify a single Stellaweft container"
+if [ "$existing" = false ] && [ -n "$cid" ]; then fail "Compose project already exists. Check the project name."; fi
+if [ "$mode" != deploy ]; then
+    if [ -n "$cid" ]; then
+        state=$("$runtime" inspect --format '{{.State.Status}}' "$cid")
+        ref=$("$runtime" inspect --format '{{.Config.Image}}' "$cid")
+        case "$ref" in *[!a-zA-Z0-9._:/@-]*) ref=unknown ;; esac
+        case "$state" in
+            running)
+                actual=$("$runtime" exec "$cid" stellaweft version 2>/dev/null || :)
+                valid_version "$actual" || actual=unknown
+                if "$runtime" exec "$cid" wget -q -T 3 -O /dev/null http://127.0.0.1:38193/v1/health; then
+                    health=healthy
+                    report running
+                fi
+                health=unhealthy
+                report unhealthy ;;
+            stopped|exited|configured|created) report stopped ;;
+            *) report unknown ;;
+        esac
+    fi
+    if [ "$mode" = --status ]; then report missing; fi
+    if [ "$bundle" = true ]; then actual=$tag; report ready; fi
+    if ! metadata=$("$runtime" image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$ref" 2>/dev/null); then
+        if [ "$offline" = true ] || [ "$existing" = true ]; then fail "Missing local image"; fi
+        report unknown
+    fi
+    [ "${metadata%% *}" = "$platform" ] || fail "Image architecture mismatch"
+    if [ "$existing" = true ]; then
+        id=${metadata##* }
+        [ "$(setting IMAGE_ID)" = "${id#sha256:}" ] || fail "Cannot verify the original image"
+    fi
+    report ready
+fi
+
 # Do not let Compose resolve a mutable tag or recreate a stopped service.
 if [ "$existing" = true ]; then
-    cid=$(container_id) || fail "Cannot identify a single Stellaweft container"
     if [ -n "$cid" ]; then
         state=$("$runtime" inspect --format '{{.State.Status}}' "$cid")
         case "$state" in
@@ -242,7 +337,6 @@ valid_version "$actual" || fail "Unexpected program version"
 if valid_version "$tag" && [ "$actual" != "$tag" ]; then fail "Image version mismatch"; fi
 
 for dir in data credentials backups logs; do
-    if [ -L "$dir" ]; then echo "Refusing symlink: $dir" >&2; exit 1; fi
     if [ ! -d "$dir" ]; then
         mkdir "$dir"
         if [ "$(id -u)" = 0 ]; then chown "$uid:$gid" "$dir"; fi
@@ -259,6 +353,7 @@ export STELLAWEFT_BIND
 set -C
 printf 'STELLAWEFT_UID=%s\nSTELLAWEFT_GID=%s\nSTELLAWEFT_BIND=%s\nSTELLAWEFT_PORT=%s\nSTELLAWEFT_REPOSITORY=%s\nSTELLAWEFT_TAG=%s\nSTELLAWEFT_IMAGE_ID=%s\nSTELLAWEFT_RUNTIME=%s\n' \
     "$uid" "$gid" "$STELLAWEFT_BIND" "$port" "$repository" "$tag" "$image_id" "$runtime" > .env
+unset STELLAWEFT_CONFIG
 if [ ! -e stellaweft.docker.yaml ]; then
     mv data/stellaweft.docker.yaml stellaweft.docker.yaml
 fi
