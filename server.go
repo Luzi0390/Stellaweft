@@ -290,9 +290,17 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 			switch k {
 			case "topic_id", "space_id", "credential_id", "project_id", "position":
 				rule = data{"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+			case "preferences":
+				rule = data{"type": "array", "minItems": 1, "maxItems": 100, "items": data{
+					"type": "object", "additionalProperties": false, "required": []string{"space_id", "filter"},
+					"properties": data{
+						"space_id": data{"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+						"filter":   data{"type": "string", "enum": []string{"all", "important", "direct", "mute"}},
+					},
+				}}
 			case "references":
 				rule = data{"type": "array", "items": data{"type": "string", "pattern": "^R[1-9][0-9]{0,15}$"}, "maxItems": 32}
-			case "archive", "resolved", "history", "confirmed", "important_only":
+			case "archive", "resolved", "history", "confirmed", "important_only", "include_all_unread":
 				rule = data{"type": "boolean"}
 			case "important":
 				rule = data{"type": "boolean", "description": "Defaults to false on publication. Mark important only when the user explicitly requests or separately authorizes it, even in auto mode. Set confirmed=true with that authorization."}
@@ -344,12 +352,12 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 			if name == "create_invite" {
 				out["invite_message"] = inviteMessage(publicURL, str(out, "inviter"), str(out, "invite_code"), out["expires_unix"].(int64), str(a, "lang"))
 			}
-			if !admin && name != "set_notification_mode" {
+			if !admin && name != "set_notification_mode" && name != "set_space_notification_filters" {
 				sid := number(a, "space_id")
 				if name == "create_space" {
 					sid = out["space_id"].(int64)
 				}
-				if err = attachUpdates(tx, u, sid, str(a, "scope") == "private", name, out); err != nil {
+				if err = attachUpdates(tx, u, sid, str(a, "scope") == "private", name, a["include_all_unread"] == true, out); err != nil {
 					return toolError("storage_error")
 				}
 			}
@@ -359,7 +367,7 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 			return nil, out, nil
 		})
 	}
-	add("get_workspace_info", "Show identity, permissions, spaces, server version, capabilities and notification setup. total_unread excludes private events. update_summary counts unread events and distinct records for the selected scope. unresolved questions are independent of reading. Only on first setup with notifications.mode=unset, offer on_demand (default), silent or a supported Hook (on prompt submission, at most every 5 minutes). Save explicit choices with set_notification_mode. Never re-prompt on reuse. last_hook_check only records when the server accepted a tagged check.", "space_id?")
+	add("get_workspace_info", "Show identity, permissions, spaces, server version, capabilities and notification setup. By default total_unread counts eligible shared alerts. include_all_unread=true returns all shared unread and separate notifiable_unread, even in silent mode. After joining, briefly mention optional per-space filters (default all). update_summary counts unread events and distinct records for the selected scope. unresolved questions are independent of reading. Only on first setup with notifications.mode=unset, offer on_demand (default), silent or a supported Hook (on prompt submission, at most every 5 minutes). Save explicit choices with set_notification_mode. Never re-prompt on reuse. last_hook_check only records when the server accepted a tagged check.", "space_id? include_all_unread?")
 	if admin || owner {
 		add("create_space", "Owner only. Create a shared space with an owner project and public nickname.", "name nickname description? project_id?")
 		add("create_invite", "Owner or admin. Issue a single-use 24h invitation. Set lang=en for an English message and guide, otherwise use zh (default). Do not append space details. Give the user only invite_message to share privately. If server_url is missing, ask for a reachable root URL before forwarding.", "space_id lang?")
@@ -375,6 +383,7 @@ func tools(db *sql.DB, admin, owner bool, publicURL string, pageSize int) *mcp.S
 	add("create_device_code", "On user request issue one 10 minute device code covering this project and all its spaces.", "")
 	add("leave_space", "Leave one shared space for every device of this project.", "space_id")
 	add("set_notification_mode", "Save the user's explicit choice for this credential only. on_demand keeps MCP summaries. silent hides them. Both allow get_updates. hook needs local setup. This tool never changes local files. For an existing Hook, check stellaweft notifications status and use notifications enable or disable as requested. Only hook needs a client. Verify Codex support, binding and the project-local client per the official guide before installing with express consent. Never overwrite hooks or approve trust. Report any local steps still pending.", "mode")
+	add("set_space_notification_filters", "Set the user's filters for 1-100 distinct shared spaces on this credential in one transaction. all: default. direct: targeted questions, mentions, replies to our records and invalidations or refutations of acknowledged records. important: direct plus findings, designs, decisions, author-marked events and important verification changes. mute: no alerts. Unmuting returns a one-time unread overview without replay. Never changes device mode or read positions.", "preferences")
 	add("set_publish_mode", "Set my preference. Never override local restrictions.", "space_id mode")
 	const scope = "space_id? scope? "
 	add("list_topics", "List topics. history includes archived topics.", scope+"query? history? cursor?")

@@ -9,7 +9,7 @@ func str(a data, k string) string   { v, _ := a[k].(string); return v }
 func number(a data, k string) int64 { v, _ := a[k].(float64); return int64(v) }
 
 func serverInfo() data {
-	return data{"version": version, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details", "health", "research_importance"}}
+	return data{"version": version, "capabilities": []string{"notification_preferences", "notification_summary", "grouped_notifications", "error_details", "health", "research_importance", "space_notification_filters"}}
 }
 
 func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
@@ -25,7 +25,7 @@ func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
 	if err := tx.QueryRow("SELECT name FROM projects WHERE id=?", u.project).Scan(&name); err != nil {
 		return nil, err
 	}
-	spaces, err := query(tx, `SELECT s.id space_id,s.name,s.description,m.nickname,m.mode,
+	spaces, err := query(tx, `SELECT s.id space_id,s.name,s.description,m.nickname,m.mode,p.notification_filter,
  (SELECT count(*) FROM records WHERE space=s.id AND kind='question' AND status='active' AND NOT resolved) unresolved
  FROM spaces s JOIN members m ON m.space=s.id JOIN positions p ON p.space=s.id
  WHERE p.credential=? AND m.project=? AND m.active AND s.private_project IS NULL AND (?=0 OR s.id=?)`, u.id, u.project, sid, sid)
@@ -57,7 +57,7 @@ func workspace(tx *sql.Tx, u identity, sid int64) (data, error) {
 
 // Scope the summary to the request. Keep numeric updates and inclusive mentions
 // for older clients. Private events never contribute to shared totals.
-func attachUpdates(tx *sql.Tx, u identity, sid int64, private bool, name string, out data) error {
+func attachUpdates(tx *sql.Tx, u identity, sid int64, private bool, name string, includeAll bool, out data) error {
 	var mode string
 	var lastCheck *string
 	if err := tx.QueryRow("SELECT notification_mode,last_hook_check FROM credentials WHERE id=?", u.id).Scan(&mode, &lastCheck); err != nil {
@@ -66,14 +66,18 @@ func attachUpdates(tx *sql.Tx, u identity, sid int64, private bool, name string,
 	if name == "get_workspace_info" {
 		out["notifications"] = data{"mode": mode, "last_hook_check": lastCheck, "cooldown_seconds": 300}
 	}
-	if mode == "silent" && name != "get_updates" {
+	full := includeAll || name == "get_updates"
+	if mode == "silent" && !full {
 		return nil
 	}
-	rows, err := tx.Query(visibleEvents+`
- SELECT space,private,count(*),count(DISTINCT no),
- sum(priority=0),sum(priority=1),sum(priority=2),sum(priority=3),
- max(priority<3 OR (was_read AND display_action IN ('withdrawn','obsolete','superseded')))
- FROM visible GROUP BY space`, u.id, 0, 0, false)
+	rows, err := tx.Query(notificationEvents+`, counted AS (
+ SELECT *, (?5 OR notify) AS counted_event FROM alerts
+ )
+ SELECT space,private,sum(counted_event),count(DISTINCT CASE WHEN counted_event THEN no END),
+ sum(priority=0 AND counted_event),sum(priority=1 AND counted_event),
+ sum(priority=2 AND counted_event),sum(priority=3 AND counted_event),
+ max(is_direct AND notify),sum(notify)
+ FROM counted GROUP BY space`, u.id, 0, 0, false, full)
 	if err != nil {
 		return err
 	}
@@ -84,22 +88,25 @@ func attachUpdates(tx *sql.Tx, u identity, sid int64, private bool, name string,
 		space["unread"], space["unread_records"] = 0, 0
 		bySpace[space["space_id"].(int64)] = space
 	}
-	var total, privateUnread, unread, records, questions, mentions, replies, other, attention int
+	var total, notifiable, privateUnread, unread, records, questions, mentions, replies, other, attention int
 	for rows.Next() {
 		var space int64
 		var secret, important bool
-		var n, distinct, q, m, r, o int
-		if err := rows.Scan(&space, &secret, &n, &distinct, &q, &m, &r, &o, &important); err != nil {
+		var n, distinct, q, m, r, o, eligible int
+		if err := rows.Scan(&space, &secret, &n, &distinct, &q, &m, &r, &o, &important, &eligible); err != nil {
 			return err
 		}
 		if secret {
 			privateUnread = n
 		} else {
 			total += n
+			if mode != "silent" {
+				notifiable += eligible
+			}
 			if item := bySpace[space]; item != nil {
 				item["unread"], item["unread_records"] = n, distinct
 			}
-			if sid != 0 && sid != space && important {
+			if sid != 0 && sid != space && important && mode != "silent" {
 				attention++
 			}
 		}
@@ -118,6 +125,9 @@ func attachUpdates(tx *sql.Tx, u identity, sid int64, private bool, name string,
 	}
 	if workspace {
 		out["total_unread"] = total
+		if includeAll {
+			out["notifiable_unread"] = notifiable
+		}
 		if u.owner {
 			out["private_unread"] = privateUnread
 		}
@@ -136,6 +146,46 @@ func attachUpdates(tx *sql.Tx, u identity, sid int64, private bool, name string,
 	return nil
 }
 
+func setSpaceFilters(tx *sql.Tx, u identity, preferences []any) (data, error) {
+	seen := make(map[int64]bool, len(preferences))
+	for _, item := range preferences {
+		pref := item.(data)
+		sid, filter := number(pref, "space_id"), str(pref, "filter")
+		if seen[sid] {
+			return nil, problem("invalid_request")
+		}
+		seen[sid] = true
+		var previous string
+		err := tx.QueryRow(`SELECT p.notification_filter FROM positions p
+ JOIN members m ON m.space=p.space JOIN spaces s ON s.id=p.space
+ WHERE p.credential=? AND p.space=? AND m.project=? AND m.active AND s.private_project IS NULL`,
+			u.id, sid, u.project).Scan(&previous)
+		if err != nil {
+			return nil, err
+		}
+		if previous == filter {
+			continue
+		}
+		if previous == "mute" {
+			var unread, questions int
+			err = tx.QueryRow(visibleEvents+` SELECT count(*),coalesce(sum(priority=0),0) FROM visible`,
+				u.id, sid, 0, false).Scan(&unread, &questions)
+			if err != nil {
+				return nil, err
+			}
+			pref["restored_unread"] = data{"unread": unread, "questions": questions}
+		}
+		err = change(tx, `UPDATE positions SET notification_filter=?,
+ notification_since=CASE WHEN notification_filter='mute' THEN
+ (SELECT coalesce(max(id),0) FROM events WHERE space=positions.space) ELSE notification_since END
+ WHERE credential=? AND space=?`, filter, u.id, sid)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return data{"ok": true, "preferences": preferences}, nil
+}
+
 func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, error) {
 	sid := number(a, "space_id")
 	for _, v := range a {
@@ -149,6 +199,11 @@ func execute(tx *sql.Tx, u identity, name string, a data, pageSize int) (data, e
 	switch name {
 	case "get_workspace_info":
 		return workspace(tx, u, sid)
+	case "set_space_notification_filters":
+		if admin {
+			return nil, problem("forbidden")
+		}
+		return setSpaceFilters(tx, u, a["preferences"].([]any))
 	case "set_notification_mode":
 		if admin {
 			return nil, problem("forbidden")

@@ -51,7 +51,8 @@ type notifications struct {
 // Only v1 replies need sender reconstruction. Align tails before filtering
 // actors so later replies from upgraded clients don't shift legacy authors.
 const visibleEvents = `WITH pending AS (
- SELECT e.*,r.id record,r.author,r.status,r.replaced_by,p.ack,m.nickname,m.project,
+ SELECT e.*,r.id record,r.author,r.kind,r.status,r.verification,r.replaced_by,p.ack,m.nickname,m.project,
+        p.notification_filter,p.notification_since,
         s.private_project IS NOT NULL AS private
  FROM positions p JOIN credentials c ON c.id=p.credential AND NOT c.revoked
  JOIN members m ON m.space=p.space AND m.project=c.project AND m.active
@@ -93,6 +94,25 @@ const visibleEvents = `WITH pending AS (
  )
  ) `
 
+// Keep alert preferences outside visibleEvents so get_updates and ack_updates
+// always use complete pages, including muted and non-notifying changes.
+const notificationEvents = visibleEvents + `, rated AS (
+ SELECT *, priority<3 OR (was_read AND
+   (display_action IN ('withdrawn','obsolete','superseded') OR verification_after IS 'refuted')) AS is_direct
+ FROM visible
+ ), alerts AS (
+ SELECT *, CASE
+   WHEN notification_filter='mute' OR id<=notification_since THEN 0
+   WHEN action='importance' AND important_change IN ('removed','restored') THEN 0
+   WHEN notification_filter='all' OR is_direct THEN 1
+   WHEN notification_filter='important' AND (
+     action IN ('finding','design','decision') OR important_change='promoted'
+     OR (important AND action IN ('note','progress','question','reply'))
+     OR (verification_after IS NOT NULL AND (kind IN ('finding','design','decision') OR important))
+   ) THEN 1 ELSE 0 END AS notify
+ FROM rated
+ ) `
+
 // A question stays in the sort key while its batch drains, even if acknowledged
 // mid-batch. Only events above the current ack contribute to the counts.
 func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending string) (notifications, error) {
@@ -109,13 +129,14 @@ func notificationSummary(tx *sql.Tx, u identity, after int64, limit int, pending
 		}
 		out.Latest = after
 	}
-	rows, err := tx.Query(visibleEvents+`
+	rows, err := tx.Query(notificationEvents+`
  SELECT space,no,max(id),min(priority) AS rank,
         max(CASE WHEN priority<3 THEN id ELSE 0 END) AS last_direct,
         sum(priority=0 AND id>ack),sum(priority=1),sum(priority=2),sum(priority=3),
-        coalesce(max(CASE WHEN display_action IN ('withdrawn','obsolete','superseded') THEN display_action END),''),
+        coalesce(max(CASE WHEN display_action IN ('withdrawn','obsolete','superseded') THEN display_action END),
+                 max(CASE WHEN status='active' AND verification='refuted' AND verification_after='refuted' THEN 'refuted' END),''),
         coalesce(max(replaced_by),0),max(was_read)
- FROM visible WHERE (NOT ?4 OR id<=?5)
+ FROM alerts WHERE notify AND (NOT ?4 OR id<=?5)
  GROUP BY space,no HAVING max(id)>max(ack)
  ORDER BY rank,last_direct DESC,max(was_read) DESC,max(id) DESC`, u.id, -1, floor, pending != "", after)
 	if err != nil {
@@ -325,7 +346,7 @@ func checkNotifications(dir string, output io.Writer, hook bool) {
 		if i >= limit {
 			break
 		}
-		if ref.State != "obsolete" && ref.State != "withdrawn" && ref.State != "superseded" {
+		if ref.State != "obsolete" && ref.State != "withdrawn" && ref.State != "superseded" && ref.State != "refuted" {
 			ref.State = ""
 		}
 		if ref.State == "" && ref.Questions+ref.Mentions+ref.Replies == 0 {

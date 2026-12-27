@@ -254,7 +254,9 @@ func join(tx *sql.Tx, sid, pid int64, nick string) error {
 	if !validName(nick) {
 		return problem("invalid_nickname")
 	}
-	err := change(tx, "INSERT INTO members(space,project,nickname,nickname_key) VALUES(?,?,?,?)", sid, pid, nick, strings.ToLower(nick))
+	err := change(tx, `INSERT INTO members(space,project,nickname,nickname_key) VALUES(?,?,?,?)
+ ON CONFLICT(space,project) DO UPDATE SET active=1,mode='manual'
+ WHERE NOT members.active AND members.nickname_key=excluded.nickname_key`, sid, pid, nick, strings.ToLower(nick))
 	if err != nil {
 		if strings.Contains(err.Error(), "members.nickname_key") {
 			return problem("nickname_taken")
