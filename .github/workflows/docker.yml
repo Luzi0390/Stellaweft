@@ -284,7 +284,7 @@ jobs:
           test ! -e data
           trap 'docker compose down --timeout 5' EXIT
           sh deploy.sh --runtime docker
-          sh deploy.sh --status --json | jq -e --arg v "${TAG#v}" '.version == $v and .health == "healthy"'
+          sh deploy.sh --status --json | jq -e --arg v "${TAG#v}" '.version == $v and .health == "healthy" and .web == "disabled"'
           cid=$(docker compose ps -q stellaweft)
           test -n "$cid"
           owner=$(sha256sum credentials/owner.token)
@@ -294,7 +294,12 @@ jobs:
           sh deploy.sh
           test "$cid" = "$(docker compose ps -q stellaweft)"
           test "$owner" = "$(sha256sum credentials/owner.token)"
-          curl --fail --silent --show-error "http://127.0.0.1:$STELLAWEFT_PORT/v1/health"
+          printf '\nweb:\n  enabled: true\n' >> stellaweft.docker.yaml
+          docker compose up -d --force-recreate
+          sh deploy.sh
+          sh deploy.sh --status --json | jq -e '.web == "ready"'
+          curl --fail --silent --show-error "http://127.0.0.1:$STELLAWEFT_PORT/" -o "$RUNNER_TEMP/index.html"
+          grep -q 'id="app"' "$RUNNER_TEMP/index.html"
       - id: bundle
         run: echo "name=release-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

@@ -3,7 +3,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 $json = $args -ccontains '--json'
 $result = [ordered]@{
     status = 'unknown'; runtime = 'unknown'; architecture = 'unknown'; image = 'unknown'
-    version = 'unknown'; port = 'unknown'; health = 'unknown'; detail = ''
+    version = 'unknown'; port = 'unknown'; health = 'unknown'; web = 'unknown'; detail = ''
 }
 
 function Stop-Deployment($Message) {
@@ -330,7 +330,7 @@ try {
     if ($mode) { $attempts = 1 }
     for ($i = 0; $i -lt $attempts; $i++) {
         if ($i) { Start-Sleep -Seconds 1 }
-        Invoke-Engine $runtime exec $id wget -q -T 3 -O /dev/null http://127.0.0.1:38193/v1/health | Out-Null
+        $response = Invoke-Engine $runtime exec $id wget -q -T 3 -O - http://127.0.0.1:38193/v1/health
         if (!$LASTEXITCODE) { break }
     }
     if ($LASTEXITCODE) {
@@ -339,6 +339,9 @@ try {
     } else {
         $result.status = 'running'
         $result.health = 'healthy'
+        if ($response -is [string] -and $response -cmatch '"web"\s*:\s*"(disabled|ready|assets_unavailable|version_mismatch|invalid_config)"') {
+            $result.web = $Matches[1]
+        }
     }
     Write-DeploymentStatus
     if (!$existing) {

@@ -22,11 +22,11 @@ failure_json() {
 if [ "$json" = true ]; then trap failure_json EXIT; fi
 report() {
     if [ "$json" = true ]; then
-        printf '{"status":"%s","runtime":"%s","architecture":"%s","image":"%s","version":"%s","port":%s,"health":"%s"}\n' \
-            "$1" "$runtime" "$platform" "$ref" "$actual" "$port" "$health"
+        printf '{"status":"%s","runtime":"%s","architecture":"%s","image":"%s","version":"%s","port":%s,"health":"%s","web":"%s"}\n' \
+            "$1" "$runtime" "$platform" "$ref" "$actual" "$port" "$health" "$web"
     else
-        printf 'Status: %s\nRuntime: %s\nArchitecture: %s\nImage: %s\nVersion: %s\nPort: %s\nHealth: %s\n' \
-            "$1" "$runtime" "$platform" "$ref" "$actual" "$port" "$health"
+        printf 'Status: %s\nRuntime: %s\nArchitecture: %s\nImage: %s\nVersion: %s\nPort: %s\nHealth: %s\nWeb: %s\n' \
+            "$1" "$runtime" "$platform" "$ref" "$actual" "$port" "$health" "$web"
     fi
     exit 0
 }
@@ -219,6 +219,7 @@ pull_flag=
 if [ "$runtime" = docker ]; then pull_flag=--pull=never; fi
 actual=unknown
 health=unknown
+web=unknown
 if [ "$mode" = --status ] && [ "$existing" = false ]; then report missing; fi
 
 # Only hash the two fixed paths. Do not follow filenames supplied by a checksum file.
@@ -268,8 +269,13 @@ if [ "$mode" != deploy ]; then
             running)
                 actual=$("$runtime" exec "$cid" stellaweft version 2>/dev/null || :)
                 valid_version "$actual" || actual=unknown
-                if "$runtime" exec "$cid" wget -q -T 3 -O /dev/null http://127.0.0.1:38193/v1/health; then
+                if response=$("$runtime" exec "$cid" wget -q -T 3 -O - http://127.0.0.1:38193/v1/health); then
                     health=healthy
+                    # Older servers omit this field. Never echo arbitrary engine output.
+                    value=$(printf '%s\n' "$response" | sed -n 's/.*"web"[[:space:]]*:[[:space:]]*"\([a-z_]*\)".*/\1/p')
+                    case "$value" in
+                        disabled|ready|assets_unavailable|version_mismatch|invalid_config) web=$value ;;
+                    esac
                     report running
                 fi
                 health=unhealthy
