@@ -95,7 +95,18 @@ export function params(values: Record<string, number | string | boolean | undefi
   return query.toString()
 }
 
+export let credential = 0
+export function setCredential(id:number) {
+  credential = id
+}
+
 export async function api<T = void>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
+  const headers:Record<string,string> = {}
+  if (method !== 'GET') {
+    headers['X-Stellaweft-Web'] = '1'
+    headers['Content-Type'] = 'application/json'
+  }
+  if (credential) headers['X-Stellaweft-Credential'] = String(credential)
   const result = await fetch('/v1/web/' + path, {
     method,
     signal,
@@ -103,7 +114,7 @@ export async function api<T = void>(path: string, method = 'GET', body?: object,
     credentials: 'same-origin',
     redirect: 'error',
     cache: 'no-store',
-    headers: method === 'GET' ? {} : { 'X-Stellaweft-Web': '1', 'Content-Type': 'application/json' },
+    headers,
     body: body && JSON.stringify(body),
     keepalive: method === 'PUT',
   })
