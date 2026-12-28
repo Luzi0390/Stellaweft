@@ -1,6 +1,6 @@
 CREATE TABLE web_codes (
  digest BLOB PRIMARY KEY, credential INTEGER NOT NULL REFERENCES credentials,
- expires INTEGER NOT NULL
+ expires INTEGER NOT NULL, origin TEXT NOT NULL
 );
 CREATE INDEX web_code_expiry ON web_codes(expires);
 CREATE TABLE web_sessions (

@@ -242,6 +242,11 @@ func Run(args []string, usage error) error {
 		if err := UpgradeStore(db); err != nil {
 			return err
 		}
+		if cfg.Web.Enabled {
+			done := make(chan struct{})
+			defer close(done)
+			go expireWebSessions(db, done)
+		}
 		s := cfg.Server
 		srv := http.Server{
 			Addr:              net.JoinHostPort(s.Host, strconv.Itoa(s.Port)),

@@ -108,6 +108,9 @@ func TestWebLoginAndRevocation(t *testing.T) {
 		t.Fatal("missing login code")
 	}
 	post := data{"code": result["code"], "remember": true}
+	origin = "http://localhost"
+	call("POST", session, post, "", nil, 401)
+	origin = "http://example.org"
 	three := call("POST", session, post, "", nil, 200).Result().Cookies()[0]
 	if three.MaxAge != 0 {
 		t.Fatal("persistent HTTP")

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"strconv"
@@ -15,6 +16,23 @@ import (
 )
 
 const webCookie = "stellaweft_session"
+
+// Expiry is enforced on every request. Cleanup also runs when no browser is open.
+func expireWebSessions(db *sql.DB, done <-chan struct{}) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		if _, err := db.Exec(`DELETE FROM web_codes WHERE expires<=unixepoch();
+ DELETE FROM web_sessions WHERE expires<=unixepoch();`); err != nil {
+			log.Print("Web session cleanup failed")
+		}
+		select {
+		case <-done:
+			return
+		case <-ticker.C:
+		}
+	}
+}
 
 func webError(w http.ResponseWriter, err error) {
 	code := message(err)
@@ -97,15 +115,6 @@ func (c WebConfig) serveWeb(db *sql.DB, publicURL, path string, w http.ResponseW
 	remember := c.Session.RememberEnabled && !remote
 	var out data
 	var set *http.Cookie
-	if method == "POST" && (path == "session" || path == "login-code") {
-		if _, err = tx.Exec("DELETE FROM web_codes WHERE expires<=?", now); err == nil {
-			_, err = tx.Exec("DELETE FROM web_sessions WHERE expires<=?", now)
-		}
-		if err != nil {
-			webError(w, err)
-			return
-		}
-	}
 	switch {
 	case path == "login-code" && method == "POST":
 		if !cliOK {
@@ -119,7 +128,7 @@ func (c WebConfig) serveWeb(db *sql.DB, publicURL, path string, w http.ResponseW
 		}
 		code := shared.Secret("web")
 		expires := now + int64(c.Auth.LoginCodeSeconds)
-		_, err = tx.Exec("INSERT INTO web_codes(digest,credential,expires) VALUES(?,?,?)", shared.Digest(code), u.id, expires)
+		_, err = tx.Exec("INSERT INTO web_codes(digest,credential,expires,origin) VALUES(?,?,?,?)", shared.Digest(code), u.id, expires, origin)
 		out = data{"code": code, "expires": expires}
 	case path == "session" && method == "POST":
 		token, code := shared.Str(body, "token"), shared.Str(body, "code")
@@ -133,8 +142,8 @@ func (c WebConfig) serveWeb(db *sql.DB, publicURL, path string, w http.ResponseW
 			}
 			cred = u.id
 		case cliOK && code != "" && token == "":
-			err = tx.QueryRow(`DELETE FROM web_codes WHERE digest=? AND expires>? AND credential IN
- (SELECT id FROM credentials WHERE project IS NOT NULL AND revoked=0) RETURNING credential`, shared.Digest(code), now).Scan(&cred)
+			err = tx.QueryRow(`DELETE FROM web_codes WHERE digest=? AND expires>? AND origin=? AND credential IN
+ (SELECT id FROM credentials WHERE project IS NOT NULL AND revoked=0) RETURNING credential`, shared.Digest(code), now, origin).Scan(&cred)
 			if err != nil {
 				webError(w, problem("unauthorized"))
 				return
