@@ -92,12 +92,12 @@ const privateScope = computed(() => (current.value?.private ? '?space=' + space.
 const unread = computed(() =>
   current.value?.private ? current.value.unread : (workspace.value?.unread ?? 0)
 )
-let events: EventSource | undefined
+let stopEvents: (() => void) | undefined
 let request = 0
 function reset() {
   setCredential(0)
   request++
-  events?.close()
+  pause()
   drawer.value = false
   overlay.value = ''
   workspace.value = undefined
@@ -155,20 +155,7 @@ async function connect(signedIn = false) {
     }
     await refreshWorkspace()
     if (!workspace.value) return
-    events = new EventSource('/v1/web/events')
-    events.onmessage = async () => {
-      try {
-        await refreshWorkspace()
-        if (page.value === 'home') refresh.value++
-        incoming.value = true
-      } catch (error) {
-        failure(error)
-      }
-    }
-    events.addEventListener('revoked', expired)
-    events.onerror = () => {
-      if (events?.readyState === EventSource.CLOSED) refreshWorkspace().catch(failure)
-    }
+    subscribe()
   } catch (e) {
     connectionError.value = requestError(e, signedIn || session.value?.authenticated || login
       ? t('登录后无法加载工作区，请重试。', 'Could not load your workspace after sign-in. Please retry.')
@@ -177,6 +164,81 @@ async function connect(signedIn = false) {
     loading.value = false
   }
 }
+async function onEvent(check = false) {
+  if (!workspace.value) return
+  try {
+    await refreshWorkspace()
+    if (!workspace.value) return
+    if (check) {
+      // Another tab may have replaced the session cookie.
+      subscribe()
+    } else {
+      if (page.value === 'home') refresh.value++
+      incoming.value = true
+    }
+  } catch (error) {
+    failure(error)
+  }
+}
+
+function subscribe() {
+  stopEvents?.()
+  if ('SharedWorker' in window) {
+    try {
+      const worker = new SharedWorker(new URL('./events.ts', import.meta.url), { type: 'module' })
+      worker.port.onmessage = (e) => {
+        if (e.data === 'closed') refreshWorkspace().catch(failure)
+        else onEvent(e.data === 'check')
+      }
+      worker.onerror = () => {
+        stopEvents?.()
+        followVisibleTab()
+      }
+      stopEvents = () => {
+        worker.onerror = null
+        worker.port.onmessage = null
+        worker.port.postMessage('close')
+        worker.port.close()
+      }
+      return
+    } catch {
+      // Some browsers expose SharedWorker but block it in private browsing.
+    }
+  }
+  followVisibleTab()
+}
+
+function followVisibleTab() {
+  let source: EventSource | undefined
+  function follow(event?: Event) {
+    source?.close()
+    if (document.hidden) return
+    if (event) refreshWorkspace().catch(failure)
+    source = new EventSource('/v1/web/events')
+    source.onmessage = () => onEvent()
+    source.addEventListener('revoked', expired)
+    source.onerror = () => {
+      if (source?.readyState === EventSource.CLOSED) refreshWorkspace().catch(failure)
+    }
+  }
+  follow()
+  document.addEventListener('visibilitychange', follow)
+  stopEvents = () => {
+    source?.close()
+    document.removeEventListener('visibilitychange', follow)
+  }
+}
+
+function pause() {
+  stopEvents?.()
+  stopEvents = undefined
+}
+function resume(e: PageTransitionEvent) {
+  if (e.persisted && workspace.value) onEvent(true)
+}
+window.addEventListener('pagehide', pause)
+window.addEventListener('pageshow', resume)
+
 function expired() {
   reset()
   toast(t('登录已失效，请重新登录。', 'Session expired. Sign in again.'))
@@ -227,7 +289,9 @@ async function markAllRead() {
 
 window.addEventListener('session-expired', expired)
 onUnmounted(() => {
-  events?.close()
+  pause()
+  window.removeEventListener('pagehide', pause)
+  window.removeEventListener('pageshow', resume)
   window.removeEventListener('session-expired', expired)
 })
 function shortcut(e: KeyboardEvent) {
