@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import {
   Activity,
+  LoaderCircle,
   ArrowRight,
   BookOpen,
   Bookmark,
@@ -26,7 +27,7 @@ import {
   dateText,
   overlay,
   studyPath,
-  failure,
+  requestError,
   workspace,
 } from './state'
 
@@ -35,19 +36,19 @@ const feed = ref(0)
 const events = ref<EventItem[]>([])
 const offset = ref<number>()
 const busy = ref(false)
-const failed = ref(false)
+const failed = ref('')
+const retry = ref<{ index: number; start: number; message: string }>()
 const resume = computed(
   () => dashboard.value?.resume ?? dashboard.value?.important[0] ?? dashboard.value?.activity[0]?.study
 )
 async function load() {
-  failed.value = false
+  failed.value = ''
   try {
     dashboard.value = await api<Overview>('overview')
-    events.value = latest(dashboard.value.activity)
-    offset.value = dashboard.value.activity.length === 6 ? 6 : undefined
+    events.value = dashboard.value.activity
+    offset.value = dashboard.value.activity_next_offset
   } catch (error) {
-    failed.value = true
-    failure(error)
+    failed.value = requestError(error, t('概览加载失败。', 'Overview unavailable.'))
   }
 }
 load()
@@ -72,17 +73,19 @@ function latest(all: EventItem[]) {
 async function selectFeed(index: number, start = 0) {
   if (busy.value) return
   busy.value = true
+  retry.value = undefined
   try {
     const filter = ['', 'records', 'replies'][index]
     const result = await api<Page<EventItem>>(
       'activity?offset=' + start + (filter ? '&filter=' + filter : '')
     )
+    // New activity can move a study across the page boundary between requests.
     const all = start ? events.value.concat(result.items) : result.items
     events.value = index ? all : latest(all)
     offset.value = result.next_offset
     feed.value = index
   } catch (error) {
-    failure(error)
+    retry.value = { index, start, message: requestError(error, t('动态加载失败。', 'Activity unavailable.')) }
   } finally {
     busy.value = false
   }
@@ -90,8 +93,9 @@ async function selectFeed(index: number, start = 0) {
 </script>
 
 <template>
-  <div class="empty" v-if="failed">
-    <button class="link" @click="load">{{ t('加载失败，重试', 'Try again') }}</button>
+  <div class="empty" v-if="failed" role="alert">
+    {{ failed }}
+    <button class="link" @click="load">{{ t('重试', 'Try again') }}</button>
   </div>
   <div class="wrap" v-if="dashboard">
     <div class="between heading">
@@ -152,6 +156,7 @@ async function selectFeed(index: number, start = 0) {
               v-for="(label, i) in [t('最新', 'Latest'), t('研究', 'Studies'), t('回复', 'Replies')]"
               :key="i"
               :class="{ active: feed === i }"
+              :disabled="busy"
               @click="selectFeed(i)"
             >
               {{ label }}
@@ -183,8 +188,13 @@ async function selectFeed(index: number, start = 0) {
           </span>
         </button>
         <div v-if="!events.length" class="empty">{{ t('暂无动态', 'No activity yet') }}</div>
-        <button v-if="offset" class="more link" @click="selectFeed(feed, offset)" :disabled="busy">
-          {{ t('加载更多动态', 'More activity') }}<ChevronRight />
+        <div v-if="retry" class="more" role="alert">
+          {{ retry.message }}
+          <button class="link" @click="selectFeed(retry.index, retry.start)">{{ t('重试', 'Retry') }}</button>
+        </div>
+        <button v-else-if="busy || offset" class="more link" @click="selectFeed(feed, offset)" :disabled="busy" :aria-busy="busy">
+          <template v-if="busy"><LoaderCircle class="spin" />{{ t('加载中…', 'Loading…') }}</template>
+          <template v-else>{{ t('加载更多动态', 'More activity') }}<ChevronRight /></template>
         </button>
       </section>
       <div class="stack">
@@ -430,7 +440,18 @@ small.row {
 .picks {
   padding-bottom: 6px;
 }
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+}
 .more {
+  text-align: center;
+  overflow-wrap: anywhere;
   padding: 17px;
   width: 100%;
 }

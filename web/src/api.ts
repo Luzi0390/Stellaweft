@@ -86,6 +86,7 @@ export interface Overview {
   important: Study[]
   open: Study[]
   activity: Activity[]
+  activity_next_offset?: number
   resume?: Study
 }
 
