@@ -93,6 +93,10 @@ func TestWebLoginAndRevocation(t *testing.T) {
 	call("DELETE", session+"s/others", nil, "", one, 200)
 	call("GET", session+"s", nil, "", two, 401)
 	call("GET", session+"s", nil, "", one, 200)
+	call("GET", "/v1/web/workspace", nil, "", nil, 401)
+	call("GET", "/v1/web/workspace", nil, "", one, 200)
+	call("GET", "/v1/web/records?space=999", nil, "", one, 404)
+	call("POST", "/v1/web/records", data{"title": "blocked"}, "", one, 404)
 	origin = "http://example.org"
 	call("POST", session, data{"token": owner}, "", nil, 403)
 	call("GET", session+"s", nil, "", one, 401)

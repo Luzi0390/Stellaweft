@@ -123,7 +123,7 @@ func TestHealthAndDoctor(t *testing.T) {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}
-	check("GET", 200, `{"status":"ok"}`)
+	check("GET", 200, `{"status":"ok","web":"disabled"}`+"\n")
 	check("POST", 405, "GET required\n")
 	if err := f.DB.Close(); err != nil {
 		t.Fatal(err)

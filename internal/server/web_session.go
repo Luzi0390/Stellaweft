@@ -196,7 +196,7 @@ func (c WebConfig) serveWeb(db *sql.DB, publicURL, path string, w http.ResponseW
 			}
 			err = change(tx, "DELETE FROM web_sessions WHERE credential=? AND id=?", u.id, id)
 		default:
-			err = problem("not_found")
+			out, err = webData(tx, u, method, path, r.URL.Query(), body, c)
 		}
 	}
 	if err == nil {
