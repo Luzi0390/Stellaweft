@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch, watchEffect } from 'vue'
-import { LayoutDashboard, LibraryBig, Bookmark, History, Network, ChevronsUpDown, ChevronRight, PanelLeft, Menu, Search, Bell, Moon, Sun, X, Radio, LogOut, Settings2, CircleHelp, Star, LockKeyhole, ArrowUpRight, Check } from '@lucide/vue'
+import { computed, nextTick, onUnmounted, ref, watch, watchEffect } from 'vue'
+import { LayoutDashboard, LibraryBig, Bookmark, History, Network, ChevronsUpDown, ChevronRight, PanelLeft, Menu, Search, Bell, Moon, Sun, X, Radio, LogOut, Settings2, CircleHelp, Star, LockKeyhole, Check } from '@lucide/vue'
 import { device, en, t, tx, dark, route, page, viewName, space, spaces, names, icons, people, go, login, guest, overlay, drawer, notice, searchHere, unread, activity, book, saved, selected, toast } from './state'
 import Overview from './Overview.vue'
+import Reader from './Reader.vue'
 import Library from './Library.vue'
 import Graph from './Graph.vue'
 import Login from './Login.vue'
@@ -17,6 +18,7 @@ const nav=computed(()=>[
 ] as const)
 const dialog=ref<HTMLDialogElement>()
 const main=ref<HTMLElement>()
+const libraryRoute=ref(route.value)
 const incoming=ref(false)
 function simulate(){
   overlay.value=''
@@ -36,7 +38,16 @@ watchEffect(()=>{
   document.documentElement.classList.toggle('night',dark.value)
   document.title=(device.value?viewName.value:t('登录','Sign in'))+' · Stellaweft'
 })
-watch(route,()=>main.value?.scrollTo(0,0))
+let listY=0
+watch(route,(current,old)=>{
+  if(page.value==='read') {
+    if(!old.startsWith('read/'))listY=main.value?.scrollTop??0
+  } else {
+    const back=old.startsWith('read/')&&libraryRoute.value===current
+    libraryRoute.value=current
+    nextTick(()=>main.value?.scrollTo(0,back?listY:0))
+  }
+})
 watch(device,()=>incoming.value=false)
 watch(overlay,v=>{if(v) dialog.value?.showModal(); else dialog.value?.close()},{flush:'post'})
 </script>
@@ -94,7 +105,10 @@ watch(overlay,v=>{if(v) dialog.value?.showModal(); else dialog.value?.close()},{
       <main ref="main" :class="{reading:page==='read'}">
         <Overview v-if="page==='home'"/>
         <Graph v-else-if="page==='graph'" :key="space"/>
-        <Library v-else :key="page==='read'?'reader':route"/>
+        <template v-else>
+          <Library v-show="!selected" :key="libraryRoute"/>
+          <Reader v-if="selected" :key="route+'-'+device" :study="selected"/>
+        </template>
       </main>
     </section>
     <dialog ref="dialog" class="floating" @cancel="overlay=''" @click.self="overlay=''">

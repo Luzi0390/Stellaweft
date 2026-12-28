@@ -82,7 +82,7 @@ function sync() {
 }
 export function go(next:string) {
   if(!location.hash) history.replaceState(null,'','#'+route.value)
-  if(location.hash!=='#'+next) history.pushState(null,'','#'+next)
+  if(location.hash!=='#'+next) history.pushState({from:route.value},'','#'+next)
   sync()
 }
 export function login(key:string) {
