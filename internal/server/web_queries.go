@@ -132,6 +132,9 @@ func webData(tx *sql.Tx, u identity, method, path string, q url.Values, body dat
 	if method == "GET" && kind == "records" && (sub == "" || sub == "replies") {
 		return webDetail(tx, u, sid, no, q, offset, cfg.Pagination.Replies, sub == "replies")
 	}
+	if sub == "" && (kind == "favorites" || kind == "reading") {
+		return webReading(tx, u, sid, no, method+" "+kind, body)
+	}
 	return nil, problem("not_found")
 }
 

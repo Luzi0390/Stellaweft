@@ -126,3 +126,45 @@ func TestWebDataSearch(t *testing.T) {
 		t.Fatal("read deleted record")
 	}
 }
+
+func TestWebDataReading(t *testing.T) {
+	tx := webFixture(t)
+	cfg := defaultWebConfig()
+	cfg.Reading.HistoryLimit = 1
+	guest := identity{id: 2, project: 2}
+	other := identity{id: 3, project: 2}
+	q := url.Values{"space": {"1"}}
+	call := func(u identity, method, path string, body data) data {
+		t.Helper()
+		got, err := webData(tx, u, method, path, q, body, cfg)
+		if err != nil {
+			t.Fatal(path, err)
+		}
+		return got
+	}
+	call(guest, "PUT", "favorites/1", nil)
+	call(guest, "PUT", "reading/1", data{"position": float64(54), "marks": []any{float64(43)}})
+	row := call(other, "GET", "records/1", nil)
+	if row["favorite"] != true || row["position"] != int64(0) || len(row["marks"].([]int64)) != 0 {
+		t.Fatal("unexpected shared state", row)
+	}
+	row = call(guest, "GET", "records/1", nil)
+	if row["position"] != int64(54) || row["marks"].([]int64)[0] != 43 {
+		t.Fatal("missing progress", row)
+	}
+	if _, err := webData(tx, guest, "PUT", "reading/1", url.Values{"space": {"2"}}, data{"position": float64(77)}, cfg); err == nil {
+		t.Fatal("private mutation allowed")
+	}
+	call(guest, "PUT", "reading/2", data{"position": float64(20)})
+	page, err := webData(tx, guest, "GET", "records", url.Values{"filter": {"recent"}}, nil, cfg)
+	if err != nil || len(page["items"].([]data)) != 1 || page["next_offset"] != nil {
+		t.Fatal("unexpected history", page, err)
+	}
+	if _, err := tx.Exec("UPDATE members SET active=0 WHERE space=1 AND project=2"); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := tx.QueryRow("SELECT (SELECT count(*) FROM web_reading)+(SELECT count(*) FROM web_favorites)+(SELECT count(*) FROM web_bookmarks)").Scan(&left); err != nil || left != 0 {
+		t.Fatal("residual reading data", left, err)
+	}
+}
