@@ -93,7 +93,8 @@ function jump(percent: number) {
   menu.value = false
 }
 function savePosition() {
-  const el = panel.value!
+  const el = panel.value
+  if (!el) return
   book.value.positions[id] = Math.round((el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)) * 100)
 }
 function toggleMark(percent: number) {
