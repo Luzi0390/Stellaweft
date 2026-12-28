@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import {
   Activity,
   LoaderCircle,
@@ -28,9 +28,14 @@ import {
   overlay,
   studyPath,
   requestError,
+  failure,
   workspace,
 } from './state'
 
+const props = defineProps<{ revision: number }>()
+const stream = ref<HTMLElement>()
+let loading = false
+let pending = false
 const dashboard = ref<Overview>()
 const feed = ref(0)
 const events = ref<EventItem[]>([])
@@ -42,16 +47,42 @@ const resume = computed(
   () => dashboard.value?.resume ?? dashboard.value?.important[0] ?? dashboard.value?.activity[0]?.study
 )
 async function load() {
+  if (loading || busy.value) {
+    pending = true
+    return
+  }
+  loading = true
+  pending = false
   failed.value = ''
   try {
-    dashboard.value = await api<Overview>('overview')
-    events.value = dashboard.value.activity
-    offset.value = dashboard.value.activity_next_offset
+    const next = await api<Overview>('overview')
+    // Keep the current row in view when new entries are inserted above it.
+    const main = stream.value?.closest('main')
+    const top = main?.getBoundingClientRect().top ?? 0
+    const anchor = main?.scrollTop && stream.value
+      ? Array.from(stream.value.querySelectorAll('.event')).find(el => el.getBoundingClientRect().bottom > top)
+      : undefined
+    const before = anchor?.getBoundingClientRect().top
+    if (!dashboard.value) {
+      events.value = next.activity
+      offset.value = next.activity_next_offset
+    } else if (!feed.value && !retry.value) {
+      events.value = latest(next.activity.concat(events.value))
+      offset.value = events.value.length < next.count ? events.value.length : undefined
+    }
+    dashboard.value = next
+    await nextTick()
+    if (main && anchor?.isConnected && before !== undefined)
+      main.scrollTop += anchor.getBoundingClientRect().top - before
   } catch (error) {
-    failed.value = requestError(error, t('概览加载失败。', 'Overview unavailable.'))
+    if (dashboard.value) failure(error)
+    else failed.value = requestError(error, t('概览加载失败。', 'Overview unavailable.'))
+  } finally {
+    loading = false
+    if (pending) load()
   }
 }
-load()
+watch(() => props.revision, load, { immediate: true })
 const stats = computed(
   () =>
     [
@@ -88,6 +119,7 @@ async function selectFeed(index: number, start = 0) {
     retry.value = { index, start, message: requestError(error, t('动态加载失败。', 'Activity unavailable.')) }
   } finally {
     busy.value = false
+    if (pending) load()
   }
 }
 </script>
@@ -148,7 +180,7 @@ async function selectFeed(index: number, start = 0) {
       </button>
     </div>
     <div class="dashboard">
-      <section class="card stream">
+      <section class="card stream" ref="stream">
         <div class="sectiontitle">
           <h2 class="row"><Activity />{{ t('最近动态', 'Activity') }}</h2>
           <div class="tabs">
@@ -165,7 +197,7 @@ async function selectFeed(index: number, start = 0) {
         </div>
         <button
           v-for="a in events"
-          :key="studyPath(a.study, a.reply?.id)"
+          :key="studyPath(a.study, feed ? a.reply?.id : undefined)"
           class="event"
           @click="go(studyPath(a.study, a.reply?.id))"
         >

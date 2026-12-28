@@ -85,6 +85,7 @@ const updates = ref<Page<Activity>>({ items: [] })
 const loading = ref(true)
 const connectionError = ref('')
 const refresh = ref(0)
+const activityRevision = ref(0)
 const libraryRoute = ref('')
 const graphSpace = computed(() => current.value ?? shared.value[0] ?? personal.value)
 const nickname = computed(() => graphSpace.value?.nickname || workspace.value?.project_name || '')
@@ -173,7 +174,7 @@ async function onEvent(check = false) {
       // Another tab may have replaced the session cookie.
       subscribe()
     } else {
-      if (page.value === 'home') refresh.value++
+      if (page.value === 'home') activityRevision.value++
       incoming.value = true
     }
   } catch (error) {
@@ -462,7 +463,7 @@ connect()
           {{ t('该空间不可访问。', 'This space is unavailable.') }}
           <button class="link" @click="go('home')">{{ t('返回概览', 'Overview') }}</button>
         </div>
-        <Overview v-else-if="page === 'home'" :key="refresh" />
+        <Overview v-else-if="page === 'home'" :key="refresh" :revision="activityRevision" />
         <Graph v-else-if="page === 'graph'" :key="route" />
         <template v-else>
           <Library
