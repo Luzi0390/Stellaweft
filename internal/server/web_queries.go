@@ -181,6 +181,8 @@ func webPage(items []data, offset, limit int) data {
 }
 
 func webActivity(tx *sql.Tx, u identity, sid int64, filter string, offset, limit int) (data, error) {
+	join := webEvents + " LEFT JOIN replies p ON p.id=e.reply"
+	order := "e.created DESC,e.reply DESC,e.record DESC"
 	condition := ""
 	switch filter {
 	case "records":
@@ -190,12 +192,15 @@ func webActivity(tx *sql.Tx, u identity, sid int64, filter string, offset, limit
 	case "unread":
 		condition = " AND v.reply IS NULL"
 	case "":
+		// Select one event per visible study before applying the page offset.
+		join = ` LEFT JOIN replies p ON p.id=(SELECT id FROM replies
+ WHERE record=r.id AND created>=r.created ORDER BY created DESC,id DESC LIMIT 1)`
+		order = "coalesce(p.created,r.created) DESC,coalesce(p.id,0) DESC,r.id DESC"
 	default:
 		return nil, problem("invalid_params")
 	}
-	rows, err := webStudies(tx, "SELECT "+webFields+","+webReplyFields+webRecords+webEvents+`
- LEFT JOIN replies p ON p.id=e.reply WHERE `+webActive+condition+`
- ORDER BY e.created DESC,e.reply DESC,e.record DESC LIMIT ?4 OFFSET ?5`, u.project, u.id, sid, limit+1, offset)
+	rows, err := webStudies(tx, "SELECT "+webFields+","+webReplyFields+webRecords+join+
+		" WHERE "+webActive+condition+" ORDER BY "+order+" LIMIT ?4 OFFSET ?5", u.project, u.id, sid, limit+1, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -226,6 +231,9 @@ func webOverview(tx *sql.Tx, u identity) (data, error) {
 		return nil, err
 	}
 	out := data{"count": count, "questions": questions, "unread": unread, "activity": activity["items"], "resume": nil}
+	if next, ok := activity["next_offset"]; ok {
+		out["activity_next_offset"] = next
+	}
 	for key, clause := range map[string]string{
 		"important": webActive + " AND r.important ORDER BY r.id DESC LIMIT 4",
 		"open":      webActive + " AND r.kind='question' AND NOT r.resolved ORDER BY r.id DESC LIMIT 4",

@@ -61,6 +61,9 @@ func TestWebDataScope(t *testing.T) {
 		if got["unread"] != int(want) || got["count"] != int(want)-2 || got["questions"] != 1 || got["resume"] != nil {
 			t.Fatalf("unexpected overview %v", got)
 		}
+		if len(got["activity"].([]data)) != got["count"] || got["activity_next_offset"] != nil {
+			t.Fatal("expected one activity per visible study", got)
+		}
 		for _, a := range got["activity"].([]data) {
 			if a["study"].(data)["space"] == int64(2) {
 				t.Fatal("private content in shared activity")
@@ -73,6 +76,58 @@ func TestWebDataScope(t *testing.T) {
 		}
 	}
 }
+
+func TestWebActivityPages(t *testing.T) {
+	tx := webFixture(t)
+	_, err := tx.Exec(`
+ INSERT INTO records(space,no,topic,author,kind,title,summary,content,evidence,refs,target,verification)
+ SELECT 1,n,1,1,'note','Note','Note','Note','','[]','','hypothesis'
+ FROM (SELECT 3 n UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8)
+ ORDER BY n;
+ UPDATE records SET created='2026-01-01 00:00:00';
+ UPDATE replies SET created='2026-01-01 00:00:00';`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := defaultWebConfig()
+	guest := identity{id: 2, project: 2}
+	get := func(path string, q url.Values) data {
+		t.Helper()
+		got, err := webData(tx, guest, "GET", path, q, nil, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	overview := get("overview", nil)
+	items := overview["activity"].([]data)
+	if len(items) != 6 || overview["activity_next_offset"] != 6 || items[0]["reply"].(data)["id"] != int64(9) {
+		t.Fatal("unexpected first page", overview)
+	}
+	for filter, want := range map[string]int{"records": 8, "replies": 2, "unread": 10} {
+		page := get("activity", url.Values{"filter": {filter}})
+		if len(page["items"].([]data)) != want {
+			t.Fatal(filter, page)
+		}
+	}
+	cfg.Pagination.Records = 1
+	second := get("activity", url.Values{"offset": {"6"}})
+	last := get("activity", url.Values{"offset": {"7"}})
+	if second["next_offset"] != 7 || last["next_offset"] != nil {
+		t.Fatal("unexpected continuation", second, last)
+	}
+	items = append(items, second["items"].([]data)...)
+	items = append(items, last["items"].([]data)...)
+	if len(items) != 8 {
+		t.Fatal("unexpected study count", items)
+	}
+	for i, want := range []int64{1, 8, 7, 6, 5, 4, 3, 2} {
+		if study := items[i]["study"].(data); study["space"] != int64(1) || study["id"] != want {
+			t.Fatalf("item %d: want study %d, got %v", i, want, study)
+		}
+	}
+}
+
 func TestWebDataSearch(t *testing.T) {
 	tx := webFixture(t)
 	cfg := defaultWebConfig()
