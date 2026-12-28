@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { FileKey, ArrowRight, Terminal, Eye, EyeOff } from '@lucide/vue'
-import { t, en, session } from './state'
+import { t, en, session, requestError } from './state'
 import { api } from './api'
 
 const emit = defineEmits<{ signedIn: [] }>()
@@ -9,19 +9,24 @@ const token = ref('')
 const show = ref(false)
 const remember = ref(false)
 const busy = ref(false)
-const error = ref(false)
+const error = ref('')
 
 async function enter() {
   if (!token.value.trim() || busy.value) return
   busy.value = true
-  error.value = false
+  error.value = ''
   const value = token.value.trim()
   token.value = ''
   try {
     await api('session', 'POST', { token: value, remember: remember.value })
     emit('signedIn')
-  } catch {
-    error.value = true
+  } catch (e) {
+    const status = e instanceof Error ? e.message : ''
+    error.value = requestError(e, status === '401'
+      ? t('项目令牌无效或已撤销。', 'The project token is invalid or revoked.')
+      : status === '403'
+        ? t('当前地址不允许令牌登录，请检查服务地址或登录策略。', 'Token sign-in is blocked. Check the address or login policy.')
+        : t('登录请求失败，请稍后重试。', 'Sign-in failed. Please try again.'))
   } finally {
     busy.value = false
   }
@@ -37,10 +42,10 @@ async function chooseFile(e: Event) {
     if (file.size > 1024) throw new Error()
     const value = (await file.text()).trim()
     if (!value || /\s/.test(value)) throw new Error()
-    error.value = false
+    error.value = ''
     token.value = value
   } catch {
-    error.value = true
+    error.value = t('无法读取令牌文件，请检查文件内容。', 'Could not read the token file. Check its contents.')
   }
 }
 </script>
@@ -91,10 +96,10 @@ async function chooseFile(e: Event) {
           </label>
         </div>
         <p v-if="error" role="alert">
-          {{ t('登录失败，请检查项目令牌或服务地址。', 'Sign-in failed. Check the token and service URL.') }}
+          {{ error }}
         </p>
         <button class="primary" :disabled="busy || !token.trim()">
-          {{ t('登录', 'Sign in') }}<ArrowRight />
+          {{ busy ? t('登录中…', 'Signing in…') : t('登录', 'Sign in') }}<ArrowRight />
         </button>
       </template>
       <template v-if="session?.cli_login">

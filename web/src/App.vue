@@ -57,6 +57,7 @@ import {
   studyPath,
   record,
   failure,
+  requestError,
   dateText,
 } from './state'
 import Overview from './Overview.vue'
@@ -82,7 +83,7 @@ const incoming = ref(false)
 const sessions = ref<BrowserSession[]>([])
 const updates = ref<Page<Activity>>({ items: [] })
 const loading = ref(true)
-const failed = ref(false)
+const connectionError = ref('')
 const refresh = ref(0)
 const libraryRoute = ref('')
 const graphSpace = computed(() => current.value ?? shared.value[0] ?? personal.value)
@@ -121,7 +122,7 @@ async function refreshWorkspace() {
   setCredential(next.credential_id)
   workspace.value = next
 }
-async function connect() {
+async function connect(signedIn = false) {
   // Strip the one-time code before any navigation or network request.
   const login = location.hash.startsWith('#login=') ? new URLSearchParams(location.hash.slice(1)) : null
   if (login) {
@@ -134,20 +135,24 @@ async function connect() {
   }
   sync()
   loading.value = true
-  failed.value = false
+  connectionError.value = ''
   reset()
   try {
     session.value = await api<Session>('session')
     if (login) {
       try {
         await api('session', 'POST', { code: login.get('login') })
-      } catch {
-        toast(
-          t('临时登录失败，请通过 CLI 重新打开。', 'Temporary sign-in failed. Open a new link from the CLI.')
-        )
+      } catch (e) {
+        toast(requestError(e, t('临时登录失败，请通过 CLI 重新打开。', 'Temporary sign-in failed. Open a new link from the CLI.')))
         return
       }
-    } else if (!session.value.authenticated) return
+    } else if (!session.value.authenticated) {
+      if (signedIn) connectionError.value = t(
+        '令牌验证成功，但浏览器未保留会话。请允许本站使用 Cookie 后重试。',
+        'The token was accepted but the session was lost. Allow cookies for this site and retry.'
+      )
+      return
+    }
     await refreshWorkspace()
     if (!workspace.value) return
     events = new EventSource('/v1/web/events')
@@ -164,8 +169,10 @@ async function connect() {
     events.onerror = () => {
       if (events?.readyState === EventSource.CLOSED) refreshWorkspace().catch(failure)
     }
-  } catch {
-    failed.value = true
+  } catch (e) {
+    connectionError.value = requestError(e, signedIn || session.value?.authenticated || login
+      ? t('登录后无法加载工作区，请重试。', 'Could not load your workspace after sign-in. Please retry.')
+      : t('无法检查登录状态，请重试。', 'Could not check your session. Please retry.'))
   } finally {
     loading.value = false
   }
@@ -291,11 +298,11 @@ connect()
     </defs>
   </svg>
   <div class="empty" v-if="loading">{{ t('正在连接…', 'Connecting…') }}</div>
-  <div class="empty" v-else-if="failed">
-    {{ t('无法连接阅览室。', 'Could not open the reading room.') }}
-    <button class="link" @click="connect">{{ t('重试', 'Try again') }}</button>
+  <div class="empty" v-else-if="connectionError" role="alert">
+    {{ connectionError }}
+    <button class="link" @click="connect()">{{ t('重试', 'Try again') }}</button>
   </div>
-  <Login v-else-if="!workspace" @signed-in="connect" />
+  <Login v-else-if="!workspace" @signed-in="connect(true)" />
   <div v-else class="shell" :class="{ compact, drawer }">
     <button v-if="drawer" class="scrim" @click="drawer = false" aria-label="Close"></button>
     <aside class="sidebar">
