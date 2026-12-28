@@ -160,6 +160,10 @@ func TestWebDataReading(t *testing.T) {
 	if err != nil || len(page["items"].([]data)) != 1 || page["next_offset"] != nil {
 		t.Fatal("unexpected history", page, err)
 	}
+	var timed, withProgress int
+	if err := tx.QueryRow("SELECT count(updated),count(progress) FROM web_reading WHERE credential=2").Scan(&timed, &withProgress); err != nil || timed != 1 || withProgress != 2 {
+		t.Fatal("history retention altered progress or retained surplus timestamps", timed, withProgress, err)
+	}
 	if _, err := tx.Exec("UPDATE members SET active=0 WHERE space=1 AND project=2"); err != nil {
 		t.Fatal(err)
 	}

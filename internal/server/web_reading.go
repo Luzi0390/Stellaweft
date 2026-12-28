@@ -1,8 +1,6 @@
 package server
 
-import (
-	"database/sql"
-)
+import "database/sql"
 
 func webPercent(value any) (int, error) {
 	n, ok := value.(float64)
@@ -13,7 +11,7 @@ func webPercent(value any) (int, error) {
 }
 
 // webData has already checked membership in sid within this transaction.
-func webReading(tx *sql.Tx, u identity, sid, no int64, operation string, body data) (data, error) {
+func webReading(tx *sql.Tx, u identity, sid, no int64, operation string, body data, historyLimit int) (data, error) {
 	var id int64
 	err := tx.QueryRow("SELECT id FROM records WHERE space=? AND no=? AND status!='deleted'", sid, no).Scan(&id)
 	if err == sql.ErrNoRows {
@@ -70,6 +68,12 @@ func webReading(tx *sql.Tx, u identity, sid, no int64, operation string, body da
 			_, err = tx.Exec(`INSERT INTO web_reading(credential,record,progress,updated) VALUES(?,?,?,strftime('%Y-%m-%d %H:%M:%f','now'))
  ON CONFLICT(credential,record) DO UPDATE SET progress=excluded.progress,updated=excluded.updated`, u.id, id, progress)
 			if err != nil {
+				return nil, err
+			}
+			// Forget old visit times but retain progress for resuming a study.
+			if _, err = tx.Exec(`UPDATE web_reading SET updated=NULL WHERE rowid IN (
+ SELECT rowid FROM web_reading WHERE credential=? AND updated IS NOT NULL
+ ORDER BY updated DESC,record DESC LIMIT -1 OFFSET ?)`, u.id, historyLimit); err != nil {
 				return nil, err
 			}
 		}

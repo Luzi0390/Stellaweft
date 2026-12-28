@@ -135,7 +135,7 @@ func webData(tx *sql.Tx, u identity, method, path string, q url.Values, body dat
 		return webDetail(tx, u, sid, no, q, offset, cfg.Pagination.Replies, sub == "replies")
 	}
 	if sub == "" && (kind == "favorites" || kind == "reading") {
-		return webReading(tx, u, sid, no, method+" "+kind, body)
+		return webReading(tx, u, sid, no, method+" "+kind, body, cfg.Reading.HistoryLimit)
 	}
 	return nil, problem("not_found")
 }
@@ -229,7 +229,7 @@ func webOverview(tx *sql.Tx, u identity) (data, error) {
 	for key, clause := range map[string]string{
 		"important": webActive + " AND r.important ORDER BY r.id DESC LIMIT 4",
 		"open":      webActive + " AND r.kind='question' AND NOT r.resolved ORDER BY r.id DESC LIMIT 4",
-		"resume":    "h.record IS NOT NULL ORDER BY h.updated DESC,r.id DESC LIMIT 1",
+		"resume":    "h.updated IS NOT NULL ORDER BY h.updated DESC,r.id DESC LIMIT 1",
 	} {
 		items, err := webStudies(tx, "SELECT "+webFields+webRecords+" WHERE "+clause, u.project, u.id, 0)
 		if err != nil {
@@ -293,7 +293,7 @@ func webList(tx *sql.Tx, u identity, sid int64, q url.Values, offset int, cfg We
 		where += " AND f.record IS NOT NULL"
 		order = "f.created DESC,r.id DESC"
 	case "recent":
-		where += " AND h.record IS NOT NULL"
+		where += " AND h.updated IS NOT NULL"
 		order = "h.updated DESC,r.id DESC"
 	case "questions":
 		where += " AND r.kind='question' AND NOT r.resolved"

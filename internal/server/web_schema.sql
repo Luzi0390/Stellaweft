@@ -18,8 +18,9 @@ CREATE TABLE web_favorites (
 CREATE TABLE web_reading (
  credential INTEGER NOT NULL REFERENCES credentials, record INTEGER NOT NULL REFERENCES records,
  progress INTEGER NOT NULL DEFAULT 0 CHECK(progress BETWEEN 0 AND 100),
- updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(credential,record)
+ updated TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(credential,record)
 );
+CREATE INDEX web_recent ON web_reading(credential,updated DESC,record DESC) WHERE updated IS NOT NULL;
 CREATE TABLE web_bookmarks (
  credential INTEGER NOT NULL REFERENCES credentials, record INTEGER NOT NULL REFERENCES records,
  progress INTEGER NOT NULL CHECK(progress BETWEEN 0 AND 100), PRIMARY KEY(credential,record,progress)
