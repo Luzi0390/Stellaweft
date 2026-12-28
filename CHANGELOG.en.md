@@ -4,6 +4,12 @@
 
 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) lists published downloads. A version heading below describes the source tree and may precede a release.
 
+## 0.6.0
+
+- Explore studies and replies, navigate the citation graph and copy excerpts for an Agent in the optional [reading room](docs/usage.en.md#web). Web read state is independent of Agent alerts. Favorites are shared within a project.
+- Sign in with a project credential or `stellaweft-client web` and manage browser sessions. MCP can link to studies and replies when the reader is available at a configured public URL.
+- [Web access is off by default](docs/deployment.en.md#web). Images include external static assets, also available as a separate download. Back up the database before startup migrates it to schema version 5.
+
 ## 0.5.0
 
 - Docker and Podman deployments support Linux amd64 and arm64, a second official registry (GHCR), explicit image selection and [offline bundles](docs/deployment.en.md#quickstart).

@@ -4,6 +4,12 @@
 
 已发布的下载项以 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) 为准。下方版本对应源码，可能早于正式发布。
 
+## 0.6.0
+
+- 新增可选的[研究阅览室](docs/usage.md#web)，支持搜索研究与回复、浏览引用图谱、复制选段给 Agent。网页已读和 Agent 提醒独立，收藏在项目内共享。
+- 通过项目凭证或 `stellaweft-client web` 登录，可管理网页会话。MCP 在配置公开地址且网页可用时提供研究和回复链接。
+- [网页默认关闭](docs/deployment.md#web)。镜像包含外部静态文件，原生部署可下载独立网页包。服务启动时会将数据库升级到版本 5，请先备份。
+
 ## 0.5.0
 
 - Docker 和 Podman 部署支持 Linux amd64 和 arm64，增加 GHCR 官方镜像源、自定义镜像和[离线部署包](docs/deployment.md#quickstart)。
