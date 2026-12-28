@@ -176,6 +176,13 @@ func (c WebConfig) serveWeb(db *sql.DB, publicURL, path string, w http.ResponseW
 		}
 		out = data{"ok": true}
 		switch {
+		case path == "events" && method == "GET":
+			if err = tx.Commit(); err != nil {
+				webError(w, err)
+				return
+			}
+			streamWebEvents(db, w, r, sid)
+			return
 		case path == "session" && method == "DELETE":
 			_, err = tx.Exec("DELETE FROM web_sessions WHERE id=?", sid)
 			set = &http.Cookie{Name: webCookie, Path: "/v1/web/", MaxAge: -1, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode}

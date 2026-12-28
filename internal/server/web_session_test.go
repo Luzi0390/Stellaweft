@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
 	"database/sql"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"stellaweft/internal/shared"
 )
@@ -140,4 +142,44 @@ func TestWebDisabledOrIncompatible(t *testing.T) {
 			cfg.Enabled = false
 		}
 	}
+}
+
+func TestWebStreamRechecksSession(t *testing.T) {
+	db, cfg, _, owner := newWebService(t)
+	srv := httptest.NewServer(handler(db, []string{"127.0.0.1"}, "", 10, cfg))
+	defer srv.Close()
+	client := &http.Client{Timeout: 10 * time.Second}
+	payload, _ := json.Marshal(data{"token": owner})
+	req, _ := http.NewRequest("POST", srv.URL+"/v1/web/session", bytes.NewReader(payload))
+	req.Header.Set("Origin", srv.URL)
+	req.Header.Set("X-Stellaweft-Web", "1")
+	login, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login.Body.Close()
+	if login.StatusCode != 200 {
+		t.Fatal("login failed")
+	}
+	req, _ = http.NewRequest("GET", srv.URL+"/v1/web/events", nil)
+	req.AddCookie(login.Cookies()[0])
+	req.Header.Set("Last-Event-ID", "outdated")
+	stream, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Body.Close()
+	lines := bufio.NewScanner(stream.Body)
+	if !lines.Scan() || !strings.HasPrefix(lines.Text(), "id: ") || !lines.Scan() || lines.Text() != `data: {"updates":true}` {
+		t.Fatal("missing update")
+	}
+	if _, err = db.Exec("UPDATE credentials SET revoked=1 WHERE project IS NOT NULL"); err != nil {
+		t.Fatal(err)
+	}
+	for lines.Scan() {
+		if lines.Text() == "event: revoked" {
+			return
+		}
+	}
+	t.Fatal("stream did not end on revocation", lines.Err())
 }
