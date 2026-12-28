@@ -75,9 +75,17 @@ export function toast(text: string) {
   clearTimeout(timeout)
   timeout = window.setTimeout(() => (notice.value = ''), 3000)
 }
+export function requestError(error: unknown, fallback: string) {
+  if (error instanceof Error && error.name === 'TimeoutError')
+    return t('请求超过 15 秒，请重试。', 'Request timed out after 15 seconds. Please retry.')
+  if (error instanceof TypeError)
+    return t('网络连接中断，请检查网络后重试。', 'Connection failed. Check your network and retry.')
+  const id = (error as { requestId?: string })?.requestId
+  return id ? fallback + t(' 请求编号 ', ' Request ID ') + id : fallback
+}
 export function failure(error: unknown) {
   if (error instanceof Error && error.name === 'AbortError') return
-  toast(t('操作失败，请检查连接或访问权限。', 'Request failed. Check your connection or access.'))
+  toast(requestError(error, t('操作失败，请检查连接或访问权限。', 'Request failed. Check your connection or access.')))
 }
 export async function toggleStar(study: Study) {
   const next = !study.favorite

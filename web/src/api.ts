@@ -115,18 +115,34 @@ export async function api<T = void>(
     headers['Content-Type'] = 'application/json'
   }
   if (credential) headers['X-Stellaweft-Credential'] = String(credential)
-  const result = await fetch('/v1/web/' + path, {
-    method,
-    signal,
-    mode: 'same-origin',
-    credentials: 'same-origin',
-    redirect: 'error',
-    cache: 'no-store',
-    headers,
-    body: body && JSON.stringify(body),
-    keepalive: method === 'PUT',
-  })
-  if (result.status === 401 && path !== 'session') window.dispatchEvent(new Event('session-expired'))
-  if (!result.ok) throw new Error(String(result.status))
-  return result.status === 204 ? (undefined as T) : result.json()
+  // Keep the deadline active until the response body has been consumed.
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  if (signal?.aborted) cancel()
+  else signal?.addEventListener('abort', cancel, { once: true })
+  const timer = window.setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), 15000)
+  try {
+    const result = await fetch('/v1/web/' + path, {
+      method,
+      signal: controller.signal,
+      mode: 'same-origin',
+      credentials: 'same-origin',
+      redirect: 'error',
+      cache: 'no-store',
+      headers,
+      body: body && JSON.stringify(body),
+      keepalive: method === 'PUT',
+    })
+    if (result.status === 401 && path !== 'session') window.dispatchEvent(new Event('session-expired'))
+    if (!result.ok) {
+      throw Object.assign(new Error(String(result.status)), { requestId: result.headers.get('X-Request-ID') })
+    }
+    return result.status === 204 ? (undefined as T) : await result.json()
+  } catch (error) {
+    if (controller.signal.aborted) throw controller.signal.reason
+    throw error
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
+  }
 }
