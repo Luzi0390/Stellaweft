@@ -156,8 +156,12 @@ jobs:
           test "$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')" = "linux/$ARCH"
           test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "${RESUME:-$GITHUB_SHA}"
           test "$(docker run --rm "$image" version)" = "$VERSION"
-          docker run -d --name proof --tmpfs /app:uid=1000,gid=1000 "$image" start
+          docker run -d --name proof --tmpfs /verify:uid=1000,gid=1000 --workdir /verify "$image" start
           trap 'docker rm -f proof' EXIT
+          docker cp proof:/app/web web/dist
+          jq -e --arg v "$VERSION" '.version == $v' web/dist/version.json
+          test -s web/dist/index.html
+          test -s web/dist/assets/THIRD_PARTY_NOTICES.txt
           for n in {1..20}; do
             if docker exec proof wget -qO- http://127.0.0.1:38193/v1/health; then
               docker save -o "linux-$ARCH.tar" "$image"

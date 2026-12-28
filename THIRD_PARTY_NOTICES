@@ -4,7 +4,8 @@ Stellaweft | Third-party software notices
 Third-party components retain their own copyrights and license terms.
 These notices cover the Go application for Windows amd64 (Go 1.27.3)
 and Linux in Docker (Go 1.27.1), with CGO disabled. The base operating
-system is outside the scope of this file.
+system is outside the scope of this file. Web dependency notices ship in
+web/assets/THIRD_PARTY_NOTICES.txt in the image and the Web archive.
 
 The module list covers both targets. github.com/google/uuid is used by
 modernc.org/libc on Linux amd64. Its code is absent from the Windows build.

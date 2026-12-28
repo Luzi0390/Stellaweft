@@ -5,7 +5,17 @@
 !internal/**/*.go
 **/*_test.go
 !internal/server/schema.sql
+!internal/server/web_schema.sql
 !VERSION
 !LICENSE
 !deploy/docker-entrypoint.sh
 !THIRD_PARTY_NOTICES
+!web/package.json
+!web/package-lock.json
+!web/index.html
+!web/tsconfig.json
+!web/vite.config.ts
+!web/src/**/*.ts
+!web/src/**/*.vue
+!web/src/**/*.css
+!web/src/**/*.webp

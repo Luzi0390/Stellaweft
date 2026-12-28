@@ -1,3 +1,11 @@
+FROM node:24-bookworm-slim AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY VERSION /src/
+COPY web/ ./
+RUN npm run build
+
 FROM golang:1.27.1-bookworm AS builder
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -13,6 +21,7 @@ FROM alpine:3.25
 WORKDIR /app
 COPY --from=builder /out/stellaweft /usr/local/bin/stellaweft
 COPY LICENSE THIRD_PARTY_NOTICES /app/
+COPY --from=web /src/web/dist/ /app/web/
 COPY --chmod=755 deploy/docker-entrypoint.sh /usr/local/bin/
 RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh
 USER 1000:1000
