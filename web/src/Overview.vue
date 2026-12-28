@@ -15,7 +15,19 @@ import {
 } from '@lucide/vue'
 import { api, type Activity as EventItem, type Overview, type Page } from './api'
 import {
-  shared, types, tx, t, en, go, toggleStar, names, dateText, overlay, studyPath, failure, workspace
+  shared,
+  types,
+  tx,
+  t,
+  en,
+  go,
+  toggleStar,
+  names,
+  dateText,
+  overlay,
+  studyPath,
+  failure,
+  workspace,
 } from './state'
 
 const dashboard = ref<Overview>()
@@ -24,7 +36,9 @@ const events = ref<EventItem[]>([])
 const offset = ref<number>()
 const busy = ref(false)
 const failed = ref(false)
-const resume = computed(() => dashboard.value?.resume ?? dashboard.value?.important[0] ?? dashboard.value?.activity[0]?.study)
+const resume = computed(
+  () => dashboard.value?.resume ?? dashboard.value?.important[0] ?? dashboard.value?.activity[0]?.study
+)
 async function load() {
   failed.value = false
   try {
@@ -40,47 +54,51 @@ load()
 const stats = computed(
   () =>
     [
-      [
-        Files,
-        t('共享研究', 'Shared research'),
-        dashboard.value?.count ?? 0,
-        'library',
-      ],
+      [Files, t('共享研究', 'Shared research'), dashboard.value?.count ?? 0, 'library'],
       [Layers, t('共享空间', 'Shared spaces'), shared.value.length, 'spaces'],
       [CircleHelp, t('待解决问题', 'Open questions'), dashboard.value?.questions ?? 0, 'questions'],
       [MessageSquare, t('未读动态', 'Unread updates'), workspace.value?.unread ?? 0, 'updates'],
     ] as const
 )
-function latest(all:EventItem[]) {
+function latest(all: EventItem[]) {
   const keys = new Set<string>()
-  return all.filter(a => {
+  return all.filter((a) => {
     const key = studyPath(a.study)
     if (keys.has(key)) return false
     keys.add(key)
     return true
   })
 }
-async function selectFeed(index: number, start=0) {
+async function selectFeed(index: number, start = 0) {
   if (busy.value) return
   busy.value = true
   try {
     const filter = ['', 'records', 'replies'][index]
-    const result = await api<Page<EventItem>>('activity?offset='+start+(filter ? '&filter='+filter : ''))
+    const result = await api<Page<EventItem>>(
+      'activity?offset=' + start + (filter ? '&filter=' + filter : '')
+    )
     const all = start ? events.value.concat(result.items) : result.items
     events.value = index ? all : latest(all)
     offset.value = result.next_offset
     feed.value = index
-  } catch(error) { failure(error) }
-  finally { busy.value = false }
+  } catch (error) {
+    failure(error)
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 
 <template>
-  <div class="empty" v-if="failed"><button class="link" @click="load">{{ t('加载失败，重试','Try again') }}</button></div>
+  <div class="empty" v-if="failed">
+    <button class="link" @click="load">{{ t('加载失败，重试', 'Try again') }}</button>
+  </div>
   <div class="wrap" v-if="dashboard">
     <div class="between heading">
       <h1>{{ t('研究概览', 'Research overview') }}</h1>
-      <span class="row"><CalendarDays />{{ new Date().toLocaleDateString(en ? 'en' : 'zh-CN', {dateStyle:'full'}) }}</span>
+      <span class="row"
+        ><CalendarDays />{{ new Date().toLocaleDateString(en ? 'en' : 'zh-CN', { dateStyle: 'full' }) }}</span
+      >
     </div>
     <section v-if="resume" class="hero">
       <div class="row">
@@ -103,7 +121,14 @@ async function selectFeed(index: number, start=0) {
     <section class="hero" v-else>
       <div class="row"><BookOpen /> Stellaweft</div>
       <h2>{{ t('欢迎来到研究阅览室', 'Welcome to the reading room') }}</h2>
-      <div class="row action">{{ t('共享研究将在这里显示。你可以通过 Agent 发布研究。', 'Shared research will appear here. Publish through your Agent.') }}</div>
+      <div class="row action">
+        {{
+          t(
+            '共享研究将在这里显示。你可以通过 Agent 发布研究。',
+            'Shared research will appear here. Publish through your Agent.'
+          )
+        }}
+      </div>
     </section>
     <div class="card stats">
       <button
@@ -137,9 +162,11 @@ async function selectFeed(index: number, start=0) {
           v-for="a in events"
           :key="studyPath(a.study, a.reply?.id)"
           class="event"
-          @click="go(studyPath(a.study,a.reply?.id))"
+          @click="go(studyPath(a.study, a.reply?.id))"
         >
-          <span class="avatar" :class="'a' + ((a.reply || a.study).author.charCodeAt(0) % 5)">{{ (a.reply || a.study).author[0] }}</span>
+          <span class="avatar" :class="'a' + ((a.reply || a.study).author.charCodeAt(0) % 5)">{{
+            (a.reply || a.study).author[0]
+          }}</span>
           <span class="event-info">
             <span class="row who"
               ><b>{{ (a.reply || a.study).author }}</b
@@ -150,13 +177,13 @@ async function selectFeed(index: number, start=0) {
             <strong class="cut">{{ a.study.title }}</strong>
             <span v-if="a.reply" class="cut excerpt">{{ a.reply.text }}</span>
             <small class="row"
-              ><i class="dot" :class="'s' + ((a.study.space - 1) % 3 + 1)"></i>{{ names[a.study.space]
+              ><i class="dot" :class="'s' + (((a.study.space - 1) % 3) + 1)"></i>{{ names[a.study.space]
               }}<span>·</span> R{{ a.study.id }}</small
             >
           </span>
         </button>
         <div v-if="!events.length" class="empty">{{ t('暂无动态', 'No activity yet') }}</div>
-        <button v-if="offset" class="more link" @click="selectFeed(feed,offset)" :disabled="busy">
+        <button v-if="offset" class="more link" @click="selectFeed(feed, offset)" :disabled="busy">
           {{ t('加载更多动态', 'More activity') }}<ChevronRight />
         </button>
       </section>
@@ -172,12 +199,14 @@ async function selectFeed(index: number, start=0) {
               {{ t('全部', 'All') }}<ChevronRight />
             </button>
           </div>
-          <p v-if="!list.length" class="empty">{{ t('暂无记录','No records yet') }}</p>
+          <p v-if="!list.length" class="empty">{{ t('暂无记录', 'No records yet') }}</p>
           <div v-for="s in list.slice(0, 3)" :key="studyPath(s)" class="pick">
             <button @click="go(studyPath(s))">
               <strong class="clamp">{{ s.title }}</strong>
               <small class="row"
-                ><i class="dot" :class="'s' + ((s.space - 1) % 3 + 1)"></i>{{ names[s.space] }} · R{{ s.id }}</small
+                ><i class="dot" :class="'s' + (((s.space - 1) % 3) + 1)"></i>{{ names[s.space] }} · R{{
+                  s.id
+                }}</small
               >
             </button>
             <button

@@ -18,14 +18,29 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import hljs from 'highlight.js/lib/core'
 import python from 'highlight.js/lib/languages/python'
-import {api, credential, type Detail, type Study, type Page, type Reply} from './api'
+import { api, credential, type Detail, type Study, type Page, type Reply } from './api'
 import {
-  active, copyText, current, go, names, route, states, t, toggleStar, tx, types,
-  record, space, session, studyPath, failure, dateText,
+  active,
+  copyText,
+  current,
+  go,
+  names,
+  route,
+  states,
+  t,
+  toggleStar,
+  tx,
+  types,
+  record,
+  space,
+  session,
+  studyPath,
+  failure,
+  dateText,
 } from './state'
 import Graph from './Graph.vue'
 
-const emit = defineEmits<{seen:[]}>()
+const emit = defineEmits<{ seen: [] }>()
 const study = ref<Detail>()
 const id = record.value
 const sid = space.value
@@ -70,7 +85,7 @@ const html = computed(() =>
     .join('')
 )
 let observer: IntersectionObserver
-const timers = new Map<Element,number>()
+const timers = new Map<Element, number>()
 let positionTimer = 0
 let pending = false
 const progress = ref(0)
@@ -92,61 +107,74 @@ function flushPosition() {
   clearTimeout(positionTimer)
   if (!pending || !credential) return
   pending = false
-  api(readingPath,'PUT',{position:progress.value}).catch(failure)
+  api(readingPath, 'PUT', { position: progress.value }).catch(failure)
 }
 function savePosition() {
   const el = panel.value
   if (!el) return
-  progress.value = Math.max(0,Math.min(100,Math.round((el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)) * 100)))
+  progress.value = Math.max(
+    0,
+    Math.min(100, Math.round((el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)) * 100))
+  )
   pending = true
   clearTimeout(positionTimer)
-  positionTimer = window.setTimeout(flushPosition,500)
+  positionTimer = window.setTimeout(flushPosition, 500)
 }
 async function toggleMark(percent: number) {
   const updated = marks.value.includes(percent)
     ? marks.value.filter((p) => p !== percent)
     : [...marks.value, percent].sort((a, b) => a - b)
   try {
-    await api(readingPath,'PUT',{marks:updated})
+    await api(readingPath, 'PUT', { marks: updated })
     marks.value = updated
-  } catch(error) { failure(error) }
+  } catch (error) {
+    failure(error)
+  }
 }
 function stopTimers() {
   observer?.disconnect()
-  timers.forEach(timer => clearTimeout(timer))
+  timers.forEach((timer) => clearTimeout(timer))
   timers.clear()
 }
 function observe() {
   stopTimers()
   const root = panel.value
   if (!root || !study.value || document.hidden) return
-  observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      const el = entry.target
-      clearTimeout(timers.get(el))
-      timers.delete(el)
-      const key = Number(el.getAttribute('data-reply'))
-      const item = key ? study.value?.replies.find(r=>r.id === key) : study.value
-      if (!entry.isIntersecting || document.hidden || !item || item.seen) continue
-      const seconds = key ? session.value!.reply_read_seconds : session.value!.article_read_seconds
-      timers.set(el,window.setTimeout(async () => {
+  observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const el = entry.target
+        clearTimeout(timers.get(el))
         timers.delete(el)
-        if (document.hidden || !el.isConnected || !credential) return
-        try {
-          await api(readingPath,'PUT',key ? {reply:key} : {seen:true})
-          item.seen = true
-          emit('seen')
-        } catch(error) { failure(error) }
-      },seconds * 1000))
-    }
-  }, {root})
-  root.querySelectorAll('[data-reply]').forEach(node=>observer.observe(node))
+        const key = Number(el.getAttribute('data-reply'))
+        const item = key ? study.value?.replies.find((r) => r.id === key) : study.value
+        if (!entry.isIntersecting || document.hidden || !item || item.seen) continue
+        const seconds = key ? session.value!.reply_read_seconds : session.value!.article_read_seconds
+        timers.set(
+          el,
+          window.setTimeout(async () => {
+            timers.delete(el)
+            if (document.hidden || !el.isConnected || !credential) return
+            try {
+              await api(readingPath, 'PUT', key ? { reply: key } : { seen: true })
+              item.seen = true
+              emit('seen')
+            } catch (error) {
+              failure(error)
+            }
+          }, seconds * 1000)
+        )
+      }
+    },
+    { root }
+  )
+  root.querySelectorAll('[data-reply]').forEach((node) => observer.observe(node))
 }
-async function moreReplies(offset:number) {
+async function moreReplies(offset: number) {
   if (replyBusy.value || !study.value) return
   replyBusy.value = true
   try {
-    const page = await api<Page<Reply>>('records/'+id+'/replies?space='+sid+'&offset='+offset)
+    const page = await api<Page<Reply>>('records/' + id + '/replies?space=' + sid + '&offset=' + offset)
     if (offset) study.value.replies.push(...page.items)
     else {
       pageOffset.value = 0
@@ -156,15 +184,20 @@ async function moreReplies(offset:number) {
     await nextTick()
     if (!offset) content.value?.querySelector('.discussion')?.scrollIntoView()
     observe()
-  } catch(error) { failure(error) }
-  finally {replyBusy.value = false}
+  } catch (error) {
+    failure(error)
+  } finally {
+    replyBusy.value = false
+  }
 }
-async function moreStudies(offset=0) {
+async function moreStudies(offset = 0) {
   try {
-    const result = await api<Page<Study>>('records?space='+sid+'&offset='+offset)
-    list.value = list.value.concat(result.items.filter(s=>s.id!==id))
+    const result = await api<Page<Study>>('records?space=' + sid + '&offset=' + offset)
+    list.value = list.value.concat(result.items.filter((s) => s.id !== id))
     listOffset.value = result.next_offset
-  } catch(error) {failure(error)}
+  } catch (error) {
+    failure(error)
+  }
 }
 function select() {
   const sel = window.getSelection()
@@ -175,7 +208,7 @@ function select() {
 }
 function prepare(text = '') {
   const s = study.value!
-  const scope = !current.value?.private ? names.value[s.space] + ' (space_id=' + s.space + ')' : 'scope=private'
+  const scope = current.value?.private ? 'scope=private' : 'space_id=' + s.space
   handoff.value =
     t(
       '请通过 Stellaweft MCP 读取以下研究及完整回复，和我讨论。',
@@ -195,7 +228,7 @@ function prepare(text = '') {
   dialog.value?.showModal()
 }
 function locationHref(reply?: number) {
-  return location.origin + '/#/' + studyPath(study.value!,reply)
+  return location.origin + '/#/' + studyPath(study.value!, reply)
 }
 function back() {
   if (window.history.state?.from) window.history.back()
@@ -207,10 +240,10 @@ function visibility() {
 }
 onMounted(async () => {
   document.addEventListener('selectionchange', select)
-  document.addEventListener('visibilitychange',visibility)
-  window.addEventListener('pagehide',flushPosition)
+  document.addEventListener('visibilitychange', visibility)
+  window.addEventListener('pagehide', flushPosition)
   try {
-    const detail = await api<Detail>('records/'+id+'?space='+sid+(reply ? '&reply='+reply : ''))
+    const detail = await api<Detail>('records/' + id + '?space=' + sid + (reply ? '&reply=' + reply : ''))
     study.value = detail
     list.value = [detail]
     pageOffset.value = detail.offset
@@ -224,12 +257,12 @@ onMounted(async () => {
     if (!current) return
     moreStudies()
     const target = current.querySelector<HTMLElement>('#reply-' + reply)
-    if (target) target.scrollIntoView({block:'center'})
+    if (target) target.scrollIntoView({ block: 'center' })
     else jump(progress.value)
     pending = true
     flushPosition()
     observe()
-  } catch(error) {
+  } catch (error) {
     loading.value = false
     failure(error)
   }
@@ -237,17 +270,17 @@ onMounted(async () => {
 onUnmounted(() => {
   stopTimers()
   flushPosition()
-  window.removeEventListener('pagehide',flushPosition)
-  document.removeEventListener('visibilitychange',visibility)
+  window.removeEventListener('pagehide', flushPosition)
+  document.removeEventListener('visibilitychange', visibility)
   document.removeEventListener('selectionchange', select)
 })
 </script>
 
 <template>
-  <div v-if="loading" class="empty">{{ t('加载中…','Loading…') }}</div>
+  <div v-if="loading" class="empty">{{ t('加载中…', 'Loading…') }}</div>
   <div v-else-if="!study" class="empty">
-    {{t('该研究或回复不可访问。','Study or reply unavailable.')}}
-    <button class="link" @click="back">{{t('返回','Back')}}</button>
+    {{ t('该研究或回复不可访问。', 'Study or reply unavailable.') }}
+    <button class="link" @click="back">{{ t('返回', 'Back') }}</button>
   </div>
   <div v-else class="reader">
     <div class="rail">
@@ -265,12 +298,12 @@ onUnmounted(() => {
         <small class="row">R{{ s.id }} · {{ tx(types[s.kind]) }}<Star v-if="s.important" /></small>
         <b>{{ s.title }}</b>
         <small class="row"
-          >{{ s.author }} · {{ s.date.slice(5, 10) }} <MessageSquare />{{
-            s.reply_count
-          }}</small
+          >{{ s.author }} · {{ s.date.slice(5, 10) }} <MessageSquare />{{ s.reply_count }}</small
         >
       </button>
-      <button class="option" v-if="listOffset" @click="moreStudies(listOffset)">{{ t('加载更多','Load more') }}</button>
+      <button class="option" v-if="listOffset" @click="moreStudies(listOffset)">
+        {{ t('加载更多', 'Load more') }}
+      </button>
     </div>
     <section class="paper">
       <div class="toolbar">
@@ -310,42 +343,61 @@ onUnmounted(() => {
       <div class="scroll" ref="panel" @scroll="savePosition" @click="menu = false">
         <article ref="content">
           <div data-reply="0">
-          <div class="row meta">
-            {{ study.topic }} · {{ tx(types[study.kind])
-            }}<span v-if="study.important" class="row"><Star />{{ t('重要', 'Important') }}</span>
-          </div>
-          <h1>{{ study.title }}</h1>
-          <div class="row byline">
-            <span class="avatar" :class="'a' + (study.author.charCodeAt(0) % 5)">{{ study.author[0] }}</span
-            >{{ study.author }} · {{ dateText(study.date) }}
-            <span class="row status" :class="{ warn: !active(study) }">{{ tx(states[study.status]) }}</span>
-          </div>
-          <div v-if="!active(study)" class="warning">
-            {{ t('此记录已失效，请勿作为现行结论。', 'This record is no longer current.') }}
-            <button v-if="study.replacedBy" @click="go(studyPath({space:sid,id:study.replacedBy}))">
-              {{ t('查看修正版', 'View correction') }} R{{ study.replacedBy }}<ChevronRight />
-            </button>
-          </div>
-          <div class="summary">{{ study.summary }}</div>
-          <div class="prose" v-html="html"></div>
-          <p v-if="study.evidence" class="evidence"><b>{{t('研究证据','Evidence')}}</b><br/>{{study.evidence}}</p>
-          <p v-if="study.reason" class="evidence">{{study.reason}}</p>
+            <div class="row meta">
+              {{ study.topic }} · {{ tx(types[study.kind])
+              }}<span v-if="study.important" class="row"><Star />{{ t('重要', 'Important') }}</span>
+            </div>
+            <h1>{{ study.title }}</h1>
+            <div class="row byline">
+              <span class="avatar" :class="'a' + (study.author.charCodeAt(0) % 5)">{{ study.author[0] }}</span
+              >{{ study.author }} · {{ dateText(study.date) }}
+              <span class="row status" :class="{ warn: !active(study) }">{{ tx(states[study.status]) }}</span>
+            </div>
+            <div v-if="!active(study)" class="warning">
+              {{ t('此记录已失效，请勿作为现行结论。', 'This record is no longer current.') }}
+              <button v-if="study.replacedBy" @click="go(studyPath({ space: sid, id: study.replacedBy }))">
+                {{ t('查看修正版', 'View correction') }} R{{ study.replacedBy }}<ChevronRight />
+              </button>
+            </div>
+            <div class="summary">{{ study.summary }}</div>
+            <div class="prose" v-html="html"></div>
+            <p v-if="study.evidence" class="evidence">
+              <b>{{ t('研究证据', 'Evidence') }}</b
+              ><br />{{ study.evidence }}
+            </p>
+            <p v-if="study.reason" class="evidence">{{ study.reason }}</p>
           </div>
           <h2 class="row discussion">
             <MessageSquare />{{ t('讨论', 'Discussion') }} · {{ study.reply_count }}
           </h2>
-          <button v-if="pageOffset" class="link" @click="moreReplies(0)" :disabled="replyBusy">{{ t('从第一条回复开始','Start from the first reply') }}</button>
-          <div v-for="r in study.replies" :key="r.id" :id="'reply-' + r.id" :data-reply="r.id"
-            class="reply" :class="{ target: r.id === reply }">
+          <button v-if="pageOffset" class="link" @click="moreReplies(0)" :disabled="replyBusy">
+            {{ t('从第一条回复开始', 'Start from the first reply') }}
+          </button>
+          <div
+            v-for="r in study.replies"
+            :key="r.id"
+            :id="'reply-' + r.id"
+            :data-reply="r.id"
+            class="reply"
+            :class="{ target: r.id === reply }"
+          >
             <span class="avatar" :class="'a' + (r.author.charCodeAt(0) % 5)">{{ r.author[0] }}</span>
             <div>
               <b>{{ r.author }}</b> <small>{{ dateText(r.date) }} · #{{ r.id }}</small>
               <Star v-if="r.important" />
-              <button class="icon" @click="copyText(locationHref(r.id))" :title="t('复制回复链接','Copy reply link')"><Link2 /></button>
+              <button
+                class="icon"
+                @click="copyText(locationHref(r.id))"
+                :title="t('复制回复链接', 'Copy reply link')"
+              >
+                <Link2 />
+              </button>
               <p>{{ r.text }}</p>
             </div>
           </div>
-          <button v-if="nextOffset" class="link" @click="moreReplies(nextOffset)" :disabled="replyBusy">{{ t('加载更多回复','Load more replies') }}</button>
+          <button v-if="nextOffset" class="link" @click="moreReplies(nextOffset)" :disabled="replyBusy">
+            {{ t('加载更多回复', 'Load more replies') }}
+          </button>
           <p v-if="!study.replies.length" class="empty">{{ t('暂无回复', 'No replies yet') }}</p>
           <Graph :focus="study" />
         </article>
@@ -386,7 +438,10 @@ onUnmounted(() => {
   </div>
 </template>
 <style scoped>
-.evidence {white-space:pre-wrap;overflow-wrap:anywhere}
+.evidence {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .reader {
   display: flex;
   height: 100%;

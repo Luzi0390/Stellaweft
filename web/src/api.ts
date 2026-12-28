@@ -92,18 +92,24 @@ export interface Overview {
 export function params(values: Record<string, number | string | boolean | undefined>) {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(values)) {
-    if (value !== undefined && value !== '' && value !== false) query.set(key, value === true ? '1' : String(value))
+    if (value !== undefined && value !== '' && value !== false)
+      query.set(key, value === true ? '1' : String(value))
   }
   return query.toString()
 }
 
 export let credential = 0
-export function setCredential(id:number) {
+export function setCredential(id: number) {
   credential = id
 }
 
-export async function api<T = void>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
-  const headers:Record<string,string> = {}
+export async function api<T = void>(
+  path: string,
+  method = 'GET',
+  body?: object,
+  signal?: AbortSignal
+): Promise<T> {
+  const headers: Record<string, string> = {}
   if (method !== 'GET') {
     headers['X-Stellaweft-Web'] = '1'
     headers['Content-Type'] = 'application/json'
@@ -122,5 +128,5 @@ export async function api<T = void>(path: string, method = 'GET', body?: object,
   })
   if (result.status === 401 && path !== 'session') window.dispatchEvent(new Event('session-expired'))
   if (!result.ok) throw new Error(String(result.status))
-  return result.status === 204 ? undefined as T : result.json()
+  return result.status === 204 ? (undefined as T) : result.json()
 }

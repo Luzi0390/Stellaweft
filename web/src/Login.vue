@@ -48,37 +48,59 @@ async function chooseFile(e: Event) {
   <section class="login">
     <form class="signin" @submit.prevent="enter">
       <button type="button" class="icon close" @click="en = !en">{{ en ? '中' : 'EN' }}</button>
-      <div class="brand"><svg><use href="#brand" /></svg>Stellaweft</div>
+      <div class="brand">
+        <svg><use href="#brand" /></svg>Stellaweft
+      </div>
       <h1>{{ t('进入研究阅览室', 'Open the reading room') }}</h1>
-      <p v-if="session?.http_warning" class="warn">{{ t(
-        '当前为明文 HTTP，凭证和研究内容可能泄露。建议使用 HTTPS。',
-        'Unencrypted HTTP can expose credentials and research. Use HTTPS when possible.'
-      ) }}</p>
+      <p v-if="session?.http_warning" class="warn">
+        {{
+          t(
+            '当前为明文 HTTP，凭证和研究内容可能泄露。建议使用 HTTPS。',
+            'Unencrypted HTTP can expose credentials and research. Use HTTPS when possible.'
+          )
+        }}
+      </p>
       <template v-if="session?.token_login">
-        <p>{{ t('使用绑定项目的设备令牌登录。请勿使用管理令牌或邀请码。',
-          'Use a project device token. Admin tokens and invitations cannot sign in.') }}</p>
+        <p>
+          {{
+            t(
+              '使用绑定项目的设备令牌登录。请勿使用管理令牌或邀请码。',
+              'Use a project device token. Admin tokens and invitations cannot sign in.'
+            )
+          }}
+        </p>
         <label class="inputrow">
-          <input v-model="token" autocomplete="off" :type="show ? 'text' : 'password'"
-            :placeholder="t('项目令牌', 'Project token')" :disabled="busy" />
+          <input
+            v-model="token"
+            autocomplete="off"
+            :type="show ? 'text' : 'password'"
+            :placeholder="t('项目令牌', 'Project token')"
+            :disabled="busy"
+          />
           <button type="button" class="icon" @click="show = !show" :aria-label="t('显示令牌', 'Show token')">
             <EyeOff v-if="show" /><Eye v-else />
           </button>
         </label>
         <div class="file-options">
-          <label class="soft"><FileKey />{{ t('选择令牌文件', 'Token file') }}
+          <label class="soft"
+            ><FileKey />{{ t('选择令牌文件', 'Token file') }}
             <input type="file" @change="chooseFile" :disabled="busy" />
           </label>
           <label v-if="session.remember_enabled && !session.http_warning">
             <input type="checkbox" v-model="remember" />{{ t('记住登录', 'Remember me') }}
           </label>
         </div>
-        <p v-if="error" role="alert">{{ t('登录失败，请检查项目令牌或服务地址。', 'Sign-in failed. Check the token and service URL.') }}</p>
+        <p v-if="error" role="alert">
+          {{ t('登录失败，请检查项目令牌或服务地址。', 'Sign-in failed. Check the token and service URL.') }}
+        </p>
         <button class="primary" :disabled="busy || !token.trim()">
           {{ t('登录', 'Sign in') }}<ArrowRight />
         </button>
       </template>
       <template v-if="session?.cli_login">
-        <p class="row"><Terminal />{{ t('已绑定项目？可在项目目录运行', 'Already bound? Run in the project folder') }}</p>
+        <p class="row">
+          <Terminal />{{ t('已绑定项目？可在项目目录运行', 'Already bound? Run in the project folder') }}
+        </p>
         <code>stellaweft-client web</code>
       </template>
       <p v-if="!session?.token_login && !session?.cli_login">

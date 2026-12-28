@@ -22,11 +22,42 @@ import {
   Star,
   LockKeyhole,
 } from '@lucide/vue'
-import { api, setCredential, type Activity, type BrowserSession, type Page, type Session, type Workspace } from './api'
 import {
-  en, t, dark, route, page, viewName, space, spaces, shared, personal, current, names, go,
-  overlay, drawer, notice, searchHere, saved, toast, session, workspace, sync, graphPath,
-  studyPath, record, failure, dateText,
+  api,
+  setCredential,
+  type Activity,
+  type BrowserSession,
+  type Page,
+  type Session,
+  type Workspace,
+} from './api'
+import {
+  en,
+  t,
+  dark,
+  route,
+  page,
+  viewName,
+  space,
+  shared,
+  personal,
+  current,
+  names,
+  go,
+  overlay,
+  drawer,
+  notice,
+  searchHere,
+  saved,
+  toast,
+  session,
+  workspace,
+  sync,
+  graphPath,
+  studyPath,
+  record,
+  failure,
+  dateText,
 } from './state'
 import Overview from './Overview.vue'
 import Library from './Library.vue'
@@ -49,15 +80,17 @@ const dialog = ref<HTMLDialogElement>()
 const main = ref<HTMLElement>()
 const incoming = ref(false)
 const sessions = ref<BrowserSession[]>([])
-const updates = ref<Page<Activity>>({items:[]})
+const updates = ref<Page<Activity>>({ items: [] })
 const loading = ref(true)
 const failed = ref(false)
 const refresh = ref(0)
 const libraryRoute = ref('')
 const graphSpace = computed(() => current.value ?? shared.value[0] ?? personal.value)
 const nickname = computed(() => graphSpace.value?.nickname || workspace.value?.project_name || '')
-const privateScope = computed(() => current.value?.private ? '?space=' + space.value : '')
-const unread = computed(() => current.value?.private ? current.value.unread : workspace.value?.unread ?? 0)
+const privateScope = computed(() => (current.value?.private ? '?space=' + space.value : ''))
+const unread = computed(() =>
+  current.value?.private ? current.value.unread : (workspace.value?.unread ?? 0)
+)
 let events: EventSource | undefined
 let request = 0
 function reset() {
@@ -68,7 +101,7 @@ function reset() {
   overlay.value = ''
   workspace.value = undefined
   sessions.value = []
-  updates.value = {items:[]}
+  updates.value = { items: [] }
   incoming.value = false
 }
 async function refreshWorkspace() {
@@ -80,10 +113,10 @@ async function refreshWorkspace() {
     location.reload()
     return
   }
-  if (previous?.spaces.some(s => !next.spaces.some(n => n.id === s.id))) {
+  if (previous?.spaces.some((s) => !next.spaces.some((n) => n.id === s.id))) {
     refresh.value++
     overlay.value = ''
-    updates.value = {items:[]}
+    updates.value = { items: [] }
   }
   setCredential(next.credential_id)
   workspace.value = next
@@ -92,7 +125,12 @@ async function connect() {
   // Strip the one-time code before any navigation or network request.
   const login = location.hash.startsWith('#login=') ? new URLSearchParams(location.hash.slice(1)) : null
   if (login) {
-    history.replaceState(null, '', '#'+ (login.get('next') || '/home'))
+    const next = login.get('next') || ''
+    history.replaceState(
+      null,
+      '',
+      '#' + (/^\/space\/\d+(?:\/graph|\/record\/\d+(?:\/reply\/\d+)?)?$/.test(next) ? next : '/home')
+    )
   }
   sync()
   loading.value = true
@@ -104,7 +142,9 @@ async function connect() {
       try {
         await api('session', 'POST', { code: login.get('login') })
       } catch {
-        toast(t('临时登录失败，请通过 CLI 重新打开。', 'Temporary sign-in failed. Open a new link from the CLI.'))
+        toast(
+          t('临时登录失败，请通过 CLI 重新打开。', 'Temporary sign-in failed. Open a new link from the CLI.')
+        )
         return
       }
     } else if (!session.value.authenticated) return
@@ -114,12 +154,16 @@ async function connect() {
     events.onmessage = async () => {
       try {
         await refreshWorkspace()
+        if (page.value === 'home') refresh.value++
         incoming.value = true
       } catch (error) {
         failure(error)
       }
     }
     events.addEventListener('revoked', expired)
+    events.onerror = () => {
+      if (events?.readyState === EventSource.CLOSED) refreshWorkspace().catch(failure)
+    }
   } catch {
     failed.value = true
   } finally {
@@ -130,7 +174,7 @@ function expired() {
   reset()
   toast(t('登录已失效，请重新登录。', 'Session expired. Sign in again.'))
 }
-function sessionTime(timestamp:number) {
+function sessionTime(timestamp: number) {
   return new Date(timestamp * 1000).toLocaleString(en.value ? 'en' : 'zh-CN')
 }
 async function logout(target = '') {
@@ -141,29 +185,37 @@ async function logout(target = '') {
       reset()
       go('home')
     }
-  } catch(error) { failure(error) }
+  } catch (error) {
+    failure(error)
+  }
 }
 async function loadSessions() {
   sessions.value = []
   const result = await api<Page<BrowserSession>>('sessions')
   if (overlay.value === 'profile') sessions.value = result.items
 }
-async function loadUpdates(offset=0) {
+async function loadUpdates(offset = 0) {
   try {
-    const result = await api<Page<Activity>>('activity?filter=unread&offset='+offset+privateScope.value.replace('?','&'))
+    const result = await api<Page<Activity>>(
+      'activity?filter=unread&offset=' + offset + privateScope.value.replace('?', '&')
+    )
     if (overlay.value !== 'updates') return
     if (offset) result.items = updates.value.items.concat(result.items)
     updates.value = result
     incoming.value = false
-  } catch(error) { failure(error) }
+  } catch (error) {
+    failure(error)
+  }
 }
 async function markAllRead() {
   try {
-    await api('seen'+privateScope.value, 'PUT', {})
-    updates.value = {items:[]}
+    await api('seen' + privateScope.value, 'PUT', {})
+    updates.value = { items: [] }
     await refreshWorkspace()
     toast(t('网页动态已读', 'Web activity marked as read'))
-  } catch(error) { failure(error) }
+  } catch (error) {
+    failure(error)
+  }
 }
 
 window.addEventListener('session-expired', expired)
@@ -263,7 +315,8 @@ connect()
             v-for="[key, icon, label] in nav"
             :key="key"
             :class="{ active: page === key }"
-             :disabled="key === 'graph' && !graphSpace" @click="go(key === 'graph' && graphSpace ? graphPath(graphSpace.id) : key)"
+            :disabled="key === 'graph' && !graphSpace"
+            @click="go(key === 'graph' && graphSpace ? graphPath(graphSpace.id) : key)"
           >
             <component :is="icon" />{{ label }}
           </button>
@@ -271,11 +324,12 @@ connect()
         <h4>{{ t('共享空间', 'Shared spaces') }}</h4>
         <nav>
           <button
-            v-for="s in shared" :key="s.id"
+            v-for="s in shared"
+            :key="s.id"
             :class="{ active: space === s.id }"
             @click="go('space/' + s.id)"
           >
-            <i class="dot" :class="'s' + ((s.id - 1) % 3 + 1)"></i><span class="cut">{{ s.name }}</span>
+            <i class="dot" :class="'s' + (((s.id - 1) % 3) + 1)"></i><span class="cut">{{ s.name }}</span>
             <span class="count" v-if="s.unread">{{ s.unread }}</span>
           </button>
         </nav>
@@ -295,8 +349,9 @@ connect()
       </div>
       <button class="account" @click="overlay = 'profile'">
         <span class="avatar a0">{{ nickname[0] }}</span>
-        <span><b>{{ nickname }}</b>
-          <small>{{ t('设备', 'Device') }} #{{ workspace.credential_id }}</small></span><Settings2 :size="17" />
+        <span
+          ><b>{{ nickname }}</b> <small>{{ t('设备', 'Device') }} #{{ workspace.credential_id }}</small></span
+        ><Settings2 :size="17" />
       </button>
     </aside>
     <section class="workspace">
@@ -324,19 +379,11 @@ connect()
         <button class="icon" :aria-label="t('切换主题', 'Theme')" @click="dark = !dark">
           <Sun v-if="dark" /><Moon v-else />
         </button>
-        <button
-          class="icon bell"
-          :aria-label="t('新动态', 'Updates')"
-          @click="overlay='updates'"
-        >
+        <button class="icon bell" :aria-label="t('新动态', 'Updates')" @click="overlay = 'updates'">
           <Bell /><i v-if="unread || incoming"></i>
         </button>
       </header>
-      <button
-        v-if="incoming"
-        class="incoming"
-        @click="overlay='updates'"
-      >
+      <button v-if="incoming" class="incoming" @click="overlay = 'updates'">
         <Radio :size="16" />{{ t('有新的研究动态 · 查看', 'New activity · View') }}
       </button>
       <main ref="main" :class="{ reading: page === 'read' }">
@@ -347,7 +394,11 @@ connect()
         <Overview v-else-if="page === 'home'" :key="refresh" />
         <Graph v-else-if="page === 'graph'" :key="route" />
         <template v-else>
-          <Library v-if="libraryRoute && !['home','graph'].includes(libraryRoute)" v-show="page !== 'read'" :key="libraryRoute + '-' + refresh" />
+          <Library
+            v-if="libraryRoute && !['home', 'graph'].includes(libraryRoute)"
+            v-show="page !== 'read'"
+            :key="libraryRoute + '-' + refresh"
+          />
           <Reader v-if="page === 'read'" :key="route" @seen="refreshWorkspace().catch(failure)" />
         </template>
       </main>
@@ -357,44 +408,60 @@ connect()
         <button class="icon close" aria-label="Close" @click="overlay = ''"><X /></button>
         <template v-if="overlay === 'profile'">
           <h2>{{ workspace.project_name }}</h2>
-          <p>{{ nickname }} · {{ workspace.owner ? 'Owner' : 'Guest' }} · {{ t('设备', 'Device') }} #{{ workspace.credential_id }}</p>
+          <p>
+            {{ nickname }} · {{ workspace.owner ? 'Owner' : 'Guest' }} · {{ t('设备', 'Device') }} #{{
+              workspace.credential_id
+            }}
+          </p>
           <h3>{{ t('网页登录会话', 'Browser sessions') }}</h3>
-          <p>{{ t('仅管理此设备凭证的网页会话。退出网页不会影响 Agent。', 'Only web sessions for this credential are shown. Signing out does not disconnect the Agent.') }}</p>
+          <p>
+            {{
+              t(
+                '仅管理此设备凭证的网页会话。退出网页不会影响 Agent。',
+                'Only web sessions for this credential are shown. Signing out does not disconnect the Agent.'
+              )
+            }}
+          </p>
           <section v-for="s in sessions" :key="s.id" class="session-row">
             <div class="between">
               <b>{{ s.browser }} · {{ s.os }}</b>
               <small v-if="s.current">{{ t('当前浏览器', 'Current browser') }}</small>
               <button v-else class="link" @click="logout(String(s.id))">{{ t('退出', 'Sign out') }}</button>
             </div>
-            <small>{{ t('登录', 'Signed in') }} · {{ sessionTime(s.created) }}<br/>
-              {{ t('最近活动', 'Last active') }} · {{ sessionTime(s.active) }}<br/>
+            <small
+              >{{ t('登录', 'Signed in') }} · {{ sessionTime(s.created) }}<br />
+              {{ t('最近活动', 'Last active') }} · {{ sessionTime(s.active) }}<br />
               {{ t('过期时间', 'Expires') }} · {{ sessionTime(s.expires) }}
             </small>
           </section>
           <button v-if="sessions.length > 1" class="option" @click="logout('others')">
             {{ t('退出其他网页会话', 'Sign out other browsers') }}
           </button>
-          <button class="option" @click="logout()">
-            <LogOut />{{ t('退出当前登录', 'Sign out') }}
-          </button>
+          <button class="option" @click="logout()"><LogOut />{{ t('退出当前登录', 'Sign out') }}</button>
         </template>
         <template v-else-if="overlay === 'spaces'">
           <h2>{{ t('共享空间', 'Shared spaces') }}</h2>
           <button class="option" v-for="s in shared" :key="s.id" @click="go('space/' + s.id)">
-            <i class="dot" :class="'s' + ((s.id - 1) % 3 + 1)"></i>{{ s.name }}<ChevronRight />
+            <i class="dot" :class="'s' + (((s.id - 1) % 3) + 1)"></i>{{ s.name }}<ChevronRight />
           </button>
         </template>
         <template v-else-if="overlay === 'updates'">
-          <h2>{{ privateScope ? t('私有研究动态', 'Private activity') : t('共享空间动态', 'Shared activity') }}</h2>
-          <p>{{ t('仅记录网页阅读状态，不影响 Agent。', 'Web reading status is independent of your Agent.') }}</p>
+          <h2>
+            {{ privateScope ? t('私有研究动态', 'Private activity') : t('共享空间动态', 'Shared activity') }}
+          </h2>
+          <p>
+            {{ t('仅记录网页阅读状态，不影响 Agent。', 'Web reading status is independent of your Agent.') }}
+          </p>
           <button
             v-for="a in updates.items"
-            :key="studyPath(a.study,a.reply?.id)"
+            :key="studyPath(a.study, a.reply?.id)"
             class="update"
-            @click="go(studyPath(a.study,a.reply?.id))"
+            @click="go(studyPath(a.study, a.reply?.id))"
           >
-            <small>{{ names[a.study.space] }} · {{ dateText((a.reply || a.study).date) }} ·
-              {{ a.reply ? t('回复', 'Reply') : a.study.author }}</small>
+            <small
+              >{{ names[a.study.space] }} · {{ dateText((a.reply || a.study).date) }} ·
+              {{ a.reply ? t('回复', 'Reply') : a.study.author }}</small
+            >
             <b>{{ a.study.title }}</b>
           </button>
           <button class="link" v-if="updates.next_offset" @click="loadUpdates(updates.next_offset)">
@@ -412,6 +479,12 @@ connect()
 </template>
 
 <style scoped>
-.session-row {padding: 10px 0; border-top: 1px solid var(--border)}
-.project b, .account b {overflow-wrap:anywhere}
+.session-row {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.project b,
+.account b {
+  overflow-wrap: anywhere;
+}
 </style>

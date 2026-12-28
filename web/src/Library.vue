@@ -1,11 +1,28 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Bookmark, MessageSquare, Search, SlidersHorizontal, Star, Network, X } from '@lucide/vue'
-import { names, spaces, states, types, tx, t, viewName, page, space, searchSpace, toggleStar, active, go, studyPath, graphPath, failure } from './state'
+import {
+  names,
+  spaces,
+  states,
+  types,
+  tx,
+  t,
+  viewName,
+  page,
+  space,
+  searchSpace,
+  toggleStar,
+  active,
+  go,
+  studyPath,
+  graphPath,
+  failure,
+} from './state'
 import { api, params, type Page, type Study, type Topic } from './api'
 
 const mode = page.value
-const heading = computed(() => page.value === mode ? viewName.value : '')
+const heading = computed(() => (page.value === mode ? viewName.value : ''))
 const scope = ref(mode === 'space' ? space.value : mode === 'search' ? searchSpace.value : 0)
 const query = ref('')
 const results = ref<Study[]>([])
@@ -13,7 +30,12 @@ const topics = ref<Topic[]>([])
 const next = ref<number>()
 const busy = ref(false)
 const failed = ref(false)
-const filter = ({saved:'favorites', recent:'recent', questions:'questions', important:'important'} as Record<string,string>)[mode]
+const filter = (
+  { saved: 'favorites', recent: 'recent', questions: 'questions', important: 'important' } as Record<
+    string,
+    string
+  >
+)[mode]
 const field = ref<HTMLInputElement>()
 const advanced = ref(false)
 const kind = ref('')
@@ -35,40 +57,58 @@ onMounted(() => {
   if (mode === 'search') field.value?.focus()
 })
 watch(scope, () => (topic.value = ''))
-const options = computed(() => params({
-  space:scope.value || undefined, filter, q:query.value.trim(), history:history.value,
-  kind:kind.value, status:status.value, author:author.value.trim(), important:important.value,
-  topic:topic.value, replies:replies.value ? undefined : 0, from:from.value, to:to.value,
-}))
-let controller:AbortController | undefined
+const options = computed(() =>
+  params({
+    space: scope.value || undefined,
+    filter,
+    q: query.value.trim(),
+    history: history.value,
+    kind: kind.value,
+    status: status.value,
+    author: author.value.trim(),
+    important: important.value,
+    topic: topic.value,
+    replies: replies.value ? undefined : 0,
+    from: from.value,
+    to: to.value,
+  })
+)
+let controller: AbortController | undefined
 let debounce = 0
-watch(options,(_,previous) => {
-  controller?.abort()
-  clearTimeout(debounce)
-  busy.value = true
-  failed.value = false
-  results.value = []
-  next.value = undefined
-  debounce = window.setTimeout(() => load(), previous === undefined ? 0 : 230)
-}, { immediate:true })
+watch(
+  options,
+  (_, previous) => {
+    controller?.abort()
+    clearTimeout(debounce)
+    busy.value = true
+    failed.value = false
+    results.value = []
+    next.value = undefined
+    debounce = window.setTimeout(() => load(), previous === undefined ? 0 : 230)
+  },
+  { immediate: true }
+)
 onUnmounted(() => {
   clearTimeout(debounce)
   controller?.abort()
 })
-async function load(offset=0) {
+async function load(offset = 0) {
   controller?.abort()
-  const current = controller = new AbortController()
+  const current = (controller = new AbortController())
   busy.value = true
   failed.value = false
   try {
     const path = (query.value.trim() ? 'search' : 'records') + '?offset=' + offset + '&' + options.value
-    const result = await api<Page<Study> & {topics:Topic[]}>(path,'GET',undefined,current.signal)
+    const result = await api<Page<Study> & { topics: Topic[] }>(path, 'GET', undefined, current.signal)
     if (current.signal.aborted) return
     results.value = offset ? results.value.concat(result.items) : result.items
     topics.value = result.topics
     next.value = result.next_offset
-  } catch(error) {
-    if (!current.signal.aborted) { failed.value = true; failure(error) }
+  } catch (error) {
+    if (!current.signal.aborted) {
+      failed.value = true
+      failure(error)
+    }
   } finally {
     if (!current.signal.aborted) busy.value = false
   }
@@ -84,10 +124,12 @@ function excerpt(text: string) {
     text.slice(at + term.value.length, at + term.value.length + 86),
   ]
 }
-function hit(s:Study) {
-  if (!term.value) return
-  return excerpt(s.hit?.text || '') || excerpt(s.summary) || excerpt(s.title)
-}
+const rows = computed(() =>
+  results.value.map((s) => ({
+    s,
+    hit: term.value && (excerpt(s.hit?.text || '') || excerpt(s.summary) || excerpt(s.title)),
+  }))
+)
 </script>
 <template>
   <div class="wrap library">
@@ -120,7 +162,7 @@ function hit(s:Study) {
         <option value="">{{ t('全部类型', 'All types') }}</option>
         <option v-for="(k, id) in types" :value="id" :key="id">{{ tx(k) }}</option>
       </select>
-      <input v-model="author" class="author" :placeholder="t('作者昵称','Author nickname')" />
+      <input v-model="author" class="author" :placeholder="t('作者昵称', 'Author nickname')" />
       <select
         v-model="status"
         aria-label="Status"
@@ -142,7 +184,12 @@ function hit(s:Study) {
     </div>
     <div class="topics">
       <button :class="{ on: !topic }" @click="topic = ''">{{ t('全部主题', 'All topics') }}</button
-      ><button v-for="{id,name} of topics" :key="id" :class="{ on: topic === String(id) }" @click="topic = String(id)">
+      ><button
+        v-for="{ id, name } of topics"
+        :key="id"
+        :class="{ on: topic === String(id) }"
+        @click="topic = String(id)"
+      >
         {{ name }}
       </button>
     </div>
@@ -152,37 +199,31 @@ function hit(s:Study) {
           {{ t('清除筛选', 'Clear filters') }}
         </button>
       </div>
-      <section v-for="s in results" :key="studyPath(s)">
+      <section v-for="{ s, hit } in rows" :key="studyPath(s)">
         <div class="between">
           <small class="row"
-            ><i class="dot" :class="'s' + ((s.space - 1) % 3 + 1)"></i>{{ names[s.space] }} · R{{ s.id }} ·
+            ><i class="dot" :class="'s' + (((s.space - 1) % 3) + 1)"></i>{{ names[s.space] }} · R{{ s.id }} ·
             {{ tx(types[s.kind]) }}<Star v-if="s.important"
           /></small>
-          <button
-            class="icon"
-            :class="{ chosen: s.favorite }"
-            @click="toggleStar(s)"
-            aria-label="Save"
-          >
+          <button class="icon" :class="{ chosen: s.favorite }" @click="toggleStar(s)" aria-label="Save">
             <Bookmark />
           </button>
         </div>
         <button class="title" @click="go(studyPath(s))">{{ s.title }}</button>
         <p>{{ s.summary }}</p>
-        <button class="hit" v-if="hit(s)" @click="go(studyPath(s,s.hit?.id))">
-          <span v-if="s.hit">{{ t('回复','Reply') }} #{{ s.hit.id }} · </span>
-          {{ hit(s)![0] }}<mark>{{ hit(s)![1] }}</mark>{{ hit(s)![2] }}
+        <button class="hit" v-if="hit" @click="go(studyPath(s, s.hit?.id))">
+          <span v-if="s.hit">{{ t('回复', 'Reply') }} #{{ s.hit.id }} · </span>
+          {{ hit[0] }}<mark>{{ hit[1] }}</mark
+          >{{ hit[2] }}
         </button>
         <small class="row details"
           ><span :class="{ warn: !active(s) }">{{ tx(states[s.status]) }}</span
-          >{{ s.author }} · {{ s.date.slice(0, 10) }} <MessageSquare />{{
-            s.reply_count
-          }}</small
+          >{{ s.author }} · {{ s.date.slice(0, 10) }} <MessageSquare />{{ s.reply_count }}</small
         >
       </section>
-      <div class="empty" v-if="busy">{{ t('加载中…','Loading…') }}</div>
+      <div class="empty" v-if="busy">{{ t('加载中…', 'Loading…') }}</div>
       <button class="option" v-else-if="failed || next" @click="load(next)">
-        {{ failed ? t('重试','Retry') : t('加载更多研究','Load more studies') }}
+        {{ failed ? t('重试', 'Retry') : t('加载更多研究', 'Load more studies') }}
       </button>
     </div>
   </div>
@@ -206,7 +247,8 @@ function hit(s:Study) {
 }
 .tools label,
 select,
-input[type='date'], .author {
+input[type='date'],
+.author {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--paper);

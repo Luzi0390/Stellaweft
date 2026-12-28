@@ -47,17 +47,23 @@ export const spaces = computed(() => workspace.value?.spaces ?? [])
 export const shared = computed(() => spaces.value.filter((s) => !s.private))
 export const personal = computed(() => spaces.value.find((s) => s.private))
 export const names = computed(() => Object.fromEntries(spaces.value.map((s) => [s.id, s.name])))
-export const dateText = (date: string) => new Date(date).toLocaleString(en.value ? 'en' : 'zh-CN', {
-  month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-})
+export const dateText = (date: string) =>
+  new Date(date).toLocaleString(en.value ? 'en' : 'zh-CN', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 export const route = ref('')
 export const page = computed(() => {
-  const [p,, section] = route.value.split('/')
+  const [p, , section] = route.value.split('/')
   if (p === 'space' && section === 'record') return 'read'
   if (p === 'space' && section === 'graph') return 'graph'
   return p || 'home'
 })
-export const space = computed(() => route.value.startsWith('space/') ? Number(route.value.split('/')[1]) : 0)
+export const space = computed(() =>
+  route.value.startsWith('space/') ? Number(route.value.split('/')[1]) : 0
+)
 export const current = computed(() => spaces.value.find((s) => s.id === space.value))
 export const record = computed(() => Number(route.value.split('/')[3]))
 export const overlay = ref('')
@@ -92,7 +98,10 @@ export function graphPath(id: number, focus?: number) {
 
 export function sync() {
   const next = location.hash.slice(1).replace(/^\//, '')
-  const valid = /^(home|library|saved|recent|search|important|questions|space\/[1-9]\d*(?:\/graph(?:\/\d+)?|\/record\/\d+(?:\/reply\/\d+)?)?)$/.test(next)
+  const valid =
+    /^(home|library|saved|recent|search|important|questions|space\/[1-9]\d*(?:\/graph(?:\/\d+)?|\/record\/\d+(?:\/reply\/\d+)?)?)$/.test(
+      next
+    )
   route.value = valid ? next : 'home'
   drawer.value = false
   overlay.value = ''
@@ -112,18 +121,21 @@ export function searchHere() {
   searchSpace.value = current.value?.id ?? shared.value[0]?.id ?? 0
   go('search')
 }
-export const viewName = computed(() => ({
-  home: t('研究概览', 'Overview'),
-  library: t('全部研究', 'All research'),
-  saved: t('我的收藏', 'Saved'),
-  recent: t('阅读历史', 'History'),
-  search: t('搜索研究', 'Search'),
-  important: t('重要研究', 'Important'),
-  questions: t('待解决问题', 'Open questions'),
-  graph: t('关系图谱', 'Graph'),
-  space: current.value?.name,
-  read: current.value?.name,
-})[page.value] || 'Stellaweft')
+export const viewName = computed(
+  () =>
+    ({
+      home: t('研究概览', 'Overview'),
+      library: t('全部研究', 'All research'),
+      saved: t('我的收藏', 'Saved'),
+      recent: t('阅读历史', 'History'),
+      search: t('搜索研究', 'Search'),
+      important: t('重要研究', 'Important'),
+      questions: t('待解决问题', 'Open questions'),
+      graph: t('关系图谱', 'Graph'),
+      space: current.value?.name,
+      read: current.value?.name,
+    })[page.value] || 'Stellaweft'
+)
 
 export async function copyText(text: string) {
   try {
