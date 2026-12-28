@@ -73,3 +73,56 @@ func TestWebDataScope(t *testing.T) {
 		}
 	}
 }
+func TestWebDataSearch(t *testing.T) {
+	tx := webFixture(t)
+	cfg := defaultWebConfig()
+	cfg.Pagination.Replies = 1
+	guest := identity{id: 2, project: 2}
+	get := func(path, params string) data {
+		t.Helper()
+		q, err := url.ParseQuery(params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := webData(tx, guest, "GET", path, q, nil, cfg)
+		if err != nil {
+			t.Fatal(path, params, err)
+		}
+		return got
+	}
+	for params, want := range map[string]int{"q=Secret": 0, "q=Other": 0, "q=lab": 1, "q=奇偶": 1, "q=奇偶分组&replies=0": 0,
+		"topic=1&author=Li&status=verified&kind=finding&from=2000-01-01&to=2200-01-01&important=1&q=Finding": 1, "q=R1": 1, "status=verified": 1} {
+		rows := get("search", params)["items"].([]data)
+		if len(rows) != want {
+			t.Fatalf("%s: got %d, want %d", params, len(rows), want)
+		}
+	}
+	hit := get("search", "q=奇偶分组")["items"].([]data)[0]["hit"].(data)
+	if hit["id"] != int64(9) {
+		t.Fatal(hit)
+	}
+	study := get("records/1", "space=1")
+	if study["next_offset"] != 1 || study["body"] != "A lab test" {
+		t.Fatal(study)
+	}
+	page := get("records/1/replies", "space=1&reply=9")
+	if page["offset"] != 1 || page["items"].([]data)[0]["id"] != int64(9) {
+		t.Fatal(page)
+	}
+	graph := get("graph", "space=1&focus=1")
+	if len(graph["items"].([]data)) != 2 || graph["items"].([]data)[0]["id"] != int64(1) {
+		t.Fatal(graph)
+	}
+	if get("graph", "space=1&limit=1")["truncated"] != true {
+		t.Fatal("missing graph truncation")
+	}
+	if _, err := tx.Exec("UPDATE records SET status='deleted' WHERE id=10"); err != nil {
+		t.Fatal(err)
+	}
+	if len(get("search", "history=1&q=奇偶分组")["items"].([]data)) != 0 {
+		t.Fatal("exposed deleted record")
+	}
+	if _, err := webData(tx, guest, "GET", "records/1", url.Values{"space": {"1"}}, nil, cfg); err == nil {
+		t.Fatal("read deleted record")
+	}
+}
