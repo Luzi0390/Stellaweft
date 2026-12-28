@@ -14,7 +14,12 @@ import (
 )
 
 //go:embed schema.sql
-var schema string
+var baseSchema string
+
+//go:embed web_schema.sql
+var webSchema string
+
+var schema = baseSchema + "\n" + webSchema
 
 type problem string
 
@@ -41,7 +46,7 @@ func OpenStore(path string, initDB bool) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	var version int
 	err = db.QueryRow("PRAGMA user_version").Scan(&version)
-	if err == nil && ((!initDB && (version < 1 || version > 4)) || (initDB && version != 0)) {
+	if err == nil && ((!initDB && (version < 1 || version > 5)) || (initDB && version != 0)) {
 		err = fmt.Errorf("unexpected database version %d", version)
 	}
 	if err != nil {
@@ -68,10 +73,10 @@ func UpgradeStore(db *sql.DB) error {
 	}
 	defer tx.Rollback()
 	var version int
-	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version == 4 {
+	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version == 5 {
 		return err
 	}
-	if version < 1 || version > 3 {
+	if version < 1 || version > 4 {
 		return fmt.Errorf("unexpected database version %d", version)
 	}
 	if version == 1 {
@@ -97,7 +102,8 @@ END;
 			return err
 		}
 	}
-	_, err = tx.Exec(`ALTER TABLE positions ADD COLUMN notification_filter TEXT NOT NULL DEFAULT 'all' CHECK(notification_filter IN ('all','important','direct','mute'));
+	if version <= 3 {
+		_, err = tx.Exec(`ALTER TABLE positions ADD COLUMN notification_filter TEXT NOT NULL DEFAULT 'all' CHECK(notification_filter IN ('all','important','direct','mute'));
  ALTER TABLE positions ADD COLUMN notification_since INTEGER NOT NULL DEFAULT 0;
  ALTER TABLE records ADD COLUMN important INTEGER NOT NULL DEFAULT 0 CHECK(important IN (0,1));
  ALTER TABLE replies ADD COLUMN important INTEGER NOT NULL DEFAULT 0 CHECK(important IN (0,1));
@@ -106,7 +112,11 @@ END;
  ALTER TABLE events ADD COLUMN verification_before TEXT;
  ALTER TABLE events ADD COLUMN verification_after TEXT;
  PRAGMA user_version = 4;`)
-	if err != nil {
+		if err != nil {
+			return err
+		}
+	}
+	if _, err = tx.Exec(webSchema); err != nil {
 		return err
 	}
 	return tx.Commit()

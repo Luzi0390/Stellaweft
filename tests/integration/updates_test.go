@@ -9,7 +9,13 @@ import (
 	"stellaweft/internal/shared"
 )
 
-const downgradeToV3 = `ALTER TABLE positions DROP COLUMN notification_filter;
+const downgradeToV4 = `DROP TRIGGER web_leave; DROP TRIGGER web_revoke;
+ DROP INDEX replies_record;
+ DROP TABLE web_seen; DROP TABLE web_bookmarks; DROP TABLE web_reading;
+ DROP TABLE web_favorites; DROP TABLE web_sessions; DROP TABLE web_codes;
+ PRAGMA user_version=4;`
+
+const downgradeToV3 = downgradeToV4 + `ALTER TABLE positions DROP COLUMN notification_filter;
  ALTER TABLE positions DROP COLUMN notification_since;
  ALTER TABLE records DROP COLUMN important;
  ALTER TABLE replies DROP COLUMN important;
@@ -139,7 +145,7 @@ func TestUpdatesAcrossUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	var valid bool
-	if err := f.DB.QueryRow(`SELECT (SELECT user_version FROM pragma_user_version)=4
+	if err := f.DB.QueryRow(`SELECT (SELECT user_version FROM pragma_user_version)=5
  AND NOT EXISTS (SELECT 1 FROM positions WHERE notification_filter!='all' OR notification_since!=0)
  AND NOT EXISTS (SELECT 1 FROM records WHERE important!=0)
  AND NOT EXISTS (SELECT 1 FROM replies WHERE important!=0)
@@ -177,4 +183,33 @@ func TestUpdatesAcrossUpgrade(t *testing.T) {
 	if shared.Number(info, "total_unread") != 0 || shared.Number(info, "private_unread") != 1 {
 		t.Fatal(info)
 	}
+}
+
+func TestUpgradeV4PreservesResearchAndCleansWebStateOnLeave(t *testing.T) {
+	f := Setup(t)
+	sid := f.Space()
+	guest := f.Guest(sid)
+	id := f.OK(guest, "get_workspace_info", data{})["credential_id"]
+	topic := f.OK(f.Owner, "create_topic", data{"space_id": sid, "name": "Migration"})["topic_id"]
+	f.OK(f.Owner, "publish_research", data{"space_id": sid, "topic_id": topic, "type": "finding", "title": "Persist", "content": "Keep this", "confirmed": true})
+	if _, err := f.DB.Exec(downgradeToV4); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := server.UpgradeStore(f.DB); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := f.OK(guest, "read", data{"space_id": sid, "record_id": "R1"})["content"]; got != "Keep this" {
+		t.Fatal("lost research")
+	}
+	if _, err := f.DB.Exec(`INSERT INTO web_seen(credential,record) SELECT ?,id FROM records`, id); err != nil {
+		t.Fatal(err)
+	}
+	f.OK(guest, "leave_space", data{"space_id": sid})
+	var n int
+	if err := f.DB.QueryRow("SELECT count(*) FROM web_seen").Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	f.OK(f.Owner, "read", data{"space_id": sid, "record_id": "R1"})
 }
