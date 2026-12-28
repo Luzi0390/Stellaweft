@@ -208,6 +208,10 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int, cfg Web
 			json.NewEncoder(w).Encode(out)
 		default:
 			if webStatus == "ready" {
+				if path, ok := strings.CutPrefix(r.URL.Path, "/v1/web/"); ok {
+					cfg.serveWeb(db, publicURL, path, w, r)
+					return
+				}
 				cfg.serveStatic(w, r)
 				return
 			}
