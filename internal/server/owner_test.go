@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,6 +123,40 @@ func TestQuickStart(t *testing.T) {
 		user, err := authenticate(tx, strings.TrimSpace(string(raw)))
 		if err != nil || user.owner != (role == "owner") || (user.project == 0) != (role == "admin") {
 			t.Fatal("wrong identity", role, err)
+		}
+	}
+}
+
+func TestServiceLogRotation(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	const name = "stellaweft.log"
+	for range 2 {
+		file, err := root.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = file.Truncate(10 << 20)
+		file.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		restore, err := installServiceLog(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		log.Print("rotation check")
+		restore()
+		info, err := root.Stat(name + ".1")
+		if err != nil || info.Size() != 10<<20 {
+			t.Fatal("missing previous log", err)
+		}
+		p, err := root.ReadFile(name)
+		if err != nil || len(p) > 256 || !strings.Contains(string(p), "rotation check") {
+			t.Fatal("missing current log", err)
 		}
 	}
 }

@@ -172,7 +172,7 @@ func setupOwner(args []string, compose bool) error {
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	log.Printf("Owner project %q ready. Keep credentials/admin.token private. For another device, request a one-time code with owner-code.", *project)
+	log.Print("Owner project ready. Keep credentials/admin.token private. For another device, request a one-time code with owner-code.")
 	if compose {
 		fmt.Println(bind)
 	}
@@ -180,6 +180,65 @@ func setupOwner(args []string, compose bool) error {
 }
 
 const Usage = " | start [--project NAME] [--public-url URL] [--allow-http] | owner-code | init | serve | project NAME | devices | revoke DEVICE_ID | recover PROJECT_ID | recover admin | backup [FILE]"
+
+type logOutput func([]byte) (int, error)
+
+func (write logOutput) Write(p []byte) (int, error) { return write(p) }
+
+// The standard logger serializes writes. Keep one previous file and continue
+// logging to stderr if the disk fills or rotation fails.
+func installServiceLog(root *os.Root) (func(), error) {
+	const name = "stellaweft.log"
+	const flags = os.O_CREATE | os.O_APPEND | os.O_WRONLY
+	file, err := root.OpenFile(name, flags, 0600)
+	if err != nil {
+		return nil, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		file.Close()
+		return nil, err
+	}
+	size := info.Size()
+	previous := log.Writer()
+	write := logOutput(func(p []byte) (int, error) {
+		if file == nil {
+			return len(p), nil
+		}
+		var err error
+		if size+int64(len(p)) > 10<<20 {
+			err = file.Close()
+			file = nil
+			if err == nil {
+				err = root.Rename(name, name+".1")
+			}
+			if err == nil {
+				file, err = root.OpenFile(name, flags, 0600)
+			}
+			size = 0
+		}
+		var n int
+		if err == nil {
+			n, err = file.Write(p)
+			size += int64(n)
+		}
+		if err != nil {
+			if file != nil {
+				file.Close()
+				file = nil
+			}
+			fmt.Fprintln(previous, "Service log unavailable, continuing on stderr")
+		}
+		return n, err
+	})
+	log.SetOutput(io.MultiWriter(previous, write))
+	return func() {
+		log.SetOutput(previous)
+		if file != nil {
+			file.Close()
+		}
+	}, nil
+}
 
 func Run(args []string, usage error) error {
 	if len(args) == 0 {
@@ -230,14 +289,11 @@ func Run(args []string, usage error) error {
 				return err
 			}
 			defer root.Close()
-			file, err := root.OpenFile("stellaweft.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+			restore, err := installServiceLog(root)
 			if err != nil {
 				return err
 			}
-			defer file.Close()
-			previous := log.Writer()
-			log.SetOutput(io.MultiWriter(previous, file))
-			defer log.SetOutput(previous)
+			defer restore()
 		}
 		if err := UpgradeStore(db); err != nil {
 			return err
@@ -249,16 +305,21 @@ func Run(args []string, usage error) error {
 		}
 		s := cfg.Server
 		srv := http.Server{
-			Addr:              net.JoinHostPort(s.Host, strconv.Itoa(s.Port)),
-			Handler:           handler(db, s.AllowedHosts, s.PublicURL, s.UpdatesPageSize, cfg.Web),
+			Addr:    net.JoinHostPort(s.Host, strconv.Itoa(s.Port)),
+			Handler: handler(db, s.AllowedHosts, s.PublicURL, s.UpdatesPageSize, cfg.Web),
+			// net/http diagnostics can include peer addresses and request data.
+			ErrorLog: log.New(logOutput(func(p []byte) (int, error) {
+				log.Print("event=http_transport_error")
+				return len(p), nil
+			}), "", 0),
 			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
 			WriteTimeout: 60 * time.Second, IdleTimeout: 90 * time.Second,
 		}
 		if s.TLS.Enabled {
-			log.Printf("HTTPS MCP: https://%s/mcp", srv.Addr)
+			log.Printf("HTTPS MCP listening on port %d", s.Port)
 			return srv.ListenAndServeTLS(s.TLS.Cert, s.TLS.Key)
 		}
-		log.Printf("HTTP MCP: http://%s/mcp. WARNING: tokens and content travel in plaintext.", srv.Addr)
+		log.Printf("HTTP MCP listening on port %d. WARNING: tokens and content travel in plaintext.", s.Port)
 		return srv.ListenAndServe()
 	}
 	if args[0] == "backup" && len(args) <= 2 {

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -53,6 +54,9 @@ func newWebService(t *testing.T) (*sql.DB, WebConfig, string, string) {
 func TestWebLoginAndRevocation(t *testing.T) {
 	db, cfg, admin, owner := newWebService(t)
 	h := handler(db, []string{"localhost", "example.org"}, "", 10, cfg)
+	var logs bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&logs)
 	origin := "http://localhost"
 	call := func(method, path string, body data, token string, cookie *http.Cookie, status int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -61,6 +65,7 @@ func TestWebLoginAndRevocation(t *testing.T) {
 			b = nil
 		}
 		r := httptest.NewRequest(method, origin+path, bytes.NewReader(b))
+		r.Header.Set("X-Request-ID", "client-marker")
 		r.Header.Set("Origin", origin)
 		r.Header.Set("X-Stellaweft-Web", "1")
 		if token != "" {
@@ -78,9 +83,18 @@ func TestWebLoginAndRevocation(t *testing.T) {
 	}
 	const session = "/v1/web/session"
 	call("GET", "/", nil, "", nil, 200)
+	call("GET", "/v1/health", nil, "", nil, 200)
+	if logs.Len() != 0 {
+		t.Fatal("successful health and static requests should be quiet")
+	}
+	call("client-marker", "/client-marker", nil, "", nil, 404)
+	call("GET", "/v1/web/activity?filter=client-marker", nil, "", nil, 401)
 	call("GET", "/web.db", nil, "", nil, 404)
 	call("GET", "/assets/../web.db", nil, "", nil, 404)
-	call("POST", session, data{"token": admin}, "", nil, 401)
+	loginID := call("POST", session, data{"token": admin}, "", nil, 401).Header().Get("X-Request-ID")
+	if loginID == "" || !strings.Contains(logs.String(), "request_id="+loginID+" method=POST route=web.session status=401") {
+		t.Fatal("missing correlated login failure")
+	}
 	call("POST", "/v1/web/login-code", nil, admin, nil, 401)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("DELETE", origin+session, nil))
@@ -120,6 +134,14 @@ func TestWebLoginAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	call("GET", session+"s", nil, "", three, 401)
+	for _, value := range []string{"client-marker", admin, owner, one.Value, result["code"].(string), "192.0.2.1"} {
+		if strings.Contains(logs.String(), value) {
+			t.Fatal("request data exposed in logs")
+		}
+	}
+	if !strings.Contains(logs.String(), "method=OTHER route=unknown status=404") || !strings.Contains(logs.String(), "route=web.activity status=401") {
+		t.Fatal("missing sanitized request routes")
+	}
 }
 func TestWebDisabledOrIncompatible(t *testing.T) {
 	db, cfg, _, _ := newWebService(t)

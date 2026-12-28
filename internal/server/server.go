@@ -2,12 +2,14 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -31,6 +33,111 @@ func bearer(h http.Header) string {
 
 type data = shared.Data
 
+// Only fixed route names may reach the log, including for rejected requests.
+func requestRoute(path string) string {
+	switch path {
+	case "/mcp":
+		return "mcp"
+	case "/v1/health":
+		return "health"
+	case "/v1/capabilities":
+		return "capabilities"
+	case "/v1/notifications/summary":
+		return "notifications.summary"
+	case "/v1/invitations/redeem", "/v1/invitations/activate", "/v1/devices/redeem", "/v1/devices/activate":
+		return strings.ReplaceAll(strings.TrimPrefix(path, "/v1/"), "/", ".")
+	case "/", "/index.html", "/version.json":
+		return "static"
+	}
+	if strings.HasPrefix(path, "/assets/") {
+		return "static"
+	}
+	if web, ok := strings.CutPrefix(path, "/v1/web/"); ok {
+		name, _, _ := strings.Cut(web, "/")
+		switch name {
+		case "session", "sessions", "login-code", "events", "workspace", "overview",
+			"records", "search", "graph", "seen", "activity", "favorites", "reading":
+			return "web." + name
+		}
+	}
+	return "unknown"
+}
+
+type loggedResponse struct {
+	http.ResponseWriter
+	status int
+	failed bool
+}
+
+func (w *loggedResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *loggedResponse) WriteHeader(status int) {
+	if w.status == 0 && status >= 200 {
+		w.status = status
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *loggedResponse) Write(p []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	n, err := w.ResponseWriter.Write(p)
+	if err != nil {
+		w.failed = true
+	}
+	return n, err
+}
+
+func (w *loggedResponse) FlushError() error {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	err := http.NewResponseController(w.ResponseWriter).Flush()
+	if err != nil {
+		w.failed = true
+	}
+	return err
+}
+
+func (w *loggedResponse) Flush() { _ = w.FlushError() }
+
+func (w *loggedResponse) finish(r *http.Request, id string, start time.Time) {
+	fault := recover()
+	route := requestRoute(r.URL.Path)
+	method := r.Method
+	switch method {
+	case "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE":
+	default:
+		method = "OTHER"
+	}
+	outcome := "ok"
+	switch {
+	case fault != nil:
+		outcome = "panic"
+	case r.Context().Err() != nil:
+		outcome = "canceled"
+	case w.failed:
+		outcome = "write_error"
+	case w.status >= 400:
+		outcome = "error"
+		switch code := w.Header().Get("Stellaweft-Error"); code {
+		case "invalid_host", "invalid_origin", "unauthorized", "forbidden", "invalid_params", "storage_error":
+			outcome = code
+		}
+	case route == "health" || route == "static":
+		return
+	case w.status == 0:
+		w.status = http.StatusOK
+	}
+	log.Printf("request_id=%s method=%s route=%s status=%d duration_ms=%d outcome=%s",
+		id, method, route, w.status, time.Since(start).Milliseconds(), outcome)
+	if fault != nil {
+		// Abort as net/http normally would, without logging the panic value or peer.
+		panic(http.ErrAbortHandler)
+	}
+}
+
 func Handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Handler {
 	return handler(db, hosts, publicURL, pageSize, WebConfig{})
 }
@@ -46,7 +153,11 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int, cfg Web
 		return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	}
 	admin, owner, guest := transport(true, false), transport(false, true), transport(false, false)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(raw http.ResponseWriter, r *http.Request) {
+		w := &loggedResponse{ResponseWriter: raw}
+		id := rand.Text()
+		defer w.finish(r, id, time.Now())
+		w.Header().Set("X-Request-ID", id)
 		w.Header().Set("Cache-Control", "no-store")
 		host, _, err := net.SplitHostPort(r.Host)
 		if err != nil {
@@ -63,7 +174,7 @@ func handler(db *sql.DB, hosts []string, publicURL string, pageSize int, cfg Web
 				return
 			}
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		r.Body = http.MaxBytesReader(raw, r.Body, 1<<20)
 		token := bearer(r.Header)
 		switch r.URL.Path {
 		case "/v1/health", "/v1/capabilities":
