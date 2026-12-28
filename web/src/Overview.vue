@@ -13,84 +13,97 @@ import {
   MessageSquare,
   Star,
 } from '@lucide/vue'
+import { api, type Activity as EventItem, type Overview, type Page } from './api'
 import {
-  activity,
-  unread,
-  visible,
-  spaces,
-  types,
-  people,
-  tx,
-  t,
-  go,
-  book,
-  find,
-  stars,
-  toggleStar,
-  names,
-  active,
-  dateText,
-  overlay,
+  shared, types, tx, t, en, go, toggleStar, names, dateText, overlay, studyPath, failure, workspace
 } from './state'
+
+const dashboard = ref<Overview>()
 const feed = ref(0)
-const resume = computed(() => find(book.value.recent[0]) || visible.value[0])
-const important = computed(() => visible.value.filter((s) => s.space && s.important && active(s)))
-const questions = computed(() =>
-  visible.value.filter((s) => s.space && s.kind === 'question' && !s.resolved && active(s))
-)
+const events = ref<EventItem[]>([])
+const offset = ref<number>()
+const busy = ref(false)
+const failed = ref(false)
+const resume = computed(() => dashboard.value?.resume ?? dashboard.value?.important[0] ?? dashboard.value?.activity[0]?.study)
+async function load() {
+  failed.value = false
+  try {
+    dashboard.value = await api<Overview>('overview')
+    events.value = latest(dashboard.value.activity)
+    offset.value = dashboard.value.activity.length === 6 ? 6 : undefined
+  } catch (error) {
+    failed.value = true
+    failure(error)
+  }
+}
+load()
 const stats = computed(
   () =>
     [
       [
         Files,
         t('共享研究', 'Shared research'),
-        visible.value.filter((s) => s.space && active(s)).length,
+        dashboard.value?.count ?? 0,
         'library',
       ],
-      [Layers, t('共享空间', 'Shared spaces'), spaces.value.filter(Boolean).length, 'spaces'],
-      [CircleHelp, t('待解决问题', 'Open questions'), questions.value.length, 'questions'],
-      [MessageSquare, t('未读动态', 'Unread updates'), unread.value.length, 'updates'],
+      [Layers, t('共享空间', 'Shared spaces'), shared.value.length, 'spaces'],
+      [CircleHelp, t('待解决问题', 'Open questions'), dashboard.value?.questions ?? 0, 'questions'],
+      [MessageSquare, t('未读动态', 'Unread updates'), workspace.value?.unread ?? 0, 'updates'],
     ] as const
 )
-const limit = ref(6)
-function selectFeed(index: number) {
-  feed.value = index
-  limit.value = 6
-}
-const events = computed(() => {
-  if (feed.value) return activity.value.filter((a) => (feed.value === 1 ? !a.reply : a.reply))
-  const recent = new Set<number>()
-  return activity.value.filter((a) => {
-    if (recent.has(a.study.id)) return false
-    recent.add(a.study.id)
+function latest(all:EventItem[]) {
+  const keys = new Set<string>()
+  return all.filter(a => {
+    const key = studyPath(a.study)
+    if (keys.has(key)) return false
+    keys.add(key)
     return true
   })
-})
+}
+async function selectFeed(index: number, start=0) {
+  if (busy.value) return
+  busy.value = true
+  try {
+    const filter = ['', 'records', 'replies'][index]
+    const result = await api<Page<EventItem>>('activity?offset='+start+(filter ? '&filter='+filter : ''))
+    const all = start ? events.value.concat(result.items) : result.items
+    events.value = index ? all : latest(all)
+    offset.value = result.next_offset
+    feed.value = index
+  } catch(error) { failure(error) }
+  finally { busy.value = false }
+}
 </script>
 
 <template>
-  <div class="wrap">
+  <div class="empty" v-if="failed"><button class="link" @click="load">{{ t('加载失败，重试','Try again') }}</button></div>
+  <div class="wrap" v-if="dashboard">
     <div class="between heading">
       <h1>{{ t('研究概览', 'Research overview') }}</h1>
-      <span class="row"><CalendarDays />{{ t('2026 年 12 月 28 日 · 星期一', 'Monday, Dec 28, 2026') }}</span>
+      <span class="row"><CalendarDays />{{ new Date().toLocaleDateString(en ? 'en' : 'zh-CN', {dateStyle:'full'}) }}</span>
     </div>
-    <section class="hero">
+    <section v-if="resume" class="hero">
       <div class="row">
         <BookOpen />{{
-          book.recent.length ? t('继续阅读', 'Continue reading') : t('精选研究', 'Featured research')
-        }}<em />{{ tx(names[resume.space]) }} · R{{ resume.id }}
+          dashboard.resume ? t('继续阅读', 'Continue reading') : t('精选研究', 'Featured research')
+        }}<em />{{ names[resume.space] }} · R{{ resume.id }}
       </div>
-      <h2 class="clamp">{{ tx(resume.title) }}</h2>
+      <h2 class="clamp">{{ resume.title }}</h2>
       <div class="row action">
-        <button @click="go('read/' + resume.id)">
-          {{ book.recent.length ? t('继续阅读', 'Resume') : t('开始阅读', 'Read study') }}<ArrowRight />
+        <button @click="go(studyPath(resume))">
+          {{ dashboard.resume ? t('继续阅读', 'Resume') : t('开始阅读', 'Read study') }}<ArrowRight />
         </button>
-        <template v-if="book.positions[resume.id]"
-          ><span class="track"><i :style="{ width: book.positions[resume.id] + '%' }"></i></span
-          >{{ book.positions[resume.id] }}%</template
+        <template v-if="resume.position"
+          ><span class="track"><i :style="{ width: resume.position + '%' }"></i></span
+          >{{ resume.position }}%</template
         >
-        <template v-else>{{ tx(people[resume.author]) }} · {{ tx(resume.topic) }}</template>
+        <template v-else>{{ resume.author }} · {{ resume.topic }}</template>
       </div>
+    </section>
+    <section class="hero" v-else>
+      <div class="row"><BookOpen /> Stellaweft</div>
+      <h2>{{ t('欢迎来到研究阅览室', 'Welcome to the reading room') }}</h2>
+      <div class="row action">{{ t('共享研究将在这里显示。你可以通过 Agent 发布研究。', 'Shared research will appear here. Publish through your Agent.') }}</div>
     </section>
     <div class="card stats">
       <button
@@ -121,33 +134,34 @@ const events = computed(() => {
           </div>
         </div>
         <button
-          v-for="a in events.slice(0, limit)"
-          :key="a.id"
+          v-for="a in events"
+          :key="studyPath(a.study, a.reply?.id)"
           class="event"
-          @click="go('read/' + a.study.id + (a.reply ? '/' + a.reply : ''))"
+          @click="go(studyPath(a.study,a.reply?.id))"
         >
-          <span class="avatar" :class="'a' + a.author">{{ tx(people[a.author])[0] }}</span>
+          <span class="avatar" :class="'a' + ((a.reply || a.study).author.charCodeAt(0) % 5)">{{ (a.reply || a.study).author[0] }}</span>
           <span class="event-info">
             <span class="row who"
-              ><b>{{ tx(people[a.author]) }}</b
+              ><b>{{ (a.reply || a.study).author }}</b
               >{{
                 a.reply ? t('回复了研究', 'replied') : t('发布了', 'shared') + ' ' + tx(types[a.study.kind])
-              }}<time>{{ dateText(a.date) }}</time></span
+              }}<time>{{ dateText((a.reply || a.study).date) }}</time></span
             >
-            <strong class="cut">{{ tx(a.study.title) }}</strong>
-            <span v-if="a.reply" class="cut excerpt">{{ tx(a.study.replies[a.reply - 1].text) }}</span>
+            <strong class="cut">{{ a.study.title }}</strong>
+            <span v-if="a.reply" class="cut excerpt">{{ a.reply.text }}</span>
             <small class="row"
-              ><i class="dot" :class="'s' + a.study.space"></i>{{ tx(names[a.study.space])
+              ><i class="dot" :class="'s' + ((a.study.space - 1) % 3 + 1)"></i>{{ names[a.study.space]
               }}<span>·</span> R{{ a.study.id }}</small
             >
           </span>
         </button>
-        <button v-if="events.length > limit" class="more link" @click="limit += 8">
+        <div v-if="!events.length" class="empty">{{ t('暂无动态', 'No activity yet') }}</div>
+        <button v-if="offset" class="more link" @click="selectFeed(feed,offset)" :disabled="busy">
           {{ t('加载更多动态', 'More activity') }}<ChevronRight />
         </button>
       </section>
       <div class="stack">
-        <section v-for="(list, i) in [important, questions]" :key="i" class="card picks">
+        <section v-for="(list, i) in [dashboard.important, dashboard.open]" :key="i" class="card picks">
           <div class="sectiontitle">
             <h2 class="row">
               <CircleHelp v-if="i" /><Star v-else class="gold" />{{
@@ -158,18 +172,19 @@ const events = computed(() => {
               {{ t('全部', 'All') }}<ChevronRight />
             </button>
           </div>
-          <div v-for="s in list.slice(0, 3)" :key="s.id" class="pick">
-            <button @click="go('read/' + s.id)">
-              <strong class="clamp">{{ tx(s.title) }}</strong>
+          <p v-if="!list.length" class="empty">{{ t('暂无记录','No records yet') }}</p>
+          <div v-for="s in list.slice(0, 3)" :key="studyPath(s)" class="pick">
+            <button @click="go(studyPath(s))">
+              <strong class="clamp">{{ s.title }}</strong>
               <small class="row"
-                ><i class="dot" :class="'s' + s.space"></i>{{ tx(names[s.space]) }} · R{{ s.id }}</small
+                ><i class="dot" :class="'s' + ((s.space - 1) % 3 + 1)"></i>{{ names[s.space] }} · R{{ s.id }}</small
               >
             </button>
             <button
               class="icon"
-              :class="{ chosen: stars.includes(s.id) }"
+              :class="{ chosen: s.favorite }"
               :aria-label="t('切换收藏', 'Toggle saved')"
-              @click="toggleStar(s.id)"
+              @click="toggleStar(s)"
             >
               <Bookmark />
             </button>

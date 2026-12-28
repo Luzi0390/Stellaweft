@@ -1,34 +1,25 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Bookmark, MessageSquare, Search, SlidersHorizontal, Star, Network, X } from '@lucide/vue'
-import {
-  names,
-  spaces,
-  states,
-  types,
-  tx,
-  t,
-  people,
-  query,
-  scope,
-  viewName,
-  page,
-  space,
-  book,
-  stars,
-  toggleStar,
-  visible,
-  active,
-  go,
-} from './state'
-import type { Study } from './data'
+import { names, spaces, states, types, tx, t, viewName, page, space, searchSpace, toggleStar, active, go, studyPath, graphPath, failure } from './state'
+import { api, params, type Page, type Study, type Topic } from './api'
 
+const mode = page.value
+const heading = computed(() => page.value === mode ? viewName.value : '')
+const scope = ref(mode === 'space' ? space.value : mode === 'search' ? searchSpace.value : 0)
+const query = ref('')
+const results = ref<Study[]>([])
+const topics = ref<Topic[]>([])
+const next = ref<number>()
+const busy = ref(false)
+const failed = ref(false)
+const filter = ({saved:'favorites', recent:'recent', questions:'questions', important:'important'} as Record<string,string>)[mode]
 const field = ref<HTMLInputElement>()
 const advanced = ref(false)
 const kind = ref('')
 const status = ref('')
 const topic = ref('')
-const author = ref(-1)
+const author = ref('')
 const important = ref(false)
 const history = ref(false)
 const replies = ref(true)
@@ -36,29 +27,52 @@ const from = ref('')
 const to = ref('')
 function clear() {
   query.value = kind.value = status.value = topic.value = from.value = to.value = ''
-  author.value = -1
+  author.value = ''
   important.value = history.value = false
   replies.value = true
 }
-function init() {
-  clear()
-  advanced.value = false
-  if (page.value === 'search') nextTick(() => field.value?.focus())
-  else scope.value = page.value === 'space' ? space.value : -1
-}
-onMounted(init)
-watch(scope, () => (topic.value = ''))
-const source = computed(() => {
-  const list = visible.value.filter((s) => (scope.value === -1 ? s.space !== 0 : s.space === scope.value))
-  if (page.value === 'recent' || page.value === 'saved') {
-    const order = page.value === 'recent' ? book.value.recent : stars.value
-    return list.filter((s) => order.includes(s.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
-  }
-  if (page.value === 'important') return list.filter((s) => s.important)
-  if (page.value === 'questions') return list.filter((s) => s.kind === 'question' && !s.resolved)
-  return list
+onMounted(() => {
+  if (mode === 'search') field.value?.focus()
 })
-const topics = computed(() => new Map(source.value.map((s) => [s.topic[0], tx(s.topic)])))
+watch(scope, () => (topic.value = ''))
+const options = computed(() => params({
+  space:scope.value || undefined, filter, q:query.value.trim(), history:history.value,
+  kind:kind.value, status:status.value, author:author.value.trim(), important:important.value,
+  topic:topic.value, replies:replies.value ? undefined : 0, from:from.value, to:to.value,
+}))
+let controller:AbortController | undefined
+let debounce = 0
+watch(options,(_,previous) => {
+  controller?.abort()
+  clearTimeout(debounce)
+  busy.value = true
+  failed.value = false
+  results.value = []
+  next.value = undefined
+  debounce = window.setTimeout(() => load(), previous === undefined ? 0 : 230)
+}, { immediate:true })
+onUnmounted(() => {
+  clearTimeout(debounce)
+  controller?.abort()
+})
+async function load(offset=0) {
+  controller?.abort()
+  const current = controller = new AbortController()
+  busy.value = true
+  failed.value = false
+  try {
+    const path = (query.value.trim() ? 'search' : 'records') + '?offset=' + offset + '&' + options.value
+    const result = await api<Page<Study> & {topics:Topic[]}>(path,'GET',undefined,current.signal)
+    if (current.signal.aborted) return
+    results.value = offset ? results.value.concat(result.items) : result.items
+    topics.value = result.topics
+    next.value = result.next_offset
+  } catch(error) {
+    if (!current.signal.aborted) { failed.value = true; failure(error) }
+  } finally {
+    if (!current.signal.aborted) busy.value = false
+  }
+}
 const term = computed(() => query.value.trim().toLocaleLowerCase())
 function excerpt(text: string) {
   const at = text.toLowerCase().indexOf(term.value)
@@ -70,40 +84,18 @@ function excerpt(text: string) {
     text.slice(at + term.value.length, at + term.value.length + 86),
   ]
 }
-function matches(s: Study) {
-  if (!term.value) return []
-  return [s.title, s.summary, s.body, ...(replies.value ? s.replies.map((r) => r.text) : [])].flatMap(
-    (pair, i) => {
-      const parts = excerpt(tx(pair))
-      return parts ? [{ parts, reply: Math.max(0, i - 2) }] : []
-    }
-  )
+function hit(s:Study) {
+  if (!term.value) return
+  return excerpt(s.hit?.text || '') || excerpt(s.summary) || excerpt(s.title)
 }
-const results = computed(() =>
-  source.value
-    .filter(
-      (s) =>
-        (history.value || active(s) || ['recent', 'saved'].includes(page.value)) &&
-        (!topic.value || s.topic[0] === topic.value) &&
-        (!kind.value || s.kind === kind.value) &&
-        (!status.value || s.status === status.value) &&
-        (author.value < 0 || s.author === author.value) &&
-        (!important.value || s.important) &&
-        (!from.value || s.date >= from.value) &&
-        (!to.value || s.date.slice(0, 10) <= to.value)
-    )
-    .map((s) => ({ s, hits: matches(s) }))
-    .filter(({ s, hits }) => !term.value || 'r' + s.id === term.value || hits.length)
-)
-const scoped = computed(() => page.value !== 'space')
 </script>
 <template>
   <div class="wrap library">
     <div class="between">
       <h1>
-        {{ viewName }} <small>{{ results.length }}</small>
+        {{ heading }} <small>{{ results.length }}{{ next ? '+' : '' }}</small>
       </h1>
-      <button class="bordered" v-if="scope >= 0" @click="go('graph/' + scope)">
+      <button class="bordered" v-if="scope" @click="go(graphPath(scope))">
         <Network />{{ t('空间图谱', 'Space graph') }}
       </button>
     </div>
@@ -115,9 +107,9 @@ const scoped = computed(() => page.value !== 'space')
           v-model="query"
           :placeholder="t('搜索标题、正文、回复或 R 编号', 'Search title, text, replies or R number')"
       /></label>
-      <select v-if="scoped" v-model="scope" :aria-label="t('搜索范围', 'Scope')">
-        <option :value="-1">{{ t('全部共享空间', 'All shared spaces') }}</option>
-        <option v-for="id in spaces" :value="id" :key="id">{{ tx(names[id]) }}</option>
+      <select v-if="mode !== 'space'" v-model="scope" :aria-label="t('搜索范围', 'Scope')">
+        <option :value="0">{{ t('全部共享空间', 'All shared spaces') }}</option>
+        <option v-for="s in spaces" :value="s.id" :key="s.id">{{ s.name }}</option>
       </select>
       <button class="bordered" @click="advanced = !advanced">
         <SlidersHorizontal />{{ t('筛选', 'Filters') }}
@@ -128,10 +120,7 @@ const scoped = computed(() => page.value !== 'space')
         <option value="">{{ t('全部类型', 'All types') }}</option>
         <option v-for="(k, id) in types" :value="id" :key="id">{{ tx(k) }}</option>
       </select>
-      <select v-model="author" aria-label="Author">
-        <option :value="-1">{{ t('全部作者', 'All authors') }}</option>
-        <option v-for="(person, id) in people" :key="id" :value="id">{{ tx(person) }}</option>
-      </select>
+      <input v-model="author" class="author" :placeholder="t('作者昵称','Author nickname')" />
       <select
         v-model="status"
         aria-label="Status"
@@ -144,7 +133,7 @@ const scoped = computed(() => page.value !== 'space')
       ><label>{{ t('至', 'To') }} <input v-model="to" type="date" /></label>
       <label><input v-model="important" type="checkbox" />{{ t('仅重要', 'Important only') }}</label>
       <label><input v-model="replies" type="checkbox" />{{ t('搜索回复', 'Include replies') }}</label>
-      <label v-if="!['recent', 'saved'].includes(page)"
+      <label v-if="!['recent', 'saved'].includes(mode)"
         ><input v-model="history" type="checkbox" />{{
           t('含已废弃、已反驳', 'Include obsolete and refuted')
         }}</label
@@ -153,50 +142,48 @@ const scoped = computed(() => page.value !== 'space')
     </div>
     <div class="topics">
       <button :class="{ on: !topic }" @click="topic = ''">{{ t('全部主题', 'All topics') }}</button
-      ><button v-for="[id, name] of topics" :key="id" :class="{ on: topic === id }" @click="topic = id">
+      ><button v-for="{id,name} of topics" :key="id" :class="{ on: topic === String(id) }" @click="topic = String(id)">
         {{ name }}
       </button>
     </div>
     <div class="card">
-      <div v-if="!results.length" class="empty">
+      <div v-if="!busy && !failed && !results.length" class="empty">
         {{ t('暂无符合条件的研究', 'No matching research') }}<br /><button class="link" @click="clear">
           {{ t('清除筛选', 'Clear filters') }}
         </button>
       </div>
-      <section v-for="{ s, hits } in results" :key="s.id">
+      <section v-for="s in results" :key="studyPath(s)">
         <div class="between">
           <small class="row"
-            ><i class="dot" :class="'s' + s.space"></i>{{ tx(names[s.space]) }} · R{{ s.id }} ·
+            ><i class="dot" :class="'s' + ((s.space - 1) % 3 + 1)"></i>{{ names[s.space] }} · R{{ s.id }} ·
             {{ tx(types[s.kind]) }}<Star v-if="s.important"
           /></small>
           <button
             class="icon"
-            :class="{ chosen: stars.includes(s.id) }"
-            @click="toggleStar(s.id)"
+            :class="{ chosen: s.favorite }"
+            @click="toggleStar(s)"
             aria-label="Save"
           >
             <Bookmark />
           </button>
         </div>
-        <button class="title" @click="go('read/' + s.id)">{{ tx(s.title) }}</button>
-        <p v-if="!hits.length">{{ tx(s.summary) }}</p>
-        <button
-          class="hit"
-          v-for="(hit, i) in hits.filter((h, j) => h.reply || !j)"
-          :key="i"
-          @click="go('read/' + s.id + (hit.reply ? '/' + hit.reply : ''))"
-        >
-          <span v-if="hit.reply">{{ t('回复', 'Reply') }} #{{ hit.reply }} · </span>{{ hit.parts[0]
-          }}<mark>{{ hit.parts[1] }}</mark
-          >{{ hit.parts[2] }}
+        <button class="title" @click="go(studyPath(s))">{{ s.title }}</button>
+        <p>{{ s.summary }}</p>
+        <button class="hit" v-if="hit(s)" @click="go(studyPath(s,s.hit?.id))">
+          <span v-if="s.hit">{{ t('回复','Reply') }} #{{ s.hit.id }} · </span>
+          {{ hit(s)![0] }}<mark>{{ hit(s)![1] }}</mark>{{ hit(s)![2] }}
         </button>
         <small class="row details"
           ><span :class="{ warn: !active(s) }">{{ tx(states[s.status]) }}</span
-          >{{ tx(people[s.author]) }} · {{ s.date.slice(0, 10) }} <MessageSquare />{{
-            s.replies.length
+          >{{ s.author }} · {{ s.date.slice(0, 10) }} <MessageSquare />{{
+            s.reply_count
           }}</small
         >
       </section>
+      <div class="empty" v-if="busy">{{ t('加载中…','Loading…') }}</div>
+      <button class="option" v-else-if="failed || next" @click="load(next)">
+        {{ failed ? t('重试','Retry') : t('加载更多研究','Load more studies') }}
+      </button>
     </div>
   </div>
 </template>
@@ -204,6 +191,7 @@ const scoped = computed(() => page.value !== 'space')
 <style scoped>
 .library {
   max-width: 1140px;
+  overflow-wrap: anywhere;
 }
 .tools,
 .filters,
@@ -218,7 +206,7 @@ const scoped = computed(() => page.value !== 'space')
 }
 .tools label,
 select,
-input[type='date'] {
+input[type='date'], .author {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--paper);
