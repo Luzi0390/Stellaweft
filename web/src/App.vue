@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch, watchEffect } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { LayoutDashboard, LibraryBig, Bookmark, History, Network, ChevronsUpDown, ChevronRight, PanelLeft, Menu, Search, Bell, Moon, Sun, X, Radio, LogOut, Settings2, CircleHelp, Star, LockKeyhole, Check } from '@lucide/vue'
-import { device, en, t, tx, dark, route, page, viewName, space, spaces, names, icons, people, go, login, guest, overlay, drawer, notice, searchHere, unread, activity, book, saved, selected, toast } from './state'
+import { device, en, t, tx, dark, route, page, viewName, space, spaces, names, people, go, login, guest, overlay, drawer, notice, searchHere, unread, activity, book, saved, selected, toast } from './state'
 import Overview from './Overview.vue'
-import Reader from './Reader.vue'
 import Library from './Library.vue'
 import Graph from './Graph.vue'
 import Login from './Login.vue'
 
+const Reader = defineAsyncComponent(()=>import('./Reader.vue'))
 const compact=saved('compact',false)
 const nav=computed(()=>[
   ['home', LayoutDashboard, t('研究概览','Overview')],

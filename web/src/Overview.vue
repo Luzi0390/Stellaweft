@@ -7,13 +7,21 @@ const resume=computed(()=>find(book.value.recent[0]) || visible.value[0])
 const important=computed(()=>visible.value.filter(s=>s.important && active(s)))
 const questions=computed(()=>visible.value.filter(s=>s.kind==='question'&&!s.resolved&&active(s)))
 const stats=computed(()=>[
-  [Files,t('研究记录','Research records'),visible.value.filter(s=>s.space && active(s)).length,'library'],
+  [Files,t('共享研究','Shared research'),visible.value.filter(s=>s.space && active(s)).length,'library'],
   [Layers,t('共享空间','Shared spaces'),spaces.value.filter(Boolean).length,'space/1'],
   [CircleHelp,t('待解决问题','Open questions'),questions.value.length,'questions'],
   [MessageSquare,t('未读动态','Unread updates'),unread.value.length,'updates']
 ] as const)
 const limit=ref(6)
-const events=computed(()=>activity.value.filter(a=>!feed.value || (feed.value===1?!a.reply:a.reply)))
+const events=computed(()=>{
+  if(feed.value)return activity.value.filter(a=>feed.value===1?!a.reply:a.reply)
+  const recent=new Set<number>()
+  return activity.value.filter(a=>{
+    if(recent.has(a.study.id))return false
+    recent.add(a.study.id)
+    return true
+  })
+})
 </script>
 
 <template>
@@ -41,7 +49,7 @@ const events=computed(()=>activity.value.filter(a=>!feed.value || (feed.value===
       <section class="card stream">
         <div class="sectiontitle">
           <h2 class="row"><Activity/>{{t('最近动态','Activity')}}</h2>
-          <div class="tabs"><button v-for="(label,i) in [t('全部','All'),t('研究','Studies'),t('回复','Replies')]" :key="i" :class="{active:feed===i}" @click="feed=i;limit=6">{{label}}</button></div>
+          <div class="tabs"><button v-for="(label,i) in [t('最新','Latest'),t('研究','Studies'),t('回复','Replies')]" :key="i" :class="{active:feed===i}" @click="feed=i;limit=6">{{label}}</button></div>
         </div>
         <button v-for="a in events.slice(0,limit)" :key="a.id" class="event" @click="go('read/'+a.study.id+(a.reply?'/'+a.reply:''))">
           <span class="avatar" :class="'a'+a.author">{{tx(people[a.author])[0]}}</span>
@@ -75,7 +83,7 @@ const events=computed(()=>activity.value.filter(a=>!feed.value || (feed.value===
 <style scoped>
 .heading{margin-bottom:20px}
 .heading span{font-size:13px;color:var(--sub)}
-.hero{background:#322f78 url('./night.webp') center 60% /cover;color:white;padding:30px 36px;min-height:202px;border-radius:16px;display:flex;flex-direction:column;justify-content:center}
+.hero{background:#322f78 url('./night.webp') center 45% /cover;color:white;padding:30px 36px;min-height:clamp(200px,16vw,252px);border-radius:16px;display:flex;flex-direction:column;justify-content:center}
 .hero .row{font-size:13px;color:#eeebff;gap:10px}
 .hero em{height:12px;width:1px;background:#ffffff66;margin:0 3px}
 .hero h2{font-size:clamp(22px,2.1vw,34px);margin:12px 0 22px;line-height:1.4;max-width:62%;letter-spacing:.01em;text-shadow:0 1px 12px #15134624}

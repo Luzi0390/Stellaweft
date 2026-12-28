@@ -69,7 +69,7 @@ function prepare(text=''){
     '\n> '+[tx(s.title),text].filter(Boolean).join('\n').replaceAll('\n','\n> ')
   dialog.value?.showModal()
 }
-function locationHref(){return location.href}
+function locationHref(){return location.origin+location.pathname+'#read/'+id}
 function back(){
   if(window.history.state?.from)window.history.back()
   else go('space/'+props.study.space)
@@ -79,6 +79,7 @@ onMounted(async()=>{
   b.recent=[id,...b.recent.filter(n=>n!==id)]
   document.addEventListener('selectionchange',select)
   await nextTick()
+  await document.fonts.ready
   const current=panel.value
   if(!current)return
   const target=current.querySelector<HTMLElement>('#reply-'+reply)
