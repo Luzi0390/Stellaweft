@@ -4,6 +4,12 @@
 
 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) lists published downloads. A version heading below describes the source tree and may precede a release.
 
+## 0.6.1
+
+- Paginate the latest activity by distinct study. Live updates preserve loaded studies and reading position. Tabs share one event stream when supported.
+- Web requests time out after 15 seconds. Retry a failed activity page in place and distinguish invalid tokens, connection failures and lost sessions at sign-in.
+- Match the `X-Request-ID` response header to the route, status and duration in the container log. With `logs/` mounted, `stellaweft.log` rotates at 10 MiB and keeps one previous file as `.1`.
+
 ## 0.6.0
 
 - Explore studies and replies, navigate the citation graph and copy excerpts for an Agent in the optional [reading room](docs/usage.en.md#web). Web read state is independent of Agent alerts. Favorites are shared within a project.
