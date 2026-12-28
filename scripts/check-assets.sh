@@ -35,9 +35,9 @@ unzip -q stellaweft-web.zip -d "$tmp"
 import json, pathlib, re, sys
 
 web = pathlib.Path("web")
-if json.loads((web / "version.json").read_text())["version"] != sys.argv[1]:
+if json.loads((web / "version.json").read_text(encoding="utf-8"))["version"] != sys.argv[1]:
     sys.exit("Web version differs from release")
-assets = re.findall(r'(?:src|href)="\.?/(assets/[^"]+)"', (web / "index.html").read_text())
+assets = re.findall(r'(?:src|href)="\.?/(assets/[^"]+)"', (web / "index.html").read_text(encoding="utf-8"))
 if not any(f.endswith(".js") for f in assets) or not all((web / f).is_file() for f in assets):
     sys.exit("Missing Web entry assets")
 PY
