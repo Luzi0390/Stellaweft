@@ -54,10 +54,12 @@ export interface Reply {
   id: number
   author: string
   date: string
+  important: boolean
   text: string
   seen: boolean
 }
 export interface Detail extends Study {
+  offset: number
   body: string
   evidence: string
   reason: string
