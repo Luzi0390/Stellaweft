@@ -1,7 +1,9 @@
 package server
 
 import (
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
@@ -133,4 +135,50 @@ func (c WebConfig) serveStatic(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	http.ServeContent(w, r, name, info.ModTime(), f)
+}
+
+// Build links only from authorized results and the configured public origin.
+func addWebLinks(tx *sql.Tx, u identity, base string, args, out data) error {
+	if info, ok := out["server"].(data); ok {
+		info["web_url"] = base + "/"
+		spaces, _ := out["spaces"].([]data)
+		for _, space := range spaces {
+			space["web_url"] = fmt.Sprintf("%s/#/space/%d", base, space["space_id"])
+		}
+		return nil
+	}
+	sid := shared.Number(args, "space_id")
+	if shared.Str(args, "scope") == "private" && u.owner {
+		if err := tx.QueryRow("SELECT id FROM spaces WHERE private_project=?", u.project).Scan(&sid); err != nil {
+			return err
+		}
+	}
+	if sid <= 0 {
+		return nil
+	}
+	link := func(row data) {
+		no := recordNo(shared.Str(row, "record_id"))
+		if no <= 0 || row["status"] == "deleted" {
+			return
+		}
+		path := fmt.Sprintf("%s/#/space/%d/record/%d", base, sid, no)
+		row["web_url"] = path
+		if id, ok := row["reply_id"].(int64); ok {
+			row["web_url"] = fmt.Sprintf("%s/reply/%d", path, id)
+		}
+		if replies, ok := row["replies"].([]data); ok {
+			for _, r := range replies {
+				r["web_url"] = fmt.Sprintf("%s/reply/%d", path, r["id"])
+			}
+		}
+	}
+	link(out)
+	for _, value := range out {
+		if rows, ok := value.([]data); ok {
+			for _, row := range rows {
+				link(row)
+			}
+		}
+	}
+	return nil
 }

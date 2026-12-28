@@ -118,12 +118,23 @@ func recordAction(tx *sql.Tx, u identity, sid int64, mode, name string, a data) 
 		}
 	}
 	if kind == "reply" {
-		err := change(tx, `INSERT INTO replies(record,author,content,target,important) SELECT r.id,?,?,?,?
+		result, err := tx.Exec(`INSERT INTO replies(record,author,content,target,important) SELECT r.id,?,?,?,?
    FROM records r JOIN topics t ON t.id=r.topic WHERE r.space=? AND r.no=? AND r.status!='deleted' AND NOT t.archived`, u.project, body, target, important, sid, no)
 		if err != nil {
 			return nil, err
 		}
-		return event(tx, u.id, sid, no, "reply", target, important, "", "", "")
+		if count, err := result.RowsAffected(); err != nil || count == 0 {
+			return nil, problem("unavailable")
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			return nil, err
+		}
+		out, err := event(tx, u.id, sid, no, "reply", target, important, "", "", "")
+		if err == nil {
+			out["reply_id"] = id
+		}
+		return out, err
 	}
 	if tx.QueryRow("SELECT id FROM topics WHERE space=? AND id=? AND archived=0", sid, topic).Scan(&topic) != nil {
 		return nil, problem("topic_unavailable")
