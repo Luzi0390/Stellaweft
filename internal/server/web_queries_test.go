@@ -168,3 +168,52 @@ func TestWebDataReading(t *testing.T) {
 		t.Fatal("residual reading data", left, err)
 	}
 }
+
+func TestWebDataSeen(t *testing.T) {
+	tx := webFixture(t)
+	cfg := defaultWebConfig()
+	owner := identity{id: 1, project: 1, owner: true}
+	guest := identity{id: 2, project: 2}
+	q := url.Values{"space": {"1"}}
+	if _, err := webData(tx, guest, "PUT", "reading/2", q, data{"reply": float64(9)}, cfg); err == nil {
+		t.Fatal("cross-record reply accepted")
+	}
+	for _, payload := range []data{{"reply": float64(9)}, {"seen": true}} {
+		if _, err := webData(tx, guest, "PUT", "reading/1", q, payload, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	study, err := webData(tx, guest, "GET", "records/1", q, nil, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replies := study["replies"].([]data)
+	if study["seen"] != true || replies[0]["seen"] != false || replies[1]["seen"] != true {
+		t.Fatal("incorrect individual read state", study)
+	}
+	for _, u := range []identity{owner, guest} {
+		if _, err := webData(tx, u, "PUT", "seen", nil, nil, cfg); err != nil {
+			t.Fatal(err)
+		}
+		out, err := webData(tx, u, "GET", "workspace", nil, nil, cfg)
+		if err != nil || out["unread"] != int64(0) {
+			t.Fatal("shared unread after mark all", out, err)
+		}
+		for _, space := range out["spaces"].([]data) {
+			if space["private"] == true && space["unread"] != int64(1) {
+				t.Fatal("private affected by shared mark all")
+			}
+		}
+	}
+	if _, err := tx.Exec("INSERT INTO replies(record,author,content,target) VALUES(10,1,'Later','')"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := webData(tx, guest, "GET", "activity", url.Values{"filter": {"unread"}}, nil, cfg)
+	if err != nil || len(out["items"].([]data)) != 1 {
+		t.Fatal("missing followup", out, err)
+	}
+	var ack, offered int
+	if err := tx.QueryRow("SELECT ack,offered FROM positions WHERE credential=2 AND space=1").Scan(&ack, &offered); err != nil || ack != 5 || offered != 8 {
+		t.Fatal("agent positions changed", ack, offered, err)
+	}
+}

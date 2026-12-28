@@ -33,9 +33,33 @@ func webReading(tx *sql.Tx, u identity, sid, no int64, operation string, body da
 		}
 		for key := range body {
 			switch key {
-			case "position", "marks":
+			case "position", "marks", "seen", "reply":
 			default:
 				return nil, problem("invalid_params")
+			}
+		}
+		if value, ok := body["reply"]; ok {
+			n, valid := value.(float64)
+			reply := int64(n)
+			if !valid || reply <= 0 || float64(reply) != n {
+				return nil, problem("invalid_params")
+			}
+			var matches bool
+			if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM replies WHERE record=? AND id=?)", id, reply).Scan(&matches); err != nil {
+				return nil, err
+			}
+			if !matches {
+				return nil, problem("not_found")
+			}
+			if _, err := tx.Exec("INSERT OR IGNORE INTO web_seen(credential,record,reply) VALUES(?,?,?)", u.id, id, reply); err != nil {
+				return nil, err
+			}
+		} else if value, ok := body["seen"]; ok {
+			if value != true {
+				return nil, problem("invalid_params")
+			}
+			if _, err := tx.Exec("INSERT OR IGNORE INTO web_seen(credential,record,reply) VALUES(?,?,0)", u.id, id); err != nil {
+				return nil, err
 			}
 		}
 		if v, ok := body["position"]; ok {
@@ -71,4 +95,16 @@ func webReading(tx *sql.Tx, u identity, sid, no int64, operation string, body da
 		return nil, problem("not_found")
 	}
 	return data{"ok": true}, err
+}
+
+// This covers only records and replies currently visible in the selected scope.
+// A later reply remains unread even when its parent has been marked read.
+func webMarkAll(tx *sql.Tx, u identity, sid int64) (data, error) {
+	result, err := tx.Exec("INSERT OR IGNORE INTO web_seen(credential,record,reply) SELECT ?2,r.id,e.reply"+
+		webRecords+webEvents+" WHERE "+webActive+" AND v.reply IS NULL", u.project, u.id, sid)
+	if err != nil {
+		return nil, err
+	}
+	changed, err := result.RowsAffected()
+	return data{"ok": true, "changed": changed}, err
 }

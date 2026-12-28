@@ -117,6 +117,8 @@ func webData(tx *sql.Tx, u identity, method, path string, q url.Values, body dat
 		return webList(tx, u, sid, q, offset, cfg)
 	case "GET graph":
 		return webGraph(tx, u, sid, q, cfg)
+	case "PUT seen":
+		return webMarkAll(tx, u, sid)
 	case "GET activity":
 		return webActivity(tx, u, sid, q.Get("filter"), offset, cfg.Pagination.Records)
 	}
