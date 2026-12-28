@@ -4,11 +4,11 @@ import { Activity, ArrowRight, BookOpen, Bookmark, CalendarDays, ChevronRight, C
 import { activity, unread, visible, spaces, types, people, tx, t, go, book, find, stars, toggleStar, names, active, dateText, overlay } from './state'
 const feed=ref(0)
 const resume=computed(()=>find(book.value.recent[0]) || visible.value[0])
-const important=computed(()=>visible.value.filter(s=>s.important && active(s)))
-const questions=computed(()=>visible.value.filter(s=>s.kind==='question'&&!s.resolved&&active(s)))
+const important=computed(()=>visible.value.filter(s=>s.space && s.important && active(s)))
+const questions=computed(()=>visible.value.filter(s=>s.space && s.kind==='question'&&!s.resolved&&active(s)))
 const stats=computed(()=>[
   [Files,t('共享研究','Shared research'),visible.value.filter(s=>s.space && active(s)).length,'library'],
-  [Layers,t('共享空间','Shared spaces'),spaces.value.filter(Boolean).length,'space/1'],
+  [Layers,t('共享空间','Shared spaces'),spaces.value.filter(Boolean).length,'spaces'],
   [CircleHelp,t('待解决问题','Open questions'),questions.value.length,'questions'],
   [MessageSquare,t('未读动态','Unread updates'),unread.value.length,'updates']
 ] as const)
@@ -40,7 +40,7 @@ const events=computed(()=>{
       </div>
     </section>
     <div class="card stats">
-      <button v-for="[icon,label,n,key] in stats" :key="key" @click="key==='updates'?overlay='updates':go(key)">
+      <button v-for="[icon,label,n,key] in stats" :key="key" @click="(key==='updates'||key==='spaces')?overlay=key:go(key)">
         <span class="metric"><component :is="icon"/></span>
         <span><small>{{label}}</small><strong>{{n}}</strong></span>
       </button>

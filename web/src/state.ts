@@ -1,5 +1,4 @@
 import { computed, ref, watch } from 'vue'
-import { Atom, BrainCircuit, LockKeyhole, Telescope } from '@lucide/vue'
 import { studies, type Pair, type Study } from './data'
 
 export function saved<T>(name: string, fallback: T) {
@@ -19,7 +18,6 @@ export const t = (zh: string, english: string) => en.value ? english : zh
 export const tx = (v: Pair) => t(...v)
 export const people: Pair[] = [['张三','Zhang San'],['李四','Li Si'],['王五','Wang Wu'],['赵六','Zhao Liu'],['陈七','Chen Qi']]
 export const names: Pair[] = [['私有研究','Private research'],['深空观测','Deep space'],['智能系统','AI systems'],['材料科学','Materials science']]
-export const icons = [LockKeyhole, Telescope, BrainCircuit, Atom]
 export const types: Record<Study['kind'],Pair> = {
   finding:['研究发现','Finding'], design:['设计方案','Design'], decision:['决策','Decision'],
   note:['研究笔记','Note'], progress:['研究进度','Progress'], question:['问题','Question']
@@ -33,7 +31,16 @@ export const dateText = (date:string) => date.startsWith('2026-12-28') ? date.sl
 export const device = saved('device','owner')
 export const guest = computed(() => device.value === 'guest')
 export const spaces = computed(() => !device.value ? [] : guest.value ? [1,2] : [1,2,3,0])
-export const visible = computed(() => studies.filter(s=>spaces.value.includes(s.space)))
+export const sampleReply = saved('sample-reply',false)
+const newReply:Study['replies'][number]={
+  author:2,date:'2026-12-28 16:00',text:[
+    '我把缺测段前后的基线分开拟合了，七次凌日仍然可见。',
+    'I fitted separate baselines on each side of the gap. All seven transits remain visible.'
+  ]
+}
+export const visible = computed(() => studies.filter(s=>spaces.value.includes(s.space)).map(s=>
+  sampleReply.value && s.id===128 ? {...s,replies:[...s.replies,newReply]} : s
+))
 export const find = (id:number) => visible.value.find(s=>s.id===id)
 export const favorites = saved<Record<string,number[]>>('favorites', {owner:[128,125],guest:[]})
 export const stars = computed(() => favorites.value[guest.value?'guest':'owner']!)
@@ -76,7 +83,7 @@ function sync() {
     || (['graph','space'].includes(p) && spaces.value.includes(Number(n)))
     || (p==='read' && find(Number(n)))
   route.value = safe ? next : 'home'
-  if(device.value) book.value.last = route.value
+  if(device.value) book.value.last = p==='read' && safe ? 'read/'+n : route.value
   drawer.value=false
   overlay.value=''
 }
@@ -86,16 +93,27 @@ export function go(next:string) {
   sync()
 }
 export function login(key:string) {
+  query.value=''
+  scope.value=1
   device.value=key
+  notice.value=''
   history.replaceState(null,'','#'+book.value.last)
   sync()
 }
 window.addEventListener('hashchange',sync)
 sync()
 export const query = ref('')
-export const scope = ref<number>(1)
+export const scope = ref(1)
+const lastSpace = saved<Record<string,number>>('shared-space',{})
+watch(space, id=>{
+  if(id && ['read','space','graph'].includes(page.value))lastSpace.value[device.value]=id
+},{immediate:true})
 export function searchHere() {
-  scope.value=['space','graph','read'].includes(page.value) ? space.value : -1
+  if(page.value==='search'){
+    document.querySelector<HTMLInputElement>('.tools input[type=search]')?.focus()
+    return
+  }
+  scope.value=['space','graph','read'].includes(page.value) ? space.value : (lastSpace.value[device.value]??1)
   query.value=''
   go('search')
 }
@@ -107,7 +125,6 @@ export const unread = computed(()=>activity.value.filter(a=>!book.value.seen.inc
 export function markSeen(key:string) {
   if(!book.value.seen.includes(key)) book.value.seen.push(key)
 }
-export const isPrivate = computed(()=>['space','read','graph'].includes(page.value) && space.value===0)
 export const viewName = computed(()=>({
   home:t('研究概览','Overview'),library:t('全部研究','All research'),saved:t('我的收藏','Saved'),
   recent:t('阅读历史','Reading history'),search:t('搜索研究','Search'),questions:t('待解决问题','Open questions'),

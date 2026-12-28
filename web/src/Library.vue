@@ -30,14 +30,14 @@ function init(){
 onMounted(init)
 watch(scope,()=>topic.value='')
 const source=computed(()=>{
-  const list=visible.value
+  const list=visible.value.filter(s=>scope.value===-1?s.space!==0:s.space===scope.value)
   if(page.value==='recent'||page.value==='saved'){
     const order=page.value==='recent'?book.value.recent:stars.value
     return list.filter(s=>order.includes(s.id)).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id))
   }
   if(page.value==='important')return list.filter(s=>s.important)
   if(page.value==='questions')return list.filter(s=>s.kind==='question'&&!s.resolved)
-  return list.filter(s=>scope.value===-1?s.space!==0:s.space===scope.value)
+  return list
 })
 const topics=computed(()=>new Map(source.value.map(s=>[s.topic[0],tx(s.topic)])))
 const term=computed(()=>query.value.trim().toLocaleLowerCase())
@@ -60,14 +60,14 @@ const results=computed(()=>source.value.filter(s=>
   (!status.value||s.status===status.value) && (author.value<0||s.author===author.value) &&
   (!important.value||s.important) && (!from.value||s.date>=from.value) && (!to.value||s.date.slice(0,10)<=to.value)
 ).map(s=>({s,hits:matches(s)})).filter(({s,hits})=>!term.value||('r'+s.id)===term.value||hits.length))
-const scoped=computed(()=>page.value==='search'||page.value==='space'||page.value==='library')
+const scoped=computed(()=>page.value!=='space')
 
 </script>
 <template>
   <div class="wrap library">
     <div class="between">
       <h1>{{viewName}} <small>{{results.length}}</small></h1>
-      <button class="bordered" v-if="scoped && scope>=0" @click="go('graph/'+scope)"><Network/>{{t('空间图谱','Space graph')}}</button>
+      <button class="bordered" v-if="scope>=0" @click="go('graph/'+scope)"><Network/>{{t('空间图谱','Space graph')}}</button>
     </div>
     <div class="tools">
       <label class="row"><Search/><input type="search" ref="field" v-model="query" :placeholder="t('搜索标题、正文、回复或 R 编号','Search title, text, replies or R number')"></label>

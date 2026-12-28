@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { LayoutDashboard, LibraryBig, Bookmark, History, Network, ChevronsUpDown, ChevronRight, PanelLeft, Menu, Search, Bell, Moon, Sun, X, Radio, LogOut, Settings2, CircleHelp, Star, LockKeyhole, Check } from '@lucide/vue'
-import { device, en, t, tx, dark, route, page, viewName, space, spaces, names, people, go, login, guest, overlay, drawer, notice, searchHere, unread, activity, book, saved, selected, toast } from './state'
+import { device, en, t, tx, dark, route, page, viewName, space, spaces, names, people, go, login, guest, overlay, drawer, notice, searchHere, unread, activity, book, saved, selected, toast, sampleReply } from './state'
 import Overview from './Overview.vue'
 import Library from './Library.vue'
 import Graph from './Graph.vue'
@@ -22,10 +22,12 @@ const libraryRoute=ref(route.value)
 const incoming=ref(false)
 function simulate(){
   overlay.value=''
-  incoming.value=true
+  sampleReply.value=!sampleReply.value
+  incoming.value=sampleReply.value
+  if (!sampleReply.value) book.value.seen=book.value.seen.filter(key=>key!=='128-3')
 }
 function shortcut(e:KeyboardEvent) {
-  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k' && device.value) {
+  if(!document.querySelector('dialog[open]') && (e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k' && device.value) {
     e.preventDefault()
     searchHere()
   }
@@ -106,7 +108,7 @@ watch(overlay,v=>{if(v) dialog.value?.showModal(); else dialog.value?.close()},{
         <Overview v-if="page==='home'"/>
         <Graph v-else-if="page==='graph'" :key="space"/>
         <template v-else>
-          <Library v-show="!selected" :key="libraryRoute"/>
+          <Library v-show="!selected" :key="libraryRoute+device"/>
           <Reader v-if="selected" :key="route+'-'+device" :study="selected"/>
         </template>
       </main>
@@ -118,8 +120,14 @@ watch(overlay,v=>{if(v) dialog.value?.showModal(); else dialog.value?.close()},{
           <h2>{{t('演示项目与设备','Demo project and device')}}</h2>
           <p>{{t('同一项目的两台设备共享收藏，阅读进度分别保存。此原型只使用浏览器本地模拟数据。','Both Owner devices share saved research with separate reading progress. Demo data stays in this browser.')}}</p>
           <button v-for="id in ['owner','owner2','guest']" :key="id" class="option" @click="login(id)">{{id==='guest'?'Guest · '+tx(people[1]):'Owner · '+tx(people[0])}} · {{t('设备','Device')}} {{id==='owner2'?'B':'A'}}<Check v-if="id===device"/></button>
-          <button class="option" @click="simulate"><Radio/>{{t('模拟更新通知','Simulate an update')}}</button>
+          <button class="option" @click="simulate"><Radio/>{{ sampleReply?t('重置模拟通知','Reset sample notification'):t('模拟更新通知','Simulate an update') }}</button>
           <button class="option" @click="login('')"><LogOut/>{{t('退出并查看登录页','Sign out and view login')}}</button>
+        </template>
+        <template v-else-if="overlay==='spaces'">
+          <h2>{{t('共享空间','Shared spaces')}}</h2>
+          <button class="option" v-for="id in spaces.filter(Boolean)" :key="id" @click="go('space/'+id)">
+            <i class="dot" :class="'s'+id"></i>{{tx(names[id])}}<ChevronRight/>
+          </button>
         </template>
         <template v-else-if="overlay==='updates'">
           <h2>{{t('网页动态','Web activity')}}</h2>
