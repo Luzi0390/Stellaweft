@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../dist"
 tag=$1
 export LC_ALL=C
-test "$(wc -l < SHA256SUMS)" = 19
+test "$(wc -l < SHA256SUMS)" = 20
 cmp SHA256SUMS <(sha256sum stellaweft-* install-client.* LICENSE THIRD_PARTY_NOTICES)
 for file in install-client.ps1 install-client.sh LICENSE THIRD_PARTY_NOTICES; do test -s "$file"; done
 for os in windows linux darwin; do
@@ -24,6 +24,24 @@ for os in windows linux darwin; do
 done
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+unzip -q stellaweft-web.zip -d "$tmp"
+(
+    cd "$tmp/stellaweft-web-$tag"
+    for file in LICENSE THIRD_PARTY_NOTICES VERSION README.md README.en.md web/index.html web/assets/THIRD_PARTY_NOTICES.txt; do
+        test -s "$file"
+    done
+    test "$(tr -d '\r' < VERSION)" = "${tag#v}"
+    python3 - "${tag#v}" <<'PY'
+import json, pathlib, re, sys
+
+web = pathlib.Path("web")
+if json.loads((web / "version.json").read_text())["version"] != sys.argv[1]:
+    sys.exit("Web version differs from release")
+assets = re.findall(r'(?:src|href)="\.?/(assets/[^"]+)"', (web / "index.html").read_text())
+if not any(f.endswith(".js") for f in assets) or not all((web / f).is_file() for f in assets):
+    sys.exit("Missing Web entry assets")
+PY
+)
 for name in stellaweft-deploy stellaweft-offline-linux-amd64 stellaweft-offline-linux-arm64; do
     unzip -q "$name.zip" -d "$tmp"
     (

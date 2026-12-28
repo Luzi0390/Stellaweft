@@ -8,6 +8,11 @@ images=${2:-images}
 for arch in amd64 arm64; do
     [ -s "$images/linux-$arch.tar" ] || { echo "Missing $images/linux-$arch.tar" >&2; exit 1; }
 done
+# CI passes the tested image's assets. Local builds regenerate them from source.
+web=${3:-web/dist}
+if [ -z "${3:-}" ]; then
+    (cd web && npm ci --no-audit --no-fund && npm run build)
+fi
 out=dist
 mkdir "$out"
 stage=$(mktemp -d "$out/.pack.XXXXXXXX")
@@ -40,6 +45,12 @@ for arch in amd64 arm64; do
     (cd "$dir" && sha256sum image/stellaweft.tar image/platform > SHA256SUMS)
     (cd "$stage" && zip -qr "../$name.zip" "$name-$tag")
 done
+
+bundle stellaweft-web '将本包中的 web 目录放在服务端工作目录，在配置文件中设置 web.enabled 为 true 并重启服务。' 'Copy the web directory into the server working directory, set web.enabled to true in the configuration and restart the service.'
+mkdir "$dir/web"
+cp "$web/index.html" "$web/version.json" "$dir/web/"
+cp -R "$web/assets" "$dir/web/"
+(cd "$stage" && zip -qr ../stellaweft-web.zip "stellaweft-web-$tag")
 
 export CGO_ENABLED=0
 for os in linux darwin windows; do

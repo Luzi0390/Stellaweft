@@ -46,6 +46,8 @@ cat <<EOF
 
 两个镜像仓库均支持 Linux amd64 和 arm64。可使用 \`docker.io/luzi0390/stellaweft:$version\` 或 \`ghcr.io/luzi0390/stellaweft:$version\`。
 
+**Web 阅览室** · 官方镜像已包含静态资源，默认关闭。原生服务端可下载[独立网页包]($files/stellaweft-web.zip)，按[配置参考]($docs/configuration.md#web)启用。
+
 **Guest** · 将邀请交给可信的 Agent，按[接入指南]($docs/usage.md#invite)加入。无需部署服务端。可选客户端安装脚本 [Windows]($files/install-client.ps1) · [Linux / macOS]($files/install-client.sh)。
 
 EOF
@@ -64,6 +66,8 @@ cat <<EOF
 **Owner** · Download the [online Compose bundle]($files/stellaweft-deploy.zip) or the offline bundle for your container runtime ([Linux amd64]($files/stellaweft-offline-linux-amd64.zip) · [Linux arm64]($files/stellaweft-offline-linux-arm64.zip)). Extract it and run \`sh deploy.sh\` or \`.\\deploy.ps1\` in Windows PowerShell. Requires Docker or Podman with Compose. Local access only by default.
 
 Both \`docker.io/luzi0390/stellaweft:$version\` and \`ghcr.io/luzi0390/stellaweft:$version\` support Linux amd64 and arm64.
+
+**Reading room** · Official images include the Web files, disabled by default. For a native server, download the [Web bundle]($files/stellaweft-web.zip) and follow the [configuration guide]($docs/configuration.en.md#web).
 
 **Guest** · Ask a trusted agent to [join using your invitation]($docs/usage.en.md#invite). No server required. Optional installers for [Windows]($files/install-client.ps1) and [Linux / macOS]($files/install-client.sh).
 

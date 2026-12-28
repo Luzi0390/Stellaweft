@@ -171,6 +171,14 @@ jobs:
           done
           exit 1
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: matrix.arch == 'amd64' && env.TAG != '' && env.RESUME == ''
+        with:
+          name: web
+          path: web/dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: image-${{ matrix.arch }}
           path: linux-${{ matrix.arch }}.tar
@@ -242,9 +250,14 @@ jobs:
           pattern: image-*
           merge-multiple: true
           path: images
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        if: needs.tag.outputs.resume == ''
+        with:
+          name: web
+          path: web/dist
       - if: needs.tag.outputs.resume == ''
         run: |
-          sh scripts/build-release.sh "$TAG"
+          sh scripts/build-release.sh "$TAG" images web/dist
           bash scripts/release-notes.sh "$TAG" > notes.md
       - if: needs.tag.outputs.resume != ''
         env:
@@ -353,7 +366,7 @@ jobs:
         run: |
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
           gh release download "$TAG" --dir draft
-          (cd draft && test "$(wc -l < SHA256SUMS)" = 19 && sha256sum -c SHA256SUMS)
+          (cd draft && test "$(wc -l < SHA256SUMS)" = 20 && sha256sum -c SHA256SUMS)
           gh release edit "$TAG" --draft=false
 
   verify:
@@ -367,7 +380,7 @@ jobs:
         run: |
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
           curl -fsSL --retry 4 --retry-all-errors "$base/SHA256SUMS" -o SHA256SUMS
-          test "$(wc -l < SHA256SUMS)" = 19
+          test "$(wc -l < SHA256SUMS)" = 20
           while read -r sha file; do
             [[ "$file" =~ ^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$ ]]
             curl -fsSL --retry 3 --retry-all-errors "$base/$file" -o "$file"
