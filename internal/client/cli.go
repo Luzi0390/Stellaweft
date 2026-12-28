@@ -26,11 +26,13 @@ func Run(args []string, programName, serverUsage string, runServer func([]string
 			return codexHeaders(filepath.Dir(exe))
 		}
 	}
-	usage := errors.New("usage: " + programName + " version | update [--check] [--version X.Y.Z] | rollback | uninstall [--purge] | setup --client codex|generic | doctor [--json] | bind [--url ORIGIN] [--token-file FILE|- | --device-code | --invite --nickname NAME --project NAME | --resume [--confirm-stale] | --cancel [--local-only]] [--legacy] [--allow-http] | join --nickname NAME [--url ORIGIN] [--allow-http] | codex-setup [--notifications] | notifications enable|disable|status | notify | codex" + serverUsage)
+	usage := errors.New("usage: " + programName + " version | web [--space ID [--record R123 | --graph]] [--link] [--allow-http] | web --status [--json] | update [--check] [--version X.Y.Z] | rollback | uninstall [--purge] | setup --client codex|generic | doctor [--json] | bind [--url ORIGIN] [--token-file FILE|- | --device-code | --invite --nickname NAME --project NAME | --resume [--confirm-stale] | --cancel [--local-only]] [--legacy] [--allow-http] | join --nickname NAME [--url ORIGIN] [--allow-http] | codex-setup [--notifications] | notifications enable|disable|status | notify | codex" + serverUsage)
 	if len(args) == 0 {
 		return usage
 	}
 	switch args[0] {
+	case "web":
+		return openWeb(args[1:], os.Stdout)
 	case "update":
 		return updateClient(args[1:])
 	case "rollback":
