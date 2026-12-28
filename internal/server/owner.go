@@ -37,6 +37,7 @@ storage:
 `
 
 type Config struct {
+	Web    WebConfig `yaml:"web,omitempty"`
 	Server struct {
 		UpdatesPageSize int `yaml:"updates_page_size"`
 		Host            string
@@ -53,6 +54,7 @@ type Config struct {
 
 func LoadConfig() (Config, error) {
 	var c Config
+	c.Web = defaultWebConfig()
 	c.Server.TLS.Enabled = true
 	c.Server.UpdatesPageSize = DefaultUpdatesPageSize
 	f, err := os.Open(ConfigFile)
@@ -243,7 +245,7 @@ func Run(args []string, usage error) error {
 		s := cfg.Server
 		srv := http.Server{
 			Addr:              net.JoinHostPort(s.Host, strconv.Itoa(s.Port)),
-			Handler:           Handler(db, s.AllowedHosts, s.PublicURL, s.UpdatesPageSize),
+			Handler:           handler(db, s.AllowedHosts, s.PublicURL, s.UpdatesPageSize, cfg.Web),
 			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
 			WriteTimeout: 60 * time.Second, IdleTimeout: 90 * time.Second,
 		}

@@ -32,6 +32,11 @@ func bearer(h http.Header) string {
 type data = shared.Data
 
 func Handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Handler {
+	return handler(db, hosts, publicURL, pageSize, WebConfig{})
+}
+
+func handler(db *sql.DB, hosts []string, publicURL string, pageSize int, cfg WebConfig) http.Handler {
+	webStatus := cfg.status()
 	transport := func(admin, owner bool) http.Handler {
 		srv := tools(db, admin, owner, publicURL, pageSize)
 		return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
@@ -76,7 +81,7 @@ func Handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 				io.WriteString(w, `{"status":"unavailable"}`)
 				return
 			}
-			io.WriteString(w, `{"status":"ok"}`)
+			json.NewEncoder(w).Encode(data{"status": "ok", "web": webStatus})
 		case "/v1/notifications/summary":
 			if r.Method != http.MethodGet {
 				w.Header().Set("Allow", "GET")
@@ -202,6 +207,10 @@ func Handler(db *sql.DB, hosts []string, publicURL string, pageSize int) http.Ha
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(out)
 		default:
+			if webStatus == "ready" {
+				cfg.serveStatic(w, r)
+				return
+			}
 			http.NotFound(w, r)
 		}
 	})
