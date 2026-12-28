@@ -255,7 +255,7 @@ Compose 用户在下列命令前加 `docker compose exec -T stellaweft`。先核
 
 在已绑定的可信项目根目录执行 `stellaweft doctor`，Agent 可用 `stellaweft doctor --json`。使用本地安装时请替换成项目内的可执行文件路径。两种方式都会访问当前绑定的服务，不跟随重定向。诊断不执行 Hook、不确认已读、不推进提醒位置，也不计入最近一次 Hook 检查。输出不含令牌、研究内容和本地路径。出现 `error` 时退出码非零，`warning` 只提示排查，`unknown` 表示无法确认。Codex 信任状态请在 `/hooks` 核对。
 
-服务端允许匿名 `GET /v1/health`，仍校验 Host 和 Origin。服务可读取数据库时返回 HTTP 200 和 `{"status":"ok"}`，数据库检查失败返回 503 和 `{"status":"unavailable"}`。Compose 每 30 秒在容器内检查 `http://127.0.0.1:38193/v1/health`。自定义容器内协议、端口或允许的主机时同步调整探针。健康状态不验证公网代理、用户凭证或写入权限。
+服务端允许匿名 `GET /v1/health`，仍校验 Host 和 Origin。服务可读取数据库时返回 HTTP 200，默认示例为 `{"status":"ok","web":"disabled"}`。单独核对[网页状态](#web)，旧版本可能没有 `web` 字段。数据库检查失败返回 503 和 `{"status":"unavailable"}`。Compose 每 30 秒在容器内检查 `http://127.0.0.1:38193/v1/health`。自定义容器内协议、端口或允许的主机时同步调整探针。健康状态不验证公网代理、用户凭证或写入权限。
 
 | 现象 | 检查 |
 | --- | --- |

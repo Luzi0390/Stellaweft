@@ -255,7 +255,7 @@ With Compose, prefix each command with `docker compose exec -T stellaweft`. Chec
 
 Run `stellaweft doctor` or `stellaweft doctor --json` from the trusted project root using the installed client path. Both contact the bound service without following redirects. Checks leave read and Hook state unchanged. Errors return a nonzero exit code. Warnings are advisory. Review Codex trust in `/hooks`.
 
-Anonymous `GET /v1/health` returns HTTP 200 and `{"status":"ok"}` when the database is readable, or HTTP 503 and `{"status":"unavailable"}` on failure. Host and Origin restrictions still apply. Compose probes the loopback address inside the container every 30 seconds. Adjust the probe for custom internal TLS, ports or host restrictions. A healthy result does not verify the public proxy, credentials or write access.
+Anonymous `GET /v1/health` returns HTTP 200 and a status of `ok` when the database is readable, or HTTP 503 and `{"status":"unavailable"}` on failure. By default this release returns `{"status":"ok","web":"disabled"}`. Check the [Web status](#web) separately. Older versions may omit `web`. Host and Origin restrictions still apply. Compose probes the loopback address inside the container every 30 seconds. Adjust the probe for custom internal TLS, ports or host restrictions. A healthy result does not verify the public proxy, credentials or write access.
 
 | Symptom | Check |
 | --- | --- |

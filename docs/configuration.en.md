@@ -48,17 +48,17 @@ web:
     max_nodes: 300
 ```
 
-| Key | Default | Behavior and limits |
-| --- | --- | --- |
-| `server.host` | Required | Listener address. Compose uses `0.0.0.0` inside the container. Native defaults to `127.0.0.1`. The host port mapping controls external access. |
-| `server.port` | Required | 1–65535. Quick start uses `38193`. Manual `init` uses `8080`. |
-| `server.public_url` | `""` | External origin used for invitations, device messages and Web links. Match the browser origin exactly behind an HTTPS proxy. Configure TLS, port forwarding and firewall rules separately. |
-| `server.allowed_hosts` | Required | Nonempty list of lowercase hostnames or IPs without ports. The template includes `localhost` and `127.0.0.1`. The container probe needs `127.0.0.1`. |
-| `server.updates_page_size` | `10` | 1–100 events per `get_updates` page, independent of Hook preview limits. |
-| `server.tls.enabled` | `true` | Serve HTTPS directly. Quick start and the Compose template explicitly use `false`. Manual `init` uses `true`. |
-| `server.tls.cert` | Required for TLS | PEM certificate chain. `init` sets the path to `./certs/server.crt`. Supply the file yourself. |
-| `server.tls.key` | Required for TLS | Matching PEM private key. `init` sets the path to `./certs/server.key`. Limit read access to the service account. |
-| `storage.path` | Required | SQLite file, `./data/stellaweft.db` in the template. Existing services need the file and a writable parent directory. |
+| Key | Type | Default | Behavior and limits |
+| --- | --- | --- | --- |
+| `server.host` | `string` | Required | Listener address. Compose uses `0.0.0.0` inside the container. Native defaults to `127.0.0.1`. The host port mapping controls external access. |
+| `server.port` | `int` | Required | 1–65535. Quick start uses `38193`. Manual `init` uses `8080`. |
+| `server.public_url` | `string` | `""` | External origin used for invitations, device messages and Web links. Match the browser origin exactly behind an HTTPS proxy. Configure TLS, port forwarding and firewall rules separately. |
+| `server.allowed_hosts` | `string[]` | Required | Nonempty list of lowercase hostnames or IPs without ports. The template includes `localhost` and `127.0.0.1`. The container probe needs `127.0.0.1`. |
+| `server.updates_page_size` | `int` | `10` | 1–100 events per `get_updates` page, independent of Hook preview limits. |
+| `server.tls.enabled` | `bool` | `true` | Serve HTTPS directly. Quick start and the Compose template explicitly use `false`. Manual `init` uses `true`. |
+| `server.tls.cert` | `string` | Required for TLS | PEM certificate chain. `init` sets the path to `./certs/server.crt`. Supply the file yourself. |
+| `server.tls.key` | `string` | Required for TLS | Matching PEM private key. `init` sets the path to `./certs/server.key`. Limit read access to the service account. |
+| `storage.path` | `string` | Required | SQLite file, `./data/stellaweft.db` in the template. Existing services need the file and a writable parent directory. |
 
 Unknown fields and invalid required values cause loading to fail. Relative paths use the process working directory, `/app` in the container. [Back up](deployment.en.md#backup) before switching databases. Restart the native process or run `docker compose up -d --force-recreate` after edits. For a custom container port or native TLS in Compose, check the port mapping, probe, certificate mounts and proxy.
 
@@ -93,17 +93,17 @@ For non-loopback HTTP, `disabled` blocks login, `temporary` only accepts CLI log
 
 Set these in `.env` in the deployment directory. On first use, `sh deploy.sh` creates the file and records the current UID and GID for non-root Linux users. The table lists [Compose defaults](../docker-compose.yml). Exported shell variables take precedence. Keep tokens out of `.env`.
 
-| Key | Default | Behavior and limits |
-| --- | --- | --- |
-| `STELLAWEFT_UID` | `1000` | Numeric user ID for the container. |
-| `STELLAWEFT_GID` | `1000` | Numeric group ID for the container. |
-| `STELLAWEFT_RUNTIME` | Auto | The deployment script records `docker` or `podman` on setup. |
-| `STELLAWEFT_REPOSITORY` | `docker.io/luzi0390/stellaweft` | Image repository. For custom tags or digests, use `--image` on first install. |
-| `STELLAWEFT_TAG` | `latest` for source, release number for bundles | For a pinned version use a published `X.Y.Z` without `v`. |
-| `STELLAWEFT_IMAGE_ID` | Recorded by the script | Local image ID used to verify recovery after container removal. A registry digest cannot replace this ID. |
-| `STELLAWEFT_BIND` | `127.0.0.1` | Host bind address. `0.0.0.0` exposes all IPv4 interfaces. |
-| `STELLAWEFT_PORT` | `38193` | Available host port, 1–65535. The container continues to listen on `38193`. |
-| `STELLAWEFT_CONFIG` | `./stellaweft.docker.yaml` | Existing regular configuration file mounted read-only. Setup temporarily uses the template. Keep the default path for later scripted deployments. |
+| Key | Type | Default | Behavior and limits |
+| --- | --- | --- | --- |
+| `STELLAWEFT_UID` | `int` | `1000` | Numeric user ID for the container. |
+| `STELLAWEFT_GID` | `int` | `1000` | Numeric group ID for the container. |
+| `STELLAWEFT_RUNTIME` | `string` | Auto | The deployment script records `docker` or `podman` on setup. |
+| `STELLAWEFT_REPOSITORY` | `string` | `docker.io/luzi0390/stellaweft` | Image repository. For custom tags or digests, use `--image` on first install. |
+| `STELLAWEFT_TAG` | `string` | `latest` for source, release number for bundles | For a pinned version use a published `X.Y.Z` without `v`. |
+| `STELLAWEFT_IMAGE_ID` | `string` | Recorded by the script | Local image ID used to verify recovery after container removal. A registry digest cannot replace this ID. |
+| `STELLAWEFT_BIND` | `string` | `127.0.0.1` | Host bind address. `0.0.0.0` exposes all IPv4 interfaces. |
+| `STELLAWEFT_PORT` | `int` | `38193` | Available host port, 1–65535. The container continues to listen on `38193`. |
+| `STELLAWEFT_CONFIG` | `string` | `./stellaweft.docker.yaml` | Existing regular configuration file mounted read-only. Setup temporarily uses the template. Keep the default path for later scripted deployments. |
 
 Review changes with `docker compose config` and apply with `docker compose up -d --force-recreate`. Follow [backup and upgrade](deployment.en.md#backup) when changing images.
 
@@ -121,14 +121,14 @@ notification_failure_threshold: 3
 notification_failure_cooldown: 24h
 ```
 
-| Key | Default | Behavior and limits |
-| --- | --- | --- |
-| `server_url` | Required | Verified service origin. Changing it can send your current token to another server. |
-| `role` | Required | The verified role, `owner` or `guest`, selects the local token file. Editing it cannot grant privileges. |
-| `notification_enabled` | `true` | Allow local checks. Omission preserves existing Hooks. Explicit `false` or an invalid string blocks checks. Enabling this flag does not install or trust a Hook. |
-| `notification_limit` | `5` | Preview 1–50 grouped records per check. Extra targeted questions and mentions wait for later checks. |
-| `notification_failure_threshold` | `3` | Positive integer. Alert after this many consecutive automatic check failures. The first HTTP 401 in each streak alerts immediately. |
-| `notification_failure_cooldown` | `24h` | Positive Go duration such as `30m` or `24h`. Controls the interval between repeated failure alerts. |
+| Key | Type | Default | Behavior and limits |
+| --- | --- | --- | --- |
+| `server_url` | `string` | Required | Verified service origin. Changing it can send your current token to another server. |
+| `role` | `string` | Required | The verified role, `owner` or `guest`, selects the local token file. Editing it cannot grant privileges. |
+| `notification_enabled` | `bool` | `true` | Allow local checks. Omission preserves existing Hooks. Explicit `false` or an invalid string blocks checks. Enabling this flag does not install or trust a Hook. |
+| `notification_limit` | `int` | `5` | Preview 1–50 grouped records per check. Extra targeted questions and mentions wait for later checks. |
+| `notification_failure_threshold` | `int` | `3` | Positive integer. Alert after this many consecutive automatic check failures. The first HTTP 401 in each streak alerts immediately. |
+| `notification_failure_cooldown` | `duration` | `24h` | Positive Go duration such as `30m` or `24h`. Controls the interval between repeated failure alerts. |
 
 Missing, invalid or out-of-range counts and durations fall back to the defaults. The local client and helpers read the file on their next run. The server does not read it. The fixed five-minute interval between checks is independent of the failure alert cooldown.
 

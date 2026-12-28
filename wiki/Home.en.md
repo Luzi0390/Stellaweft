@@ -6,6 +6,8 @@ These examples follow `main`. For an older server, start with the guide in your 
 
 | I want to… | Start here |
 | --- | --- |
+| Open a study, follow citations or manage sessions | [Reading room](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Web.en.md) |
+| Look up defaults and limits for the server, reader and client | [Configuration](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Configuration.en.md) |
 | Download a client, Compose bundle or native server | [Releases](https://github.com/Luzi0390/Stellaweft/releases/latest) · [Update or uninstall](https://github.com/Luzi0390/Stellaweft/blob/main/docs/notifications.en.md#install) |
 | Accept an invitation or connect another computer | [Getting started](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Getting-Started.en.md) |
 | Resume research, ask a question or share a finding | [Collaboration](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Collaboration.en.md) |

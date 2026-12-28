@@ -82,7 +82,8 @@ func TestDocumentationPairsAndAnchors(t *testing.T) {
 		"docs/configuration": "server web compose client preferences",
 		"docs/notifications": "modes filters install hook updates troubleshooting",
 		"docs/errors":        "",
-		"wiki/Home":          "", "wiki/Getting-Started": "", "wiki/Collaboration": "",
+		"wiki/Configuration": "server web compose client preferences", "wiki/Web": "",
+		"wiki/Home": "", "wiki/Getting-Started": "", "wiki/Collaboration": "",
 		"wiki/Notifications": "", "wiki/FAQ": "", "wiki/Troubleshooting": "",
 	}
 	sidebar := docText(t, "wiki/_Sidebar.md")
@@ -130,6 +131,14 @@ func TestDocumentationConfig(t *testing.T) {
 	template := docText(t, "deploy/stellaweft.docker.example.yaml")
 	examples := regexp.MustCompile("(?ms)^```yaml\n(.*?)^```$")
 	for _, file := range []string{"docs/configuration.md", "docs/configuration.en.md"} {
+		wiki := strings.Replace(file, "docs/configuration", "wiki/Configuration", 1)
+		fields := regexp.MustCompile("(?m)^\\| `.*$")
+		if !reflect.DeepEqual(fields.FindAllString(docText(t, file), -1), fields.FindAllString(docText(t, wiki), -1)) {
+			t.Errorf("configuration tables differ between %s and %s", file, wiki)
+		}
+		if !reflect.DeepEqual(examples.FindAllString(docText(t, file), -1), examples.FindAllString(docText(t, wiki), -1)) {
+			t.Errorf("YAML examples differ between %s and %s", file, wiki)
+		}
 		t.Run(file, func(t *testing.T) {
 			blocks := examples.FindAllStringSubmatch(docText(t, file), -1)
 			if len(blocks) != 2 {

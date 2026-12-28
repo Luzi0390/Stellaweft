@@ -2,5 +2,7 @@
 - [首次接入](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Getting-Started.md) · [Getting started](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Getting-Started.en.md)
 - [协作示例](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Collaboration.md) · [Collaboration](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Collaboration.en.md)
 - [提醒与未读](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Notifications.md) · [Notifications](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Notifications.en.md)
+- [研究阅览室](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Web.md) · [Reading room](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Web.en.md)
+- [配置参考](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Configuration.md) · [Configuration](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Configuration.en.md)
 - [常见问题](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/FAQ.md) · [FAQ](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/FAQ.en.md)
 - [故障排查](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Troubleshooting.md) · [Troubleshooting](https://github.com/Luzi0390/Stellaweft/blob/main/wiki/Troubleshooting.en.md)

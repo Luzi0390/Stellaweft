@@ -48,17 +48,17 @@ web:
     max_nodes: 300
 ```
 
-| 配置项 | 缺省值 | 作用和限制 |
-| --- | --- | --- |
-| `server.host` | 必填 | 监听地址。Compose 为 `0.0.0.0`，原生默认 `127.0.0.1`。容器的对外范围另由端口映射控制。 |
-| `server.port` | 必填 | 1–65535。快速启动为 `38193`，手动 `init` 为 `8080`。 |
-| `server.public_url` | `""` | 邀请、设备码和网页链接使用的外部服务根地址。HTTPS 反代启用网页时必须与浏览器访问的源完全一致。此项不会配置证书、端口映射或防火墙。 |
-| `server.allowed_hosts` | 必填 | 至少一个小写主机名或 IP，不含端口。默认模板包含 `localhost` 和 `127.0.0.1`。容器健康检查需要后者。 |
-| `server.updates_page_size` | `10` | 1–100。控制 `get_updates` 每页动态数，与 Hook 展示上限独立。 |
-| `server.tls.enabled` | `true` | 是否由服务端直接提供 HTTPS。快速启动和 Compose 模板显式设为 `false`。手动 `init` 使用 `true`。 |
-| `server.tls.cert` | 启用 TLS 时必填 | PEM 证书链路径。`init` 生成 `./certs/server.crt` 路径，需自行提供文件。 |
-| `server.tls.key` | 启用 TLS 时必填 | 匹配的 PEM 私钥路径。`init` 生成 `./certs/server.key` 路径。仅允许服务用户读取。 |
-| `storage.path` | 必填 | SQLite 文件路径，默认模板为 `./data/stellaweft.db`。运行已有服务时必须存在且父目录可写。 |
+| 配置项 | 类型 | 缺省值 | 作用和限制 |
+| --- | --- | --- | --- |
+| `server.host` | `string` | 必填 | 监听地址。Compose 为 `0.0.0.0`，原生默认 `127.0.0.1`。容器的对外范围另由端口映射控制。 |
+| `server.port` | `int` | 必填 | 1–65535。快速启动为 `38193`，手动 `init` 为 `8080`。 |
+| `server.public_url` | `string` | `""` | 邀请、设备码和网页链接使用的外部服务根地址。HTTPS 反代启用网页时必须与浏览器访问的源完全一致。此项不会配置证书、端口映射或防火墙。 |
+| `server.allowed_hosts` | `string[]` | 必填 | 至少一个小写主机名或 IP，不含端口。默认模板包含 `localhost` 和 `127.0.0.1`。容器健康检查需要后者。 |
+| `server.updates_page_size` | `int` | `10` | 1–100。控制 `get_updates` 每页动态数，与 Hook 展示上限独立。 |
+| `server.tls.enabled` | `bool` | `true` | 是否由服务端直接提供 HTTPS。快速启动和 Compose 模板显式设为 `false`。手动 `init` 使用 `true`。 |
+| `server.tls.cert` | `string` | 启用 TLS 时必填 | PEM 证书链路径。`init` 生成 `./certs/server.crt` 路径，需自行提供文件。 |
+| `server.tls.key` | `string` | 启用 TLS 时必填 | 匹配的 PEM 私钥路径。`init` 生成 `./certs/server.key` 路径。仅允许服务用户读取。 |
+| `storage.path` | `string` | 必填 | SQLite 文件路径，默认模板为 `./data/stellaweft.db`。运行已有服务时必须存在且父目录可写。 |
 
 未知字段和不合法的必填值会导致加载失败。相对路径从进程的工作目录解析，容器内为 `/app`。切换数据库前先[备份](deployment.md#backup)。修改后重启原生进程，Compose 使用 `docker compose up -d --force-recreate`。修改容器内端口或启用容器内 TLS 时，同步检查端口映射、探针、证书挂载及代理。
 
@@ -93,17 +93,17 @@ web:
 
 在部署目录的 `.env` 中设置。首次运行 `sh deploy.sh` 会创建该文件，在 Linux 使用非 root 用户时写入实际 UID 和 GID。下表列出 [Compose 文件](../docker-compose.yml)的回退值。终端中导出的同名变量优先。不要将令牌写入 `.env`。
 
-| 配置项 | 缺省值 | 作用和限制 |
-| --- | --- | --- |
-| `STELLAWEFT_UID` | `1000` | 运行容器的数值用户 ID。 |
-| `STELLAWEFT_GID` | `1000` | 运行容器的数值组 ID。 |
-| `STELLAWEFT_RUNTIME` | 自动选择 | 部署脚本记录首次使用的 `docker` 或 `podman`。 |
-| `STELLAWEFT_REPOSITORY` | `docker.io/luzi0390/stellaweft` | 镜像仓库。自定义标签或摘要请在新装时用 `--image` 指定。 |
-| `STELLAWEFT_TAG` | 源码 `latest`，部署包为发行版号 | 固定版本填写已发布的 `X.Y.Z`，不带 `v`。 |
-| `STELLAWEFT_IMAGE_ID` | 脚本记录 | 本地镜像 ID，删除容器后恢复时校验，不能用仓库摘要代替。 |
-| `STELLAWEFT_BIND` | `127.0.0.1` | 宿主机绑定地址。`0.0.0.0` 会向所有 IPv4 网卡开放。 |
-| `STELLAWEFT_PORT` | `38193` | 宿主机空闲端口，1–65535。容器内仍为 `38193`。 |
-| `STELLAWEFT_CONFIG` | `./stellaweft.docker.yaml` | 宿主机上已存在的普通配置文件，挂载为只读。首次初始化脚本临时使用模板，后续部署建议保留默认路径。 |
+| 配置项 | 类型 | 缺省值 | 作用和限制 |
+| --- | --- | --- | --- |
+| `STELLAWEFT_UID` | `int` | `1000` | 运行容器的数值用户 ID。 |
+| `STELLAWEFT_GID` | `int` | `1000` | 运行容器的数值组 ID。 |
+| `STELLAWEFT_RUNTIME` | `string` | 自动选择 | 部署脚本记录首次使用的 `docker` 或 `podman`。 |
+| `STELLAWEFT_REPOSITORY` | `string` | `docker.io/luzi0390/stellaweft` | 镜像仓库。自定义标签或摘要请在新装时用 `--image` 指定。 |
+| `STELLAWEFT_TAG` | `string` | 源码 `latest`，部署包为发行版号 | 固定版本填写已发布的 `X.Y.Z`，不带 `v`。 |
+| `STELLAWEFT_IMAGE_ID` | `string` | 脚本记录 | 本地镜像 ID，删除容器后恢复时校验，不能用仓库摘要代替。 |
+| `STELLAWEFT_BIND` | `string` | `127.0.0.1` | 宿主机绑定地址。`0.0.0.0` 会向所有 IPv4 网卡开放。 |
+| `STELLAWEFT_PORT` | `int` | `38193` | 宿主机空闲端口，1–65535。容器内仍为 `38193`。 |
+| `STELLAWEFT_CONFIG` | `string` | `./stellaweft.docker.yaml` | 宿主机上已存在的普通配置文件，挂载为只读。首次初始化脚本临时使用模板，后续部署建议保留默认路径。 |
 
 修改后用 `docker compose config` 核对实际配置，再用 `docker compose up -d --force-recreate` 应用。升级镜像请按[备份与升级](deployment.md#backup)操作。
 
@@ -121,14 +121,14 @@ notification_failure_threshold: 3
 notification_failure_cooldown: 24h
 ```
 
-| 配置项 | 缺省值 | 作用和限制 |
-| --- | --- | --- |
-| `server_url` | 必填 | 绑定时核实的服务根地址。更改此项可能把当前令牌发给其他服务器。 |
-| `role` | 必填 | 由服务验证得到 `owner` 或 `guest`，决定本地使用哪个令牌文件。修改角色不会提升服务端权限。 |
-| `notification_enabled` | `true` | 允许本地检查。省略时兼容原有 Hook。显式 `false` 或无效字符串会阻止检查。开启此项不会创建 Hook 或授予信任。 |
-| `notification_limit` | `5` | 每次最多预览 1–50 条合并后的记录。超限的定向问题和提及留待后续检查。 |
-| `notification_failure_threshold` | `3` | 正整数。自动检查连续失败达到阈值后提醒，同一段故障中首次 HTTP 401 立即提醒。 |
-| `notification_failure_cooldown` | `24h` | 正 Go 时长，如 `30m` 或 `24h`。控制故障重复提醒间隔。 |
+| 配置项 | 类型 | 缺省值 | 作用和限制 |
+| --- | --- | --- | --- |
+| `server_url` | `string` | 必填 | 绑定时核实的服务根地址。更改此项可能把当前令牌发给其他服务器。 |
+| `role` | `string` | 必填 | 由服务验证得到 `owner` 或 `guest`，决定本地使用哪个令牌文件。修改角色不会提升服务端权限。 |
+| `notification_enabled` | `bool` | `true` | 允许本地检查。省略时兼容原有 Hook。显式 `false` 或无效字符串会阻止检查。开启此项不会创建 Hook 或授予信任。 |
+| `notification_limit` | `int` | `5` | 每次最多预览 1–50 条合并后的记录。超限的定向问题和提及留待后续检查。 |
+| `notification_failure_threshold` | `int` | `3` | 正整数。自动检查连续失败达到阈值后提醒，同一段故障中首次 HTTP 401 立即提醒。 |
+| `notification_failure_cooldown` | `duration` | `24h` | 正 Go 时长，如 `30m` 或 `24h`。控制故障重复提醒间隔。 |
 
 数量与时长缺失、超出范围或无法解析时使用默认值。服务端不读取此文件。项目客户端及辅助程序下次运行时重新读取。检查触发间隔固定为五分钟，和失败提醒间隔相互独立。
 
