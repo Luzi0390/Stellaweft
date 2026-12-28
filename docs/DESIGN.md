@@ -163,7 +163,7 @@ sequenceDiagram
 
 ## 5. SQLite 数据关系与一致性
 
-当前数据库版本为 4，DDL 见 [schema.sql](../internal/server/schema.sql)。服务启动时在事务内升级版本 1、2 和 3，单独执行备份不会升级。启用外键约束，写入使用短事务。初期单实例、单库，避免额外队列与外部缓存。
+当前数据库版本为 5，DDL 见 [schema.sql](../internal/server/schema.sql) 和 [web_schema.sql](../internal/server/web_schema.sql)。服务启动时在事务内升级版本 1 至 4，单独执行备份不会升级。启用外键约束，写入使用短事务。初期单实例、单库，避免额外队列与外部缓存。
 
 | 数据 | 关键约束 |
 | --- | --- |
@@ -173,6 +173,8 @@ sequenceDiagram
 | topics | 私有项目或共享空间二选一。归档保留历史 |
 | records、replies | 范围与显示编号联合唯一。用内部 ID 关联引用和回复。保留发布身份与时间，原始正文不可改写 |
 | events、positions | 使用递增事件序号，按凭证和空间保存最后确认位置、提醒筛选和解除静默时的事件位置 |
+| web_codes、web_sessions | 登录码和会话都关联项目凭证，撤销凭证时一起清除 |
+| web_favorites、web_reading、web_bookmarks、web_seen | 项目共享收藏，凭证独立保存进度、书签和正文或回复已读状态。退出空间清除该项目在此空间的阅读数据 |
 
 **编号与状态**　为每个范围维护单调递增的下一编号，事务内分配。禁止用记录总数推算编号。记录生命周期为 `active`、`obsolete`、`deleted`，分别表示有效、过时和撤回。可信程度独立记录，默认 `hypothesis`，可标为 `verified`、`disputed` 或 `refuted`。已证伪结论只作为排除路线或历史证据。
 

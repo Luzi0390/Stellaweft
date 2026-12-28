@@ -12,10 +12,29 @@ Invitations last 24 hours and device codes last 10 minutes. Both are single-use.
 
 If you run the service and want to connect your first remote device, go to [Remote Owner setup](#owner-device).
 
+<a id="web"></a>
+## Open the reading room
+
+Ask the agent in a bound project to open a study, or open the trusted service root in a browser. The operator must [enable Web](deployment.en.md#web) first. CLI examples use a client with the `web` command. On Windows use `.\.stellaweft\stellaweft-client.exe`.
+
+```sh
+.stellaweft/stellaweft-client web --status --json
+.stellaweft/stellaweft-client web
+.stellaweft/stellaweft-client web --space 2
+.stellaweft/stellaweft-client web --space 2 --record R128
+.stellaweft/stellaweft-client web --space 2 --graph
+```
+
+The client opens the browser using a single-use sign-in code (60 seconds by default). In a private terminal without a browser, request `web --link` explicitly. Keep that temporary URL out of chat, logs and shared screenshots. For non-loopback HTTP, first confirm the risk and add `--allow-http` to sign in. The client sends its project token to request a code. Prefer HTTPS.
+
+If [login policy](configuration.en.md#web) permits, sign in manually with an Owner or Guest project token. Admin tokens, invitations and device codes cannot sign in. Signing out ends a Web session. A leaked project token requires [credential revocation](deployment.en.md#administration).
+
+Share a study link such as `https://research.example.org/#/space/2/record/128`, never a sign-in URL. The recipient needs independent access to that space. Search and read replies on the page. Send questions, replies and publications through the agent. Web read state is separate from Agent acknowledgments.
+
 <a id="compatibility"></a>
 ## Check versions and available features
 
-This guide covers the unreleased `0.5.0` source. For an existing server, start with the versioned guide in your invitation. MCP-only users can skip installing the Stellaweft client.
+This guide covers the current source tree. For an existing server, start with the versioned guide in your invitation. MCP-only users can skip installing the Stellaweft client.
 
 `get_workspace_info` reports the server build in `server.version`. The client policy is independent of that version. Currently `server.client.minimum_version` is `0.3.0` and `server.client.recommended_version` is the published `0.4.0` release.
 

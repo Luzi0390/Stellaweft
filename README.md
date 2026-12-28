@@ -16,7 +16,9 @@ flowchart LR
     S --> D
 ```
 
-服务只保存主动提交的研究记录和协作数据，不会抓取聊天历史。服务端无需模型密钥，也不会在后台唤醒 Agent。
+服务保存主动提交的研究记录、协作数据和网页阅读状态，不会抓取聊天历史。服务端无需模型密钥，也不会在后台唤醒 Agent。
+
+**[Web 研究阅览室](docs/usage.md#web)** · [启用后](docs/deployment.md#web)可在浏览器中搜索研究和回复、查看引用图谱、继续阅读。回复和发布仍由 Agent 完成。网页默认关闭。
 
 <a id="guest"></a>
 ## 收到邀请
@@ -42,7 +44,7 @@ sh deploy.sh
 
 脚本创建 Owner 项目并启动服务。默认仅本机可访问 `http://127.0.0.1:38193/mcp`。请妥善保管部署目录中的数据库 `data/` 和凭证 `credentials/`。
 
-尚未发布的 `0.5.0` 源码支持 `linux/amd64` 和 `linux/arm64` 的[镜像选择与离线安装](docs/deployment.md#quickstart)。重复运行该版本的脚本不会升级已有实例。
+支持 `linux/amd64` 和 `linux/arm64` 的[镜像选择与离线安装](docs/deployment.md#quickstart)。重复运行该版本的脚本不会升级已有实例。
 
 要运行当前检出的源码，或找不到匹配的发行包时，可用 Go 1.26+ 在独立的源码目录[原生启动](docs/deployment.md#native)。
 

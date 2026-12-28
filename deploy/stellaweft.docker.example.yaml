@@ -8,3 +8,27 @@ server:
     enabled: false
 storage:
   path: "./data/stellaweft.db"
+web:
+  # Enable only after reviewing the login policy and public URL
+  enabled: false
+  static_dir: "./web"
+  auth:
+    # Non-loopback HTTP only: disabled, temporary, allow
+    http_login: "temporary"
+    token_login: true
+    cli_login: true
+    login_code_seconds: 60
+  session:
+    lifetime_hours: 24
+    remember_enabled: true
+    remember_days: 30
+  pagination:
+    records: 30
+    replies: 20
+  reading:
+    history_limit: 500
+    article_read_seconds: 2
+    reply_read_seconds: 1
+  graph:
+    default_nodes: 50
+    max_nodes: 300

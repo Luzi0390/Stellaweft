@@ -5,7 +5,7 @@
 <a id="quickstart"></a>
 ## Docker / Podman Compose 首次部署
 
-以下说明对应尚未发布的 `0.5.0` 源码。已发布版本请按对应版本指南操作，以 [Releases](https://github.com/Luzi0390/Stellaweft/releases) 实际列出的文件为准。安装 Docker Compose 或 Podman（`podman compose` 或 `podman-compose`）。新装优先 Docker，脚本将选择写入 `.env`。下文按所选引擎替换 Docker 和 Compose 命令。Windows PowerShell 用 `.\deploy.ps1` 替换 `sh deploy.sh`，参数相同。
+以下说明对应当前源码。已发布版本请按对应版本指南操作，以 [Releases](https://github.com/Luzi0390/Stellaweft/releases) 实际列出的文件为准。安装 Docker Compose 或 Podman（`podman compose` 或 `podman-compose`）。新装优先 Docker，脚本将选择写入 `.env`。下文按所选引擎替换 Docker 和 Compose 命令。Windows PowerShell 用 `.\deploy.ps1` 替换 `sh deploy.sh`，参数相同。
 
 **在线包**　解压 [stellaweft-deploy.zip](https://github.com/Luzi0390/Stellaweft/releases/latest/download/stellaweft-deploy.zip)，进入版本目录。部署包固定发行版标签，源码目录默认 `latest`。要运行检出的代码，请用[原生启动](#native)。`0.2.0` 服务没有 `/v1/health`，请使用配套 Compose。接入时[核实可用能力](usage.md#compatibility)。
 
@@ -97,10 +97,28 @@ STELLAWEFT_PORT=38193
 
 后两项控制宿主机端口映射。容器内部仍监听 `0.0.0.0:38193`。若在可信局域网直连 HTTP，将绑定地址改为宿主机网卡 IP，并将访问用的 IP 或小写域名加入 `server.allowed_hosts`，不带端口。明文连接会暴露凭证和研究内容。
 
+<a id="web"></a>
+## 可选的 Web 阅览室
+
+默认关闭网页。官方镜像（包括两个离线包中的镜像）将静态资源放在 `/app/web`。需要替换时，在服务的 `volumes` 下增加 `./web:/app/web:ro`，将可信的构建产物放在 `./web`。这些文件会处理登录，不能挂载来源不明的目录。
+
+原生部署时，从同一发行版下载 `stellaweft-web.zip` 并用 `SHA256SUMS` 核验。将 `stellaweft-web-vX.Y.Z` 中的 `web` 文件夹复制到服务工作目录。源码部署可用 Node.js 24 依次执行 `cd web`、`npm ci`、`npm run build`，从仓库根目录启动服务时将 `web.static_dir` 设为 `./web/dist`。网页和服务的主版本、次版本必须一致。
+
+将以下顶层配置合并到 Compose 的 `stellaweft.docker.yaml` 或原生服务的 `stellaweft.yaml`。已有 `web` 段时直接修改，避免重复。
+
+```yaml
+web:
+  enabled: true
+```
+
+重启原生服务，或执行 `docker compose up -d --force-recreate stellaweft`。默认本机部署打开 `http://127.0.0.1:38193/`。要提供给协作者，请先配置 [HTTPS](#https)。使用独立域名或端口的根路径，不加子路径前缀。参见[登录策略](configuration.md#web)和[打开阅览室](usage.md#web)。
+
+通过 `/v1/health` 或 `sh deploy.sh --status --json` 检查 `web` 字段。开启后应为 `ready`，关闭时为 `disabled`。`assets_unavailable` 时检查 `index.html`、`version.json`、`assets/` 下的引用文件和读取权限。`version_mismatch` 时更换网页包。`invalid_config` 时检查登录策略和数值范围。这些网页错误不影响 MCP，但 YAML 格式错误或未知字段仍可能阻止启动。
+
 <a id="https"></a>
 ## HTTPS 与 Nginx
 
-保留默认回环映射。在宿主机上运行 Nginx，将以下 `server` 块放入 `http` 上下文。替换所有示例域名（包括正则中的转义域名）和证书路径。在 `stellaweft.docker.yaml` 中设 `server.public_url` 为 `https://research.example.org`，不含 `/mcp`。此字段只给邀请和设备码附上地址，不会启用 TLS。
+保留默认回环映射。在宿主机上运行 Nginx，将以下 `server` 块放入 `http` 上下文。替换所有示例域名（包括正则中的转义域名）和证书路径。在 `stellaweft.docker.yaml` 中设 `server.public_url` 为 `https://research.example.org`，不含 `/mcp`。启用网页时，还需将 `research.example.org` 加入 `server.allowed_hosts`，保留回环地址。外部源必须与 `public_url` 一致。只允许可信代理访问上游，避免直接暴露上游端口。
 
 ```nginx
 server {
@@ -111,6 +129,19 @@ server {
 
     if ($http_host !~* "^research\.example\.org(:443)?$") { return 403; }
     if ($http_origin !~* "^(https://research\.example\.org(:443)?)?$") { return 403; }
+
+    # Keep the browser origin intact and overwrite any client-supplied scheme.
+    location ~ ^/($|index\.html$|version\.json$|assets/|v1/web/) {
+        proxy_pass http://127.0.0.1:38193;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Origin $http_origin;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        access_log off;
+    }
 
     location ~ ^/(mcp$|v1/) {
         proxy_pass http://127.0.0.1:38193;
@@ -128,7 +159,7 @@ server {
 
 代理转发 `/mcp` 和 `/v1/` 下的接口，包括 Hook 使用的 `/v1/notifications/summary` 和匿名健康检查 `/v1/health`。
 
-入口拒绝未知 Host 和不匹配的 Origin，允许未携带 Origin 的客户端。校验后移除外部 Origin，避免与回环 Host 冲突。保留默认请求头转发，不记录授权头、请求正文或兑换结果。若更改映射端口，同步更新 `proxy_pass` 和上游 Host。执行 `nginx -t` 通过后重载代理，修改 Compose 配置后执行 `docker compose up -d --force-recreate`。
+入口拒绝未知 Host 和不匹配的 Origin，允许未携带 Origin 的客户端。保留以上规则顺序。网页路径保留 Host 和 Origin，代理覆盖 `X-Forwarded-Proto`，禁用缓冲以便实时通知及时送达。其余接口在校验后移除外部 Origin，避免与回环 Host 冲突。不要记录授权头、Cookie、搜索词、请求正文或兑换结果。若更改映射端口，同步更新 `proxy_pass` 和上游 Host。执行 `nginx -t` 通过后重载代理，修改 Compose 配置后执行 `docker compose up -d --force-recreate`。
 
 ```sh
 curl -i https://research.example.org/mcp
@@ -154,7 +185,7 @@ docker compose exec -T stellaweft stellaweft backup backup-01.db
 
 对照目标版本更新部署脚本、Compose 和示例配置，手动合并自定义项，不要覆盖本地 Compose。清除终端中同名变量的覆盖，在 `.env` 设置目标 `STELLAWEFT_REPOSITORY` 和已发布的 `STELLAWEFT_TAG`。下例使用 Docker Compose，离线时先导入目标镜像并跳过拉取。
 
-核对实际镜像和挂载，确认健康检查通过后，将下方 `inspect` 返回的本地镜像 ID 写回 `.env` 的 `STELLAWEFT_IMAGE_ID`。启动时 v1、v2、v3 数据库会迁移到 v4，回滚需一起恢复原快照、镜像和配置。服务升级不会替换项目客户端，可用 `stellaweft notifications status` 核对。
+核对实际镜像和挂载，确认健康检查通过后，将下方 `inspect` 返回的本地镜像 ID 写回 `.env` 的 `STELLAWEFT_IMAGE_ID`。启动时 v1 至 v4 数据库会迁移到 v5，回滚需一起恢复原快照、镜像和配置。服务升级不会替换项目客户端，可用 `stellaweft notifications status` 核对。
 
 ```sh
 docker compose config

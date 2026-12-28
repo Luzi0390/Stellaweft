@@ -5,7 +5,7 @@
 <a id="quickstart"></a>
 ## Docker / Podman Compose setup
 
-These instructions cover the unreleased `0.5.0` source. For published versions use the matching guide and files listed in [Releases](https://github.com/Luzi0390/Stellaweft/releases). Install Docker Compose or Podman with `podman compose` or `podman-compose`. Setup prefers Docker and saves the choice in `.env`. Adapt Docker and Compose commands below to your engine. In Windows PowerShell replace `sh deploy.sh` with `.\deploy.ps1` and use the same flags.
+These instructions cover the current source tree. For published versions use the matching guide and files listed in [Releases](https://github.com/Luzi0390/Stellaweft/releases). Install Docker Compose or Podman with `podman compose` or `podman-compose`. Setup prefers Docker and saves the choice in `.env`. Adapt Docker and Compose commands below to your engine. In Windows PowerShell replace `sh deploy.sh` with `.\deploy.ps1` and use the same flags.
 
 **Online bundle**　Extract [stellaweft-deploy.zip](https://github.com/Luzi0390/Stellaweft/releases/latest/download/stellaweft-deploy.zip) and enter the versioned folder. Bundles pin the release tag. Checkouts default to `latest`. To run checked-out code, use [native setup](#native). Server `0.2.0` lacks `/v1/health` and needs its matching Compose file. [Check capabilities](usage.en.md#compatibility) when connecting.
 
@@ -97,10 +97,28 @@ STELLAWEFT_PORT=38193
 
 The last two settings change host port publishing. The container still listens on `0.0.0.0:38193`. For direct HTTP on a trusted LAN, bind to the host interface IP and add the client-facing IP or lowercase hostname to `server.allowed_hosts` without a port. Plain HTTP exposes tokens and content.
 
+<a id="web"></a>
+## Optional Web reading room
+
+Web is off by default. Official images, including the two offline bundles, ship the static files at `/app/web`. To replace them, add `./web:/app/web:ro` under the service’s `volumes`, with the trusted built files in `./web`. The files handle sign-in, so never point the mount at an untrusted directory.
+
+For a native binary, verify `stellaweft-web.zip` against `SHA256SUMS` from the same release. Copy the `web` folder from `stellaweft-web-vX.Y.Z` into the server working directory. For a source checkout, run `cd web`, `npm ci`, `npm run build` with Node.js 24 and set `web.static_dir` to `./web/dist` when starting the server from the repository root. The server and Web files must have the same major and minor versions.
+
+Merge this top-level block into `stellaweft.docker.yaml` for Compose or `stellaweft.yaml` for native deployments. Edit any existing `web` block in place.
+
+```yaml
+web:
+  enabled: true
+```
+
+Restart the native server or run `docker compose up -d --force-recreate stellaweft`. Open `http://127.0.0.1:38193/` on the default local installation. For collaborators configure [HTTPS](#https) first. Use the service root, without a path prefix. See [login policies](configuration.en.md#web) and [opening the reader](usage.en.md#web).
+
+Check the `web` field in `/v1/health` or `sh deploy.sh --status --json`. Expect `ready` after enabling Web or `disabled` when off. For `assets_unavailable`, check `index.html`, `version.json`, the referenced files under `assets/` and read permissions. For `version_mismatch`, replace the Web bundle. For `invalid_config`, check the login policy and numeric ranges. These Web errors leave MCP available. Malformed YAML or unknown keys can still prevent startup.
+
 <a id="https"></a>
 ## HTTPS with Nginx
 
-Keep the default loopback binding. Run Nginx on the host and place this server block in its `http` context. Replace the hostname everywhere, including escaped regexes, and set both certificate paths. Set `server.public_url` in `stellaweft.docker.yaml` to the external origin, e.g. `https://research.example.org` without `/mcp`. This supplies a URL for invitations and device codes. TLS terminates at Nginx.
+Keep the default loopback binding. Run Nginx on the host and place this server block in its `http` context. Replace the hostname everywhere, including escaped regexes, and set both certificate paths. Set `server.public_url` in `stellaweft.docker.yaml` to the external origin, e.g. `https://research.example.org` without `/mcp`. For Web access also add `research.example.org` to `server.allowed_hosts`, keeping loopback addresses. Match `public_url` to the browser origin. Keep the upstream port accessible only to the trusted proxy. TLS terminates at Nginx.
 
 ```nginx
 server {
@@ -111,6 +129,19 @@ server {
 
     if ($http_host !~* "^research\.example\.org(:443)?$") { return 403; }
     if ($http_origin !~* "^(https://research\.example\.org(:443)?)?$") { return 403; }
+
+    # Keep the browser origin intact and overwrite any client-supplied scheme.
+    location ~ ^/($|index\.html$|version\.json$|assets/|v1/web/) {
+        proxy_pass http://127.0.0.1:38193;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Origin $http_origin;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        access_log off;
+    }
 
     location ~ ^/(mcp$|v1/) {
         proxy_pass http://127.0.0.1:38193;
@@ -128,7 +159,7 @@ server {
 
 The proxy forwards `/mcp` and endpoints under `/v1/`, including `/v1/notifications/summary` for Hooks and the anonymous `/v1/health` probe.
 
-The proxy rejects unexpected Host and Origin values and accepts clients that omit Origin. It strips the validated external Origin before forwarding to the loopback Host. Keep request header forwarding enabled. Never log authorization headers, request bodies or redemption responses. If the host port changes, update both upstream addresses. Run `nginx -t` before reloading Nginx and `docker compose up -d --force-recreate` after Compose configuration changes.
+The proxy rejects unexpected Host and Origin values and accepts clients that omit Origin. Keep the Web location first. It preserves Host and Origin, sets `X-Forwarded-Proto` and turns off buffering for live notifications. Other routes strip the validated Origin before forwarding to the loopback Host. Never log authorization headers, cookies, search terms, request bodies or redemption responses. If the host port changes, update the upstream addresses and loopback Host. Run `nginx -t` before reloading Nginx and `docker compose up -d --force-recreate` after Compose configuration changes.
 
 ```sh
 curl -i https://research.example.org/mcp
@@ -154,7 +185,7 @@ Check the exit status. Copy the snapshot and local configuration to a separate p
 
 Update deployment scripts, Compose and the example configuration for the target version. Merge local changes manually to preserve custom Compose settings. Clear conflicting shell overrides and set `STELLAWEFT_REPOSITORY` and a published `STELLAWEFT_TAG` in `.env`. The example uses Docker Compose. Offline, import the target image first and skip the pull.
 
-Verify the actual image and mounts. Once healthy, record the local image ID from `inspect` below in `.env` as `STELLAWEFT_IMAGE_ID`. Startup migrates v1, v2 or v3 databases to v4. Roll back with the original snapshot, image and configuration together. Server upgrades leave project clients unchanged. Check them with `stellaweft notifications status`.
+Verify the actual image and mounts. Once healthy, record the local image ID from `inspect` below in `.env` as `STELLAWEFT_IMAGE_ID`. Startup migrates schema versions 1 through 4 to version 5. Roll back with the original snapshot, image and configuration together. Server upgrades leave project clients unchanged. Check them with `stellaweft notifications status`.
 
 ```sh
 docker compose config

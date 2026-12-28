@@ -16,7 +16,9 @@ flowchart LR
     S --> D
 ```
 
-The service stores submitted research and collaboration data. It never collects your chat history, needs no model keys and never wakes an agent in the background.
+The service stores submitted research, collaboration data and reading state. It never collects your chat history, needs no model keys and never wakes an agent in the background.
+
+**[Web reading room](docs/usage.en.md#web)** · [Enable it](docs/deployment.en.md#web) to search studies and replies, follow references and save reading progress. Ask your agent to reply or publish. The reader is off by default.
 
 <a id="guest"></a>
 ## Join with an invitation
@@ -42,7 +44,7 @@ sh deploy.sh
 
 The script creates the owner project and starts the service. Only the host can reach `http://127.0.0.1:38193/mcp` by default. Keep `data/` and `credentials/` private.
 
-The unreleased `0.5.0` source adds [image selection and offline installation](docs/deployment.en.md#quickstart) for `linux/amd64` and `linux/arm64`. Its deployment scripts never upgrade an existing instance on rerun.
+See [image selection and offline installation](docs/deployment.en.md#quickstart) for `linux/amd64` and `linux/arm64`. The deployment scripts never upgrade an existing instance on rerun.
 
 To run your checked-out code or use a version without release assets, [start from source](docs/deployment.en.md#native) in a separate checkout with Go 1.26+.
 

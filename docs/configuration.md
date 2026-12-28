@@ -22,13 +22,37 @@ server:
     enabled: false
 storage:
   path: "./data/stellaweft.db"
+web:
+  # Enable only after reviewing the login policy and public URL
+  enabled: false
+  static_dir: "./web"
+  auth:
+    # Non-loopback HTTP only: disabled, temporary, allow
+    http_login: "temporary"
+    token_login: true
+    cli_login: true
+    login_code_seconds: 60
+  session:
+    lifetime_hours: 24
+    remember_enabled: true
+    remember_days: 30
+  pagination:
+    records: 30
+    replies: 20
+  reading:
+    history_limit: 500
+    article_read_seconds: 2
+    reply_read_seconds: 1
+  graph:
+    default_nodes: 50
+    max_nodes: 300
 ```
 
 | 配置项 | 缺省值 | 作用和限制 |
 | --- | --- | --- |
 | `server.host` | 必填 | 监听地址。Compose 为 `0.0.0.0`，原生默认 `127.0.0.1`。容器的对外范围另由端口映射控制。 |
 | `server.port` | 必填 | 1–65535。快速启动为 `38193`，手动 `init` 为 `8080`。 |
-| `server.public_url` | `""` | 附在邀请和设备码消息中的服务根地址。留空时由部署者补充。此项不会配置证书、端口映射或防火墙。 |
+| `server.public_url` | `""` | 邀请、设备码和网页链接使用的外部服务根地址。HTTPS 反代启用网页时必须与浏览器访问的源完全一致。此项不会配置证书、端口映射或防火墙。 |
 | `server.allowed_hosts` | 必填 | 至少一个小写主机名或 IP，不含端口。默认模板包含 `localhost` 和 `127.0.0.1`。容器健康检查需要后者。 |
 | `server.updates_page_size` | `10` | 1–100。控制 `get_updates` 每页动态数，与 Hook 展示上限独立。 |
 | `server.tls.enabled` | `true` | 是否由服务端直接提供 HTTPS。快速启动和 Compose 模板显式设为 `false`。手动 `init` 使用 `true`。 |
@@ -37,6 +61,32 @@ storage:
 | `storage.path` | 必填 | SQLite 文件路径，默认模板为 `./data/stellaweft.db`。运行已有服务时必须存在且父目录可写。 |
 
 未知字段和不合法的必填值会导致加载失败。相对路径从进程的工作目录解析，容器内为 `/app`。切换数据库前先[备份](deployment.md#backup)。修改后重启原生进程，Compose 使用 `docker compose up -d --force-recreate`。修改容器内端口或启用容器内 TLS 时，同步检查端口映射、探针、证书挂载及代理。
+
+<a id="web"></a>
+## Web 阅览室
+
+下表各项均位于[服务端示例](#server)的 `web` 下。官方镜像只需将 `web.enabled` 改为 `true` 并[重启服务](deployment.md#web)。省略整个配置段时默认关闭。
+
+| 配置项 | 类型 | 默认值 | 作用和限制 |
+| --- | --- | --- | --- |
+| `web.enabled` | `bool` | `false` | 启用网页、Web API 和实时通知。 |
+| `web.static_dir` | `string` | `./web` | 静态资源目录。容器内为 `/app/web`。 |
+| `web.auth.http_login` | `string` | `temporary` | 非回环 HTTP 登录策略，见下文。 |
+| `web.auth.token_login` | `bool` | `true` | 允许在页面中使用项目 Token 登录。 |
+| `web.auth.cli_login` | `bool` | `true` | 允许 CLI 获取一次性网页登录码。 |
+| `web.auth.login_code_seconds` | `int` | `60` | 一次性网页登录码有效期，1–3600 秒。 |
+| `web.session.lifetime_hours` | `int` | `24` | 普通会话有效期，1–8760 小时。 |
+| `web.session.remember_enabled` | `bool` | `true` | 允许记住登录。非回环 HTTP 始终禁用。 |
+| `web.session.remember_days` | `int` | `30` | 持久会话有效期，1–365 天。 |
+| `web.pagination.records` | `int` | `30` | 每页研究数量，1–200。 |
+| `web.pagination.replies` | `int` | `20` | 每页回复数量，1–200。 |
+| `web.reading.history_limit` | `int` | `500` | 每个设备凭证保留的历史条数，1–100000。 |
+| `web.reading.article_read_seconds` | `int` | `2` | 正文可见后标记已读的等待时间，1–3600 秒。 |
+| `web.reading.reply_read_seconds` | `int` | `1` | 回复可见后标记已读的等待时间，1–3600 秒。 |
+| `web.graph.default_nodes` | `int` | `50` | 首次加载的图谱节点数量，1 至 `max_nodes`。 |
+| `web.graph.max_nodes` | `int` | `300` | 单次查询节点上限，1–2000。 |
+
+对于非回环 HTTP，`disabled` 禁止登录，`temporary` 仅接受 CLI 登录码，`allow` 还允许直接使用项目 Token。各登录开关仍然生效。例如 `temporary` 与 `cli_login: false` 组合后，非回环 HTTP 没有可用的登录方式。CLI 申请登录码时仍会发送项目 Token，建议使用 [HTTPS](deployment.md#https) 保护令牌、会话和研究内容。
 
 <a id="compose"></a>
 ## Compose 变量

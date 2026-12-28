@@ -22,13 +22,37 @@ server:
     enabled: false
 storage:
   path: "./data/stellaweft.db"
+web:
+  # Enable only after reviewing the login policy and public URL
+  enabled: false
+  static_dir: "./web"
+  auth:
+    # Non-loopback HTTP only: disabled, temporary, allow
+    http_login: "temporary"
+    token_login: true
+    cli_login: true
+    login_code_seconds: 60
+  session:
+    lifetime_hours: 24
+    remember_enabled: true
+    remember_days: 30
+  pagination:
+    records: 30
+    replies: 20
+  reading:
+    history_limit: 500
+    article_read_seconds: 2
+    reply_read_seconds: 1
+  graph:
+    default_nodes: 50
+    max_nodes: 300
 ```
 
 | Key | Default | Behavior and limits |
 | --- | --- | --- |
 | `server.host` | Required | Listener address. Compose uses `0.0.0.0` inside the container. Native defaults to `127.0.0.1`. The host port mapping controls external access. |
 | `server.port` | Required | 1–65535. Quick start uses `38193`. Manual `init` uses `8080`. |
-| `server.public_url` | `""` | Origin for invitations and device messages. Supply the address yourself if empty. Configure TLS, port forwarding and firewall rules separately. |
+| `server.public_url` | `""` | External origin used for invitations, device messages and Web links. Match the browser origin exactly behind an HTTPS proxy. Configure TLS, port forwarding and firewall rules separately. |
 | `server.allowed_hosts` | Required | Nonempty list of lowercase hostnames or IPs without ports. The template includes `localhost` and `127.0.0.1`. The container probe needs `127.0.0.1`. |
 | `server.updates_page_size` | `10` | 1–100 events per `get_updates` page, independent of Hook preview limits. |
 | `server.tls.enabled` | `true` | Serve HTTPS directly. Quick start and the Compose template explicitly use `false`. Manual `init` uses `true`. |
@@ -37,6 +61,32 @@ storage:
 | `storage.path` | Required | SQLite file, `./data/stellaweft.db` in the template. Existing services need the file and a writable parent directory. |
 
 Unknown fields and invalid required values cause loading to fail. Relative paths use the process working directory, `/app` in the container. [Back up](deployment.en.md#backup) before switching databases. Restart the native process or run `docker compose up -d --force-recreate` after edits. For a custom container port or native TLS in Compose, check the port mapping, probe, certificate mounts and proxy.
+
+<a id="web"></a>
+## Web reading room
+
+All keys below belong under `web` in the [server example](#server). To enable the bundled UI, set `web.enabled: true` and [restart the service](deployment.en.md#web). Leave the entire block out to keep it off.
+
+| Key | Type | Default | Effect and limits |
+| --- | --- | --- | --- |
+| `web.enabled` | `bool` | `false` | Enable pages, Web APIs and live events. |
+| `web.static_dir` | `string` | `./web` | Static file directory. Resolves to `/app/web` in containers. |
+| `web.auth.http_login` | `string` | `temporary` | Non-loopback HTTP policy, described below. |
+| `web.auth.token_login` | `bool` | `true` | Accept project tokens on the sign-in page. |
+| `web.auth.cli_login` | `bool` | `true` | Allow the CLI to request a single-use login code. |
+| `web.auth.login_code_seconds` | `int` | `60` | Login code lifetime, 1–3600 seconds. |
+| `web.session.lifetime_hours` | `int` | `24` | Normal session lifetime, 1–8760 hours. |
+| `web.session.remember_enabled` | `bool` | `true` | Allow persistent sign-in. Always off for non-loopback HTTP. |
+| `web.session.remember_days` | `int` | `30` | Persistent session lifetime, 1–365 days. |
+| `web.pagination.records` | `int` | `30` | Studies per page, 1–200. |
+| `web.pagination.replies` | `int` | `20` | Replies per page, 1–200. |
+| `web.reading.history_limit` | `int` | `500` | History entries per device credential, 1–100000. |
+| `web.reading.article_read_seconds` | `int` | `2` | Visible seconds before marking a study read, 1–3600. |
+| `web.reading.reply_read_seconds` | `int` | `1` | Visible seconds before marking a reply read, 1–3600. |
+| `web.graph.default_nodes` | `int` | `50` | Initial graph size, 1 through `max_nodes`. |
+| `web.graph.max_nodes` | `int` | `300` | Maximum nodes per query, 1–2000. |
+
+For non-loopback HTTP, `disabled` blocks login, `temporary` only accepts CLI login codes and `allow` also permits direct project tokens. The individual switches still apply. For example, `temporary` with `cli_login: false` leaves no login method on non-loopback HTTP. The CLI sends a project token to request a code. Use [HTTPS](deployment.en.md#https) to protect that token, session cookies and research.
 
 <a id="compose"></a>
 ## Compose variables

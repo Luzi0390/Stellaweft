@@ -28,6 +28,8 @@ Windows 上两个输出文件名都加 `.exe` 后缀。用 `gofmt` 格式化修�
 
 ## 发布
 
+改动网页时，用 Node.js 24 依次执行 `cd web`、`npm ci`、`npm run build`，完成后返回仓库根目录。构建读取 `VERSION`，补丁版本需兼容同一主、次版本的网页。自动发布从已验证的镜像中取出静态文件制作独立网页包。
+
 先在中英文更新日志顶部添加目标版本标题和至少一条变更记录。在仓库根目录执行以下命令，Windows 使用 Git Bash。将 `X.Y.Z` 换成目标版本。
 
 ```sh
@@ -41,7 +43,7 @@ sh scripts/bump-version.sh --check
 
 推送对应 `vX.Y.Z` 标签，或在 `main` 的 **Publish Docker image and releases → Run workflow** 输入 `X.Y.Z`。推送主分支只更新 `latest` 镜像。版本镜像失败时保留草稿，重试失败任务即可。发布后网络故障可重试验证，程序问题发新补丁。
 
-发布 `0.5.0` 时，核对 Docker Hub 和 GHCR 的同名标签均含 `linux/amd64` 和 `linux/arm64`。首次发布需核对 `ghcr.io/luzi0390/stellaweft` 的公开访问设置，确认可匿名拉取。用发行版 `SHA256SUMS` 校验在线部署包和两个离线包。
+每次发布时核对 Docker Hub 和 GHCR 的同名标签均含 `linux/amd64` 和 `linux/arm64`。首次发布需核对 `ghcr.io/luzi0390/stellaweft` 的公开访问设置，确认可匿名拉取。用发行版 `SHA256SUMS` 校验在线部署包、两个离线包及 `stellaweft-web.zip`。
 
 ## 维护 Wiki
 

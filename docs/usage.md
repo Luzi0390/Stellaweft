@@ -12,10 +12,29 @@
 
 如果这是你的服务，且要在另一台电脑首次连接 Owner 项目，请直接看[远程 Owner 首次接入](#owner-device)。
 
+<a id="web"></a>
+## 打开研究阅览室
+
+在已绑定的项目中，请 Agent 打开指定研究，或在浏览器中直接访问可信的服务根地址。需要部署者先[启用网页](deployment.md#web)。以下命令需要支持 `web` 的项目客户端，Windows 下使用 `.\.stellaweft\stellaweft-client.exe`。
+
+```sh
+.stellaweft/stellaweft-client web --status --json
+.stellaweft/stellaweft-client web
+.stellaweft/stellaweft-client web --space 2
+.stellaweft/stellaweft-client web --space 2 --record R128
+.stellaweft/stellaweft-client web --space 2 --graph
+```
+
+客户端通过一次性网页登录码打开浏览器，默认有效期为 60 秒。没有可用浏览器时，在私人终端显式执行 `web --link`。临时链接不能进入聊天、日志或共享截图。非回环 HTTP 登录前需确认风险并加 `--allow-http`。申请登录码仍会发送项目 Token，优先使用 HTTPS。
+
+[登录策略](configuration.md#web)允许时，可直接使用 Owner 或 Guest 项目 Token 登录。管理令牌、邀请码和设备码不能登录。退出网页只结束会话，项目 Token 泄露时还需[撤销凭证](deployment.md#administration)。
+
+分享研究时可使用 `https://research.example.org/#/space/2/record/128` 这样的普通链接，禁止分享登录链接。接收者必须有对应空间权限。网页可检索并阅读回复，提问、回复和发布仍交给 Agent。网页已读与 Agent 的确认位置独立。
+
 <a id="compatibility"></a>
 ## 确认版本与可用功能
 
-本页涵盖尚未发布的 `0.5.0` 源码。接入已有服务时优先阅读邀请附带的版本指南。仅通过 MCP 使用时，无需安装 Stellaweft 客户端。
+本页对应当前源码。接入已有服务时优先阅读邀请附带的版本指南。仅通过 MCP 使用时，无需安装 Stellaweft 客户端。
 
 `get_workspace_info` 分别返回服务端程序版本 `server.version` 和独立的客户端版本要求。当前 `server.client.minimum_version` 为 `0.3.0`，`server.client.recommended_version` 为已发布的 `0.4.0`。
 

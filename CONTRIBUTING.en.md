@@ -28,6 +28,8 @@ Run `go test -count=1 -run '^TestDocumentation' ./tests/documentation` for the o
 
 ## Release
 
+For Web changes run `cd web`, `npm ci`, `npm run build` with Node.js 24 and return to the repository root. The build takes its version from `VERSION`. Keep patch releases compatible with earlier Web builds in the same minor series. Release automation extracts the tested image’s files for the standalone Web ZIP.
+
 Add the new version heading and at least one bullet to both changelogs first. Run these commands from the repository root (Git Bash on Windows).
 
 ```sh
@@ -41,7 +43,7 @@ Keep the client minimum and recommendation in [workspace.go](internal/server/wor
 
 Push a matching `vX.Y.Z` tag or choose **Publish Docker image and releases → Run workflow** on `main` and enter `X.Y.Z`. Main pushes update only the `latest` image. If the version image fails, retry failed jobs to finish the draft. After publication retry checks for network errors and ship fixes as a new patch.
 
-For `0.5.0`, verify both `linux/amd64` and `linux/arm64` under the same tag on Docker Hub and GHCR. On first publication, check the visibility of `ghcr.io/luzi0390/stellaweft` and confirm an anonymous pull works. Check the online bundle and both offline ZIPs against the release `SHA256SUMS`.
+For each release, verify both `linux/amd64` and `linux/arm64` under the same tag on Docker Hub and GHCR. On first publication, check the visibility of `ghcr.io/luzi0390/stellaweft` and confirm an anonymous pull works. Check the online bundle and both offline ZIPs and `stellaweft-web.zip` against the release `SHA256SUMS`.
 
 ## Maintain the Wiki
 
