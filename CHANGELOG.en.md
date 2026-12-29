@@ -4,6 +4,10 @@
 
 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) lists published downloads. A version heading below describes the source tree and may precede a release.
 
+## 0.6.2
+
+- Added a fallback for copying study IDs, study and reply links, and Agent excerpts over HTTP. If the browser blocks automatic copying, the reading room selects the text in a dialog for manual copying.
+
 ## 0.6.1
 
 - Paginate the latest activity by distinct study. Live updates preserve loaded studies and reading position. Tabs share one event stream when supported.
