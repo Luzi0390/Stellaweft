@@ -146,12 +146,35 @@ export const viewName = computed(
 )
 
 export async function copyText(text: string) {
+  let copied = false
   try {
-    await navigator.clipboard.writeText(text)
-    toast(t('已复制', 'Copied'))
-    return true
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      copied = true
+    }
   } catch {
-    toast(t('无法访问剪贴板，请手动复制', 'Clipboard unavailable. Copy manually.'))
-    return false
+    // Permission may be denied even on a secure origin.
   }
+  if (!copied) {
+    const previous = document.activeElement
+    const field = document.createElement('textarea')
+    field.value = text
+    field.readOnly = true
+    field.style.cssText = 'position:fixed;left:0;top:0;opacity:0;pointer-events:none'
+    // Content outside a modal dialog is inert, including temporary text fields.
+    const parent = document.querySelector('dialog[open]') ?? document.body
+    try {
+      parent.appendChild(field)
+      field.focus({ preventScroll: true })
+      field.select()
+      if (document.activeElement === field) copied = document.execCommand('copy')
+    } catch {
+      // The caller will show the selected text for manual copying.
+    } finally {
+      field.remove()
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
+    }
+  }
+  if (copied) toast(t('已复制', 'Copied'))
+  return copied
 }

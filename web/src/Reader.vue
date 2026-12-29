@@ -50,7 +50,9 @@ const content = ref<HTMLElement>()
 const menu = ref(false)
 const dialog = ref<HTMLDialogElement>()
 const quote = ref('')
-const handoff = ref('')
+const copyValue = ref('')
+const manual = ref(false)
+const copyField = ref<HTMLTextAreaElement>()
 hljs.registerLanguage('python', python)
 const md = new MarkdownIt({
   html: false,
@@ -209,7 +211,8 @@ function select() {
 function prepare(text = '') {
   const s = study.value!
   const scope = current.value?.private ? 'scope=private' : 'space_id=' + s.space
-  handoff.value =
+  manual.value = false
+  copyValue.value =
     t(
       '请通过 Stellaweft MCP 读取以下研究及完整回复，和我讨论。',
       'Read this study and its replies via Stellaweft MCP and discuss with me.'
@@ -226,6 +229,21 @@ function prepare(text = '') {
     '\n> ' +
     [s.title, text].filter(Boolean).join('\n').replaceAll('\n', '\n> ')
   dialog.value?.showModal()
+}
+async function copy(text: string) {
+  const preview = dialog.value?.open
+  const copied = await copyText(text)
+  if (!dialog.value || (preview && !dialog.value.open)) return
+  if (copied) {
+    if (preview) dialog.value.close()
+    return
+  }
+  copyValue.value = text
+  manual.value = true
+  await nextTick()
+  if (!dialog.value?.open) dialog.value?.showModal()
+  copyField.value?.focus()
+  copyField.value?.select()
 }
 function locationHref(reply?: number) {
   return location.origin + '/#/' + studyPath(study.value!, reply)
@@ -309,9 +327,9 @@ onUnmounted(() => {
       <div class="toolbar">
         <button class="icon back" @click="back" aria-label="Back"><ArrowLeft /></button>
         <small>R{{ id }}</small>
-        <button class="icon" @click="copyText('R' + id)" :title="t('复制编号', 'Copy ID')"><Copy /></button>
+        <button class="icon" @click="copy('R' + id)" :title="t('复制编号', 'Copy ID')"><Copy /></button>
         <span class="spacer"></span>
-        <button class="icon" @click="copyText(locationHref())" :title="t('复制研究链接', 'Copy link')">
+        <button class="icon" @click="copy(locationHref())" :title="t('复制研究链接', 'Copy link')">
           <Link2 />
         </button>
         <button
@@ -387,7 +405,7 @@ onUnmounted(() => {
               <Star v-if="r.important" />
               <button
                 class="icon"
-                @click="copyText(locationHref(r.id))"
+                @click="copy(locationHref(r.id))"
                 :title="t('复制回复链接', 'Copy reply link')"
               >
                 <Link2 />
@@ -406,11 +424,15 @@ onUnmounted(() => {
         <Bot />{{ t('复制选段给 Agent', 'Copy selection for Agent') }}
       </button>
     </section>
-    <dialog ref="dialog" class="floating">
+    <dialog ref="dialog" class="floating" aria-labelledby="copy-title" @close="copyValue = ''">
       <div class="dialogbody">
         <button class="icon close" @click="dialog?.close()" aria-label="Close"><X /></button>
-        <h2>{{ t('复制给 Agent', 'Copy for Agent') }}</h2>
-        <p>
+        <h2 id="copy-title">{{ manual ? t('手动复制', 'Copy manually') : t('复制给 Agent', 'Copy for Agent') }}</h2>
+        <p v-if="manual">
+          {{ t('浏览器无法自动复制。请按 Ctrl+C 或 ⌘C，手机上可长按文本选择“复制”。',
+            'Automatic copy is unavailable. Press Ctrl+C or ⌘C, or touch and hold the text and choose Copy.') }}
+        </p>
+        <p v-else>
           {{
             t(
               '仅复制到剪贴板。发送给 Agent 前，请核对研究内容和目标项目。',
@@ -420,17 +442,13 @@ onUnmounted(() => {
         </p>
         <textarea
           readonly
-          :value="handoff"
+          ref="copyField"
+          aria-labelledby="copy-title"
+          :value="copyValue"
           @focus="($event.target as HTMLTextAreaElement).select()"
         ></textarea>
-        <button
-          class="primary"
-          @click="
-            copyText(handoff).then((ok) => {
-              if (ok) dialog?.close()
-            })
-          "
-        >
+        <button v-if="manual" class="primary" @click="dialog?.close()">{{ t('完成', 'Done') }}</button>
+        <button v-else class="primary" @click="copy(copyValue)">
           <Copy />{{ t('复制内容', 'Copy text') }}
         </button>
       </div>
