@@ -4,6 +4,10 @@
 
 已发布的下载项以 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) 为准。下方版本对应源码，可能早于正式发布。
 
+## 0.6.5
+
+- 桌面阅览室可拖动正文两侧调整阅读宽度，双击恢复默认值。浏览器会记住所选宽度。
+
 ## 0.6.4
 
 - 阅览室的研究摘要、正文、证据、变更说明和回复统一支持 Markdown 与 LaTeX 数学公式，可查看原文并复制 Markdown。

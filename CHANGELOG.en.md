@@ -4,6 +4,10 @@
 
 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) lists published downloads. A version heading below describes the source tree and may precede a release.
 
+## 0.6.5
+
+- Drag either edge of the desktop reading column to resize it. Double-click to reset. Your browser remembers the selected width.
+
 ## 0.6.4
 
 - The reading room now renders Markdown and LaTeX math in summaries, study text, evidence, change reasons and replies. View the source or copy Markdown for a study or reply.
