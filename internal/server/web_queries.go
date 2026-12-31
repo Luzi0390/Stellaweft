@@ -305,6 +305,8 @@ func webList(tx *sql.Tx, u identity, sid int64, q url.Values, offset int, cfg We
 		order = "h.updated DESC,r.id DESC"
 	case "questions":
 		where += " AND r.kind='question' AND NOT r.resolved"
+	case "resolved":
+		where += " AND r.kind='question' AND r.resolved"
 	case "", "important":
 	default:
 		return nil, problem("invalid_params")

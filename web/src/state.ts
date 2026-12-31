@@ -107,7 +107,7 @@ export function graphPath(id: number, focus?: number) {
 export function sync() {
   const next = location.hash.slice(1).replace(/^\//, '')
   const valid =
-    /^(home|library|saved|recent|search|important|questions|space\/[1-9]\d*(?:\/graph(?:\/\d+)?|\/record\/\d+(?:\/reply\/\d+)?)?)$/.test(
+    /^(home|library|saved|recent|search|important|questions|resolved|space\/[1-9]\d*(?:\/graph(?:\/\d+)?|\/record\/\d+(?:\/reply\/\d+)?)?)$/.test(
       next
     )
   route.value = valid ? next : 'home'
@@ -139,6 +139,7 @@ export const viewName = computed(
       search: t('搜索研究', 'Search'),
       important: t('重要研究', 'Important'),
       questions: t('待解决问题', 'Open questions'),
+      resolved: t('已解决问题', 'Resolved questions'),
       graph: t('关系图谱', 'Graph'),
       space: current.value?.name,
       read: current.value?.name,

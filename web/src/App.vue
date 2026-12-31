@@ -19,6 +19,7 @@ import {
   LogOut,
   Settings2,
   CircleHelp,
+  CircleCheck,
   Star,
   LockKeyhole,
 } from '@lucide/vue'
@@ -412,6 +413,9 @@ connect()
           </button>
           <button :class="{ active: page === 'questions' }" @click="go('questions')">
             <CircleHelp />{{ t('待解决问题', 'Open questions') }}
+          </button>
+          <button :class="{ active: page === 'resolved' }" @click="go('resolved')">
+            <CircleCheck />{{ t('已解决问题', 'Resolved questions') }}
           </button>
           <button v-if="personal" :class="{ active: current?.private }" @click="go('space/' + personal.id)">
             <LockKeyhole />{{ t('私有研究', 'Private research') }}

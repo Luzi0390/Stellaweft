@@ -30,12 +30,13 @@ const topics = ref<Topic[]>([])
 const next = ref<number>()
 const busy = ref(false)
 const failed = ref(false)
-const filter = (
-  { saved: 'favorites', recent: 'recent', questions: 'questions', important: 'important' } as Record<
-    string,
-    string
-  >
-)[mode]
+const filters: Record<string, string> = {
+  saved: 'favorites',
+  recent: 'recent',
+  questions: 'questions',
+  resolved: 'resolved',
+  important: 'important',
+}
 const field = ref<HTMLInputElement>()
 const advanced = ref(false)
 const kind = ref('')
@@ -60,7 +61,7 @@ watch(scope, () => (topic.value = ''))
 const options = computed(() =>
   params({
     space: scope.value || undefined,
-    filter,
+    filter: filters[mode],
     q: query.value.trim(),
     history: history.value,
     kind: kind.value,
@@ -158,7 +159,7 @@ const rows = computed(() =>
       </button>
     </div>
     <div v-if="advanced" class="filters card">
-      <select v-model="kind" aria-label="Type">
+      <select v-if="mode !== 'questions' && mode !== 'resolved'" v-model="kind" aria-label="Type">
         <option value="">{{ t('全部类型', 'All types') }}</option>
         <option v-for="(k, id) in types" :value="id" :key="id">{{ tx(k) }}</option>
       </select>
