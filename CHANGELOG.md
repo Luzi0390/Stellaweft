@@ -4,6 +4,10 @@
 
 已发布的下载项以 [GitHub Releases](https://github.com/Luzi0390/Stellaweft/releases) 为准。下方版本对应源码，可能早于正式发布。
 
+## 0.6.4
+
+- 阅览室的研究摘要、正文、证据、变更说明和回复统一支持 Markdown 与 LaTeX 数学公式，可查看原文并复制 Markdown。
+
 ## 0.6.3
 
 - 阅览室的「快捷访问」新增「已解决问题」，可按空间筛选和搜索已标记为解决的问题。
