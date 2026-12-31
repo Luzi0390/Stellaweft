@@ -56,36 +56,84 @@ const copyField = ref<HTMLTextAreaElement>()
 hljs.registerLanguage('python', python)
 const md = new MarkdownIt({
   html: false,
+  breaks: true,
   highlight(code, lang) {
     return lang === 'python' ? hljs.highlight(code, { language: lang }).value : ''
   },
 })
 md.disable(['image', 'link', 'autolink'])
-md.core.ruler.after('inline', 'formula', (state) => {
-  for (const b of state.tokens) {
-    if (b.type !== 'inline' || !b.children) continue
-    b.children = b.children.flatMap((token) => {
-      if (token.type !== 'text') return [token]
-      return token.content.split(/(\$[^$\n]+\$)/g).map((part, i) => {
-        const out = new state.Token(i % 2 ? 'math' : 'text', '', 0)
-        out.content = i % 2 ? part.slice(1, -1) : part
-        return out
-      })
+// Parse math before Markdown consumes TeX escapes and emphasis inside formulas.
+// Code spans and fenced blocks are already handled by Markdown's own rules.
+md.inline.ruler.before('escape', 'formula', (state, silent) => {
+  const { src, pos, posMax } = state
+  const pair = src.slice(pos, pos + 2)
+  if (src[pos] !== '$' && pair !== '\\[' && pair !== '\\(') return false
+  const open = src[pos] === '$' && pair !== '$$' ? '$' : pair
+  const close = open === '\\[' ? '\\]' : open === '\\(' ? '\\)' : open
+  const display = open === '$$' || open === '\\['
+  const start = pos + open.length
+  if (open === '$' && /\s/.test(src[start])) return false
+  let end = src.indexOf(close, start)
+  while (end !== -1 && src[end - 1] === '\\' && src[end - 2] !== '\\') {
+    end = src.indexOf(close, end + close.length)
+  }
+  if (end <= start || end + close.length > posMax) return false
+  const tex = src.slice(start, end)
+  if (tex.includes('`') || (!display && tex.includes('\n'))) return false
+  if (open === '$' && (/\s/.test(src[end - 1]) || /\d/.test(src[end + 1]))) return false
+  if (!silent) {
+    const token = state.push('math', '', 0)
+    token.content = tex
+    token.markup = src.slice(pos, end + close.length)
+    token.block = display
+  }
+  state.pos = end + close.length
+  return true
+})
+md.renderer.rules.math = (tokens, i) => {
+  const token = tokens[i]
+  try {
+    return katex.renderToString(token.content, {
+      displayMode: token.block,
+      trust: false,
+      maxSize: 16,
     })
+  } catch {
+    // Preserve malformed or unsupported TeX without inserting raw HTML.
+    return '<code class="math-source">' + md.utils.escapeHtml(token.markup) + '</code>'
+  }
+}
+md.renderer.rules.table_open = () => '<div class="table-scroll"><table>'
+md.renderer.rules.table_close = () => '</table></div>'
+
+const source = ref(new Set<number>())
+function toggleSource(key: number) {
+  if (source.value.has(key)) source.value.delete(key)
+  else source.value.add(key)
+}
+const articleSource = computed(() => {
+  const s = study.value!
+  return [
+    '# ' + s.title,
+    s.summary,
+    s.body,
+    s.evidence && '## ' + t('研究证据', 'Evidence') + '\n\n' + s.evidence,
+    s.reason && '## ' + t('变更说明', 'Change reason') + '\n\n' + s.reason,
+  ].filter(Boolean).join('\n\n')
+})
+const articleHtml = computed(() => {
+  const s = study.value!
+  return {
+    summary: md.render(s.summary),
+    body: md.render(s.body),
+    evidence: md.render(s.evidence || ''),
+    reason: md.render(s.reason || ''),
   }
 })
-md.renderer.rules.math = (tokens, i) =>
-  katex.renderToString(tokens[i].content, { throwOnError: false, trust: false, maxSize: 16 })
-const html = computed(() =>
-  (study.value?.body ?? '')
-    .split(/(?:^|\n)\$\$\n([\s\S]*?)\n\$\$(?:\n|$)/g)
-    .map((part, i) =>
-      i % 2
-        ? katex.renderToString(part, { displayMode: true, throwOnError: false, trust: false })
-        : md.render(part)
-    )
-    .join('')
+const replies = computed(() =>
+  study.value?.replies.map((r) => ({ reply: r, html: md.render(r.text) }))
 )
+
 let observer: IntersectionObserver
 const timers = new Map<Element, number>()
 let positionTimer = 0
@@ -275,8 +323,9 @@ onMounted(async () => {
     if (!current) return
     moreStudies()
     const target = current.querySelector<HTMLElement>('#reply-' + reply)
-    if (target) target.scrollIntoView({ block: 'center' })
-    else jump(progress.value)
+    if (target) {
+      target.scrollIntoView({ block: target.offsetHeight > current.clientHeight ? 'start' : 'center' })
+    } else jump(progress.value)
     pending = true
     flushPosition()
     observe()
@@ -341,7 +390,9 @@ onUnmounted(() => {
           <Bookmark />
         </button>
         <button class="icon" @click="menu = !menu" :title="t('阅读书签', 'Bookmarks')"><BookMarked /></button>
-        <button class="soft" @click="prepare()"><Bot />{{ t('复制给 Agent', 'Copy for Agent') }}</button>
+        <button class="soft" @click="prepare()" :aria-label="t('复制给 Agent', 'Copy for Agent')">
+          <Bot /><span>{{ t('复制给 Agent', 'Copy for Agent') }}</span>
+        </button>
         <span class="progress" :style="{ width: progress + '%' }"></span>
         <div v-if="menu" class="marks card">
           <button class="option" @click="toggleMark(progress)">
@@ -370,6 +421,14 @@ onUnmounted(() => {
               <span class="avatar" :class="'a' + (study.author.charCodeAt(0) % 5)">{{ study.author[0] }}</span
               >{{ study.author }} · {{ dateText(study.date) }}
               <span class="row status" :class="{ warn: !active(study) }">{{ tx(states[study.status]) }}</span>
+              <span class="format">
+                <button :aria-pressed="source.has(0)" @click="toggleSource(0)">
+                  {{ source.has(0) ? t('阅读', 'Preview') : t('原文', 'Source') }}
+                </button>
+                <button class="icon" @click="copy(articleSource)" :title="t('复制 Markdown', 'Copy Markdown')">
+                  <Copy />
+                </button>
+              </span>
             </div>
             <div v-if="!active(study)" class="warning">
               {{ t('此记录已失效，请勿作为现行结论。', 'This record is no longer current.') }}
@@ -377,13 +436,19 @@ onUnmounted(() => {
                 {{ t('查看修正版', 'View correction') }} R{{ study.replacedBy }}<ChevronRight />
               </button>
             </div>
-            <div class="summary">{{ study.summary }}</div>
-            <div class="prose" v-html="html"></div>
-            <p v-if="study.evidence" class="evidence">
-              <b>{{ t('研究证据', 'Evidence') }}</b
-              ><br />{{ study.evidence }}
-            </p>
-            <p v-if="study.reason" class="evidence">{{ study.reason }}</p>
+            <pre v-if="source.has(0)" class="source">{{ articleSource }}</pre>
+            <template v-else>
+              <div v-if="study.summary" class="summary prose" v-html="articleHtml.summary"></div>
+              <div class="prose" v-html="articleHtml.body"></div>
+              <section v-if="study.evidence" class="evidence">
+                <b>{{ t('研究证据', 'Evidence') }}</b>
+                <div class="prose" v-html="articleHtml.evidence"></div>
+              </section>
+              <section v-if="study.reason" class="evidence">
+                <b>{{ t('变更说明', 'Change reason') }}</b>
+                <div class="prose" v-html="articleHtml.reason"></div>
+              </section>
+            </template>
           </div>
           <h2 class="row discussion">
             <MessageSquare />{{ t('讨论', 'Discussion') }} · {{ study.reply_count }}
@@ -392,7 +457,7 @@ onUnmounted(() => {
             {{ t('从第一条回复开始', 'Start from the first reply') }}
           </button>
           <div
-            v-for="r in study.replies"
+            v-for="{ reply: r, html } in replies"
             :key="r.id"
             :id="'reply-' + r.id"
             :data-reply="r.id"
@@ -400,17 +465,29 @@ onUnmounted(() => {
             :class="{ target: r.id === reply }"
           >
             <span class="avatar" :class="'a' + (r.author.charCodeAt(0) % 5)">{{ r.author[0] }}</span>
-            <div>
-              <b>{{ r.author }}</b> <small>{{ dateText(r.date) }} · #{{ r.id }}</small>
-              <Star v-if="r.important" />
-              <button
-                class="icon"
-                @click="copy(locationHref(r.id))"
-                :title="t('复制回复链接', 'Copy reply link')"
-              >
-                <Link2 />
-              </button>
-              <p>{{ r.text }}</p>
+            <div class="reply-content">
+              <div class="reply-meta">
+                <b>{{ r.author }}</b>
+                <small>{{ dateText(r.date) }} · #{{ r.id }}</small>
+                <Star v-if="r.important" />
+                <button
+                  class="icon"
+                  @click="copy(locationHref(r.id))"
+                  :title="t('复制回复链接', 'Copy reply link')"
+                >
+                  <Link2 />
+                </button>
+                <span class="format">
+                  <button :aria-pressed="source.has(r.id)" @click="toggleSource(r.id)">
+                    {{ source.has(r.id) ? t('阅读', 'Preview') : t('原文', 'Source') }}
+                  </button>
+                  <button class="icon" @click="copy(r.text)" :title="t('复制 Markdown', 'Copy Markdown')">
+                    <Copy />
+                  </button>
+                </span>
+              </div>
+              <pre v-if="source.has(r.id)" class="source">{{ r.text }}</pre>
+              <div v-else class="prose" v-html="html"></div>
             </div>
           </div>
           <button v-if="nextOffset" class="link" @click="moreReplies(nextOffset)" :disabled="replyBusy">
@@ -457,8 +534,16 @@ onUnmounted(() => {
 </template>
 <style scoped>
 .evidence {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  margin-top: 22px;
+  padding: 16px 18px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.evidence > b {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--sub);
+  font-size: 13px;
 }
 .reader {
   display: flex;
@@ -587,15 +672,16 @@ h1 {
   background: var(--tint);
   padding: 16px 20px;
   color: var(--text);
-  font-size: 15px;
-  line-height: 1.9;
   border-radius: 0 8px 8px 0;
 }
-.prose,
-.reply p {
+.prose {
   font-size: 16px;
   line-height: 1.98;
   color: var(--text);
+}
+.prose :deep(h1) {
+  font-size: 1.45em;
+  margin: 1.3em 0 0.6em;
 }
 .prose :deep(h2),
 .discussion {
@@ -609,24 +695,76 @@ h1 {
   margin: 18px 0 10px;
 }
 .prose :deep(p) {
-  margin: 14px 0;
+  margin: 0.8em 0;
+}
+.prose :deep(strong) {
+  color: var(--ink);
+  font-weight: 700;
+}
+.prose :deep(ul),
+.prose :deep(ol) {
+  padding-left: 1.65em;
+  margin: 0.55em 0;
+}
+.prose :deep(li::marker) {
+  color: var(--accent);
+}
+.prose :deep(blockquote) {
+  margin: 1em 0;
+  padding: 0.15em 1em;
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--soft) 65%, transparent);
+  border-radius: 0 8px 8px 0;
+}
+.prose :deep(hr) {
+  margin: 1.5em 0;
+  border: 0;
+  border-top: 1px solid var(--border);
 }
 .prose :deep(.katex-display),
+.prose :deep(.table-scroll) {
+  overflow-x: auto;
+  margin: 1em 0;
+}
+.prose :deep(.katex-display) {
+  padding: 0.5em 0;
+}
+.prose :deep(.katex-display > .katex) {
+  width: max-content;
+  min-width: 100%;
+}
+.prose :deep(.table-scroll) {
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
 .prose :deep(table) {
-  display: block;
-  overflow: auto;
+  width: 100%;
+  border-collapse: collapse;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
 }
 .prose :deep(th),
 .prose :deep(td) {
   font-size: 14px;
-  padding: 7px 15px;
-  border: 1px solid var(--border);
+  line-height: 1.6;
+  padding: 9px 14px;
+  text-align: left;
 }
 .prose :deep(th) {
+  color: var(--ink);
   background: var(--soft);
+  white-space: nowrap;
 }
-.prose :deep(table) {
-  border-collapse: collapse;
+.prose :deep(td) {
+  border-top: 1px solid var(--border);
+}
+.prose :deep(:not(pre) > code) {
+  font-size: 0.9em;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.08em 0.3em;
 }
 .prose :deep(pre) {
   overflow: auto;
@@ -656,12 +794,59 @@ h1 {
   padding: 16px 5px;
   border-bottom: 1px solid var(--border);
 }
-.reply p {
-  font-size: 15px;
-  margin-top: 5px;
+.reply-content {
+  flex: 1;
+  min-width: 0;
 }
-.reply small {
-  margin-left: 8px;
+.reply-meta,
+.format {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reply-meta {
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.format {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--sub);
+}
+.format button:first-child {
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+.format button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--accent);
+}
+.format svg {
+  width: 15px;
+}
+.reply .prose,
+.evidence .prose,
+.prose.summary {
+  font-size: 15px;
+}
+.prose.summary :deep(> :first-child),
+.evidence .prose :deep(> :first-child),
+.reply .prose :deep(> :first-child) {
+  margin-top: 0;
+}
+.prose :deep(> :last-child) {
+  margin-bottom: 0;
+}
+.source {
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 14px;
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--text);
 }
 .target {
   background: var(--tint);
@@ -706,6 +891,35 @@ textarea {
   }
   .prose {
     font-size: 15px;
+  }
+}
+@media (max-width: 520px) {
+  .reply {
+    position: relative;
+    padding: 14px 0;
+  }
+  .reply.target {
+    padding: 14px 12px;
+  }
+  .reply > .avatar {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    top: 16px;
+  }
+  .reply-meta {
+    padding-left: 35px;
+    gap: 4px;
+  }
+  .prose :deep(th),
+  .prose :deep(td) {
+    padding: 8px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 390px) {
+  .toolbar .soft span {
+    display: none;
   }
 }
 </style>
