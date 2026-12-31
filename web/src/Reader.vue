@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ArrowLeft,
   Bookmark,
@@ -26,6 +26,7 @@ import {
   go,
   names,
   route,
+  saved,
   states,
   t,
   toggleStar,
@@ -147,6 +148,71 @@ const nextOffset = ref<number>()
 const list = ref<Study[]>([])
 const listOffset = ref<number>()
 const readingPath = 'reading/' + id + '?space=' + sid
+
+const defaultWidth = 860
+const minWidth = 420
+const handleWidth = 26
+const preferredWidth = saved('readerWidth', defaultWidth)
+const availableWidth = ref(defaultWidth)
+const widthObserver = new ResizeObserver(([entry]) => {
+  availableWidth.value = Math.max(minWidth, Math.floor(entry.contentRect.width) - 2 * handleWidth)
+})
+const resizing = ref<{ id: number; x: number; start: number; side: number; width: number }>()
+function clampWidth(width: number) {
+  return Math.min(availableWidth.value, Math.max(minWidth, width))
+}
+const readerWidth = computed(() => clampWidth(resizing.value?.width ?? preferredWidth.value))
+
+// Keep the paragraph in view when earlier replies reflow above the viewport.
+watch(readerWidth, async () => {
+  const el = panel.value
+  if (!el || !el.scrollTop) return
+  const box = el.getBoundingClientRect()
+  const anchor = document
+    .elementFromPoint(box.left + box.width / 2, box.top + box.height / 3)
+    ?.closest('p, li, tr, pre, h1, h2, h3, .summary, .reply')
+  if (!anchor || !content.value?.contains(anchor)) return
+  const top = anchor.getBoundingClientRect().top
+  await nextTick()
+  if (anchor.isConnected) el.scrollTop += anchor.getBoundingClientRect().top - top
+})
+
+function startResize(event: PointerEvent, side: number) {
+  if (event.button !== 0 || resizing.value) return
+  const handle = event.currentTarget as HTMLElement
+  handle.setPointerCapture(event.pointerId)
+  resizing.value = {
+    id: event.pointerId,
+    x: event.clientX,
+    start: readerWidth.value,
+    side,
+    width: readerWidth.value,
+  }
+  moveResize(event)
+}
+function moveResize(event: PointerEvent) {
+  const drag = resizing.value
+  if (!drag || drag.id !== event.pointerId) return
+  // The opposite edge moves by the same distance to keep the article centered.
+  drag.width = drag.start + 2 * drag.side * (event.clientX - drag.x)
+  const handle = event.currentTarget as HTMLElement
+  handle.style.setProperty('--grip-y', event.clientY - handle.getBoundingClientRect().top + 'px')
+}
+function endResize(event: PointerEvent) {
+  if (resizing.value?.id !== event.pointerId) return
+  if (event.type === 'pointerup' && readerWidth.value !== resizing.value.start) {
+    preferredWidth.value = readerWidth.value
+  }
+  resizing.value = undefined
+}
+function resizeKey(event: KeyboardEvent, side: number) {
+  if (event.key === 'Enter') preferredWidth.value = defaultWidth
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    const step = event.key === 'ArrowLeft' ? -32 : 32
+    preferredWidth.value = clampWidth(readerWidth.value + side * step)
+  } else return
+  event.preventDefault()
+}
 
 function jump(percent: number) {
   const el = panel.value!
@@ -318,6 +384,10 @@ onMounted(async () => {
     progress.value = detail.position
     loading.value = false
     await nextTick()
+    if (!panel.value) return
+    availableWidth.value = Math.max(minWidth, panel.value.clientWidth - 2 * handleWidth)
+    widthObserver.observe(panel.value)
+    await nextTick()
     await document.fonts.ready
     const current = panel.value
     if (!current) return
@@ -335,6 +405,7 @@ onMounted(async () => {
   }
 })
 onUnmounted(() => {
+  widthObserver.disconnect()
   stopTimers()
   flushPosition()
   window.removeEventListener('pagehide', flushPosition)
@@ -409,7 +480,35 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
-      <div class="scroll" ref="panel" @scroll="savePosition" @click="menu = false">
+      <div
+        class="scroll"
+        :class="{ resizing }"
+        :style="{ '--handle-width': handleWidth + 'px', '--reader-width': readerWidth + 'px' }"
+        ref="panel"
+        @scroll="savePosition"
+        @click="menu = false"
+      >
+        <div
+          v-for="side in [-1, 1]"
+          :key="side"
+          class="width-handle"
+          :class="{ right: side === 1, dragging: resizing?.side === side }"
+          role="separator"
+          aria-orientation="vertical"
+          :aria-label="side === -1 ? t('阅读区左边界', 'Left reading edge') : t('阅读区右边界', 'Right reading edge')"
+          :aria-valuemin="minWidth"
+          :aria-valuemax="availableWidth"
+          :aria-valuenow="readerWidth"
+          :title="t('拖动调整阅读宽度，双击恢复默认', 'Drag to resize, double-click to reset')"
+          tabindex="0"
+          @pointerdown="startResize($event, side)"
+          @pointermove="moveResize"
+          @pointerup="endResize"
+          @lostpointercapture="endResize"
+          @pointercancel="endResize"
+          @dblclick="preferredWidth = defaultWidth"
+          @keydown="resizeKey($event, side)"
+        ></div>
         <article ref="content">
           <div data-reply="0">
             <div class="row meta">
@@ -628,10 +727,64 @@ onUnmounted(() => {
   flex: 1;
 }
 article {
-  max-width: 860px;
-  margin: auto;
-  padding: 38px clamp(24px, 4vw, 68px);
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+.width-handle {
+  display: none;
+}
+@media (min-width: 801px) {
+  .scroll {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    scrollbar-gutter: stable;
+  }
+  article {
+    width: var(--reader-width);
+    padding: 38px 0;
+  }
+  .width-handle {
+    display: block;
+    position: sticky;
+    top: 0;
+    flex: none;
+    width: var(--handle-width);
+    height: 100%;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+    outline: none;
+  }
+  .width-handle.right {
+    order: 1;
+  }
+  .width-handle::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 2px;
+    height: 76px;
+    background: linear-gradient(transparent, currentColor 40% 60%, transparent);
+    color: var(--sub);
+    opacity: 0.36;
+  }
+  .width-handle:hover::after,
+  .width-handle:focus-visible::after,
+  .width-handle.dragging::after {
+    color: var(--accent);
+    width: 3px;
+    opacity: 1;
+  }
+  .width-handle.dragging::after {
+    top: clamp(38px, var(--grip-y), 100% - 38px);
+  }
+  .scroll.resizing {
+    cursor: col-resize;
+    user-select: none;
+  }
 }
 .meta {
   color: var(--accent);
